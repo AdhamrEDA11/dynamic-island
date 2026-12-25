@@ -89,13 +89,13 @@ double NightPortion(HighLatitudeRule rule, double nightHours, double angle) {
     return 0.0;
 }
 
-const Method kEgyptian{"egyptian", L"Egyptian General Authority of Survey", 19.5, 17.5, 0.0, 0.0};
+const Method kEgyptian{"egyptian", L"Egyptian Authority", 19.5, 17.5, 0.0, 0.0};
 const Method kMuslimWorldLeague{"mwl", L"Muslim World League", 18.0, 17.0, 0.0, 0.0};
-const Method kUmmAlQura{"umm_al_qura", L"Umm al-Qura, Makkah", 18.5, 0.0, 90.0, 0.0};
-const Method kNorthAmerica{"isna", L"Islamic Society of North America", 15.0, 15.0, 0.0, 0.0};
-const Method kKarachi{"karachi", L"University of Islamic Sciences, Karachi", 18.0, 18.0, 0.0, 0.0};
-const Method kTehran{"tehran", L"Institute of Geophysics, University of Tehran", 17.7, 14.0, 0.0, 4.0};
-const Method kShia{"jafari", L"Shia Ithna Ashari (Jafari)", 16.0, 14.0, 0.0, 4.0};
+const Method kUmmAlQura{"umm_al_qura", L"Umm al-Qura", 18.5, 0.0, 90.0, 0.0};
+const Method kNorthAmerica{"isna", L"North America (ISNA)", 15.0, 15.0, 0.0, 0.0};
+const Method kKarachi{"karachi", L"Karachi", 18.0, 18.0, 0.0, 0.0};
+const Method kTehran{"tehran", L"Tehran", 17.7, 14.0, 0.0, 4.0};
+const Method kShia{"jafari", L"Jafari", 16.0, 14.0, 0.0, 4.0};
 
 }  // namespace
 
