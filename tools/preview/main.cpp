@@ -40,6 +40,7 @@ struct PreviewCase {
     int sessions;    // media sessions to put in the panel, 0 for none
     bool timeline;   // whether those sessions report a seekable timeline
     bool brokenArtwork;  // hand the renderer artwork bytes that will not decode
+    bool lightTheme;     // the light surface instead of the dark one
 };
 
 // The panel is drawn with one, two and three sessions so the switcher, the
@@ -372,8 +373,13 @@ void SetupMedia(const PreviewCase& preview, IWICImagingFactory* imaging,
 // Renders one case into a fresh bitmap and writes both the transparent image and
 // the composed one.
 bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
-                const di::ui::Metrics& metrics, const di::ui::Theme& theme,
-                const PreviewCase& preview, const std::wstring& directory) {
+                const di::ui::Metrics& metrics, const PreviewCase& preview,
+                const std::wstring& directory) {
+    // Each case picks its own look, so a palette that reads badly shows up here.
+    di::ui::ThemeRequest themeRequest;
+    themeRequest.skin = preview.lightTheme ? "graphite" : "midnight";
+    themeRequest.light = preview.lightTheme;
+    const di::ui::Theme theme = di::platform::ThemeForSystem(themeRequest);
     const float scale = preview.scale;
     const unsigned int dpi = static_cast<unsigned int>(std::lround(96.0f * scale));
 
@@ -470,10 +476,8 @@ int wmain(int argumentCount, wchar_t** arguments) {
 
         const di::config::Settings defaults = di::config::Defaults();
         const di::ui::Metrics metrics = di::ui::MetricsFromSettings(defaults);
-        const di::ui::Theme theme = di::platform::ThemeForSystem(di::ui::ThemeRequest{});
-
         for (const PreviewCase& preview : kCases) {
-            if (!RenderCase(imaging.Get(), renderer, metrics, theme, preview, directory)) {
+            if (!RenderCase(imaging.Get(), renderer, metrics, preview, directory)) {
                 exitCode = 1;
             }
         }
