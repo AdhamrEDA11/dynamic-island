@@ -1,0 +1,66 @@
+# Build output
+/build/
+/out/
+/artifacts/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+CMakeUserPresets.json
+CMakeScripts/
+install_manifest.txt
+
+# Visual Studio and MSVC
+.vs/
+*.sln
+*.vcxproj
+*.vcxproj.*
+*.user
+*.suo
+*.VC.db
+*.VC.opendb
+*.ipch
+Debug/
+Release/
+x64/
+x86/
+ARM64/
+
+# Compiled binaries and intermediate files
+*.obj
+*.o
+*.exe
+*.dll
+*.lib
+*.exp
+*.pdb
+*.ilk
+*.idb
+*.res
+*.tlog
+*.log
+*.iobj
+*.ipdb
+
+# Third-party checkouts
+/vcpkg_installed/
+/vendor/
+/third_party/*/
+
+# Test and coverage output
+/tests/output/
+*.trx
+*.coverage
+coverage/
+
+# Local settings and adhan audio the user supplies
+config.local.json
+sounds/
+
+# Editors and OS
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/launch.json
+Thumbs.db
+desktop.ini
+.DS_Store
