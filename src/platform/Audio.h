@@ -2,7 +2,6 @@
 
 #include <atomic>
 #include <filesystem>
-#include <memory>
 #include <string>
 #include <thread>
 
@@ -36,9 +35,6 @@ public:
 
 private:
     void Run(std::filesystem::path path, float volume);
-
-    struct Impl;
-    std::unique_ptr<Impl> impl_;
 
     std::thread worker_;
     std::atomic<bool> stop_{false};

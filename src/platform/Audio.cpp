@@ -69,8 +69,6 @@ private:
 
 }  // namespace
 
-struct AdhanPlayer::Impl {};
-
 AdhanPlayer::~AdhanPlayer() { Stop(); }
 
 bool AdhanPlayer::Play(const std::filesystem::path& path, float volume) {
