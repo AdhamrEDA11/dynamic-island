@@ -105,10 +105,12 @@ CI runs these exact steps on `windows-latest` for every push, and they are all y
 ```powershell
 git clone https://github.com/AdhamrEDA11/dynamic-island.git
 cd dynamic-island
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake -S . -B build -A x64
 cmake --build build --config Release
 build\bin\Release\DynamicIsland.exe
 ```
+
+`-A x64` builds with whichever Visual Studio CMake finds; add `-G "Visual Studio 17 2022"` (or another generator) only to pin a specific version.
 
 The unit tests build with the application and run from the same build tree:
 
@@ -119,7 +121,7 @@ ctest --test-dir build -C Release --output-on-failure
 Requirements:
 
 - Windows 10 version 2004 or newer, or Windows 11, x64.
-- Visual Studio 2022 Build Tools with the Desktop development with C++ workload, or Visual Studio 2022.
+- Visual Studio 2022 or newer: the IDE, or the matching Build Tools, with the Desktop development with C++ workload.
 - Windows SDK 10.0.19041 or newer.
 - CMake 3.24 or newer.
 
