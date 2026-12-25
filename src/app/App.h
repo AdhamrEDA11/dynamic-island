@@ -64,6 +64,13 @@ public:
     void PumpFor(int milliseconds);
     // Moves the real pointer and presses the real button over the island.
     bool SelfTestDrag(const RECT& before);
+    // Clicks a point given in the island's own DIP space, with real input.
+    bool SelfTestClick(float dipX, float dipY);
+    // Presses Ctrl and comma, the shortcut that opens the settings screen.
+    bool SelfTestPressCtrlComma();
+    // Writes a short wav into the sounds folder so the adhan has something to
+    // load, then checks it was found.
+    bool SelfTestSoundFile();
 
 private:
     static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);

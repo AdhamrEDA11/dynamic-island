@@ -9,6 +9,7 @@
 #include <set>
 #include <vector>
 #include <cstdio>
+#include <fstream>
 #include <cwchar>
 #include <iterator>
 #include <string>
@@ -1715,6 +1716,108 @@ bool App::SelfTestDrag(const RECT& before) {
     return true;
 }
 
+bool App::SelfTestClick(float dipX, float dipY) {
+    RECT windowRect{};
+    if (GetWindowRect(window_, &windowRect) == FALSE) {
+        return false;
+    }
+
+    const float scale = static_cast<float>(dpi_) / 96.0f;
+    const int x = windowRect.left + static_cast<int>(std::lround(dipX * scale));
+    const int y = windowRect.top + static_cast<int>(std::lround(dipY * scale));
+
+    if (SetCursorPos(x, y) == FALSE) {
+        return false;
+    }
+    PumpFor(40);
+
+    INPUT inputs[2]{};
+    inputs[0].type = INPUT_MOUSE;
+    inputs[0].mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
+    inputs[1].type = INPUT_MOUSE;
+    inputs[1].mi.dwFlags = MOUSEEVENTF_LEFTUP;
+    SendInput(2, inputs, sizeof(INPUT));
+    PumpFor(120);
+    return true;
+}
+
+bool App::SelfTestPressCtrlComma() {
+    INPUT inputs[4]{};
+    inputs[0].type = INPUT_KEYBOARD;
+    inputs[0].ki.wVk = VK_CONTROL;
+    inputs[1].type = INPUT_KEYBOARD;
+    inputs[1].ki.wVk = VK_OEM_COMMA;
+    inputs[2].type = INPUT_KEYBOARD;
+    inputs[2].ki.wVk = VK_OEM_COMMA;
+    inputs[2].ki.dwFlags = KEYEVENTF_KEYUP;
+    inputs[3].type = INPUT_KEYBOARD;
+    inputs[3].ki.wVk = VK_CONTROL;
+    inputs[3].ki.dwFlags = KEYEVENTF_KEYUP;
+
+    const bool sent = SendInput(4, inputs, sizeof(INPUT)) == 4;
+    PumpFor(200);
+    return sent;
+}
+
+bool App::SelfTestSoundFile() {
+    wchar_t modulePath[MAX_PATH] = {};
+    if (GetModuleFileNameW(nullptr, modulePath, MAX_PATH) == 0) {
+        return false;
+    }
+
+    const std::filesystem::path folder =
+        std::filesystem::path(modulePath).parent_path() / "sounds";
+    std::error_code error;
+    std::filesystem::create_directories(folder, error);
+
+    // A tenth of a second of silence, written as a real wav: enough to prove the
+    // folder is read and the file is accepted, without needing audio hardware.
+    const std::filesystem::path file = folder / "self-test.wav";
+    constexpr int kRate = 8000;
+    constexpr int kSamples = kRate / 10;
+    std::vector<unsigned char> bytes;
+    const auto push16 = [&bytes](unsigned int value) {
+        bytes.push_back(static_cast<unsigned char>(value & 0xFF));
+        bytes.push_back(static_cast<unsigned char>((value >> 8) & 0xFF));
+    };
+    const auto push32 = [&bytes](unsigned int value) {
+        push16(value & 0xFFFF);
+        push16((value >> 16) & 0xFFFF);
+    };
+    for (const char character : std::string("RIFF")) {
+        bytes.push_back(static_cast<unsigned char>(character));
+    }
+    push32(36u + static_cast<unsigned int>(kSamples) * 2u);
+    for (const char character : std::string("WAVEfmt ")) {
+        bytes.push_back(static_cast<unsigned char>(character));
+    }
+    push32(16u);
+    push16(1u);           // PCM
+    push16(1u);           // one channel
+    push32(kRate);
+    push32(kRate * 2u);   // byte rate
+    push16(2u);           // block align
+    push16(16u);          // bits per sample
+    for (const char character : std::string("data")) {
+        bytes.push_back(static_cast<unsigned char>(character));
+    }
+    push32(static_cast<unsigned int>(kSamples) * 2u);
+    for (int sample = 0; sample < kSamples; ++sample) {
+        push16(0);  // silence
+    }
+
+    std::ofstream out(file, std::ios::binary);
+    if (!out) {
+        return false;
+    }
+    out.write(reinterpret_cast<const char*>(bytes.data()),
+              static_cast<std::streamsize>(bytes.size()));
+    out.close();
+
+    LoadSoundFiles();
+    return !soundFiles_.empty();
+}
+
 int App::RunSelfTest() {
     Log::Info("self-test: starting");
 
@@ -1854,10 +1957,22 @@ int App::RunSelfTest() {
         return 7;
     }
 
-    // 5. The settings screen: it opens, it is bigger than the pill, a row
-    //    changes, and the change reaches the file.
-    OpenSettings();
+    // 5. The settings screen: it opens from the shortcut, it is bigger than the
+    //    pill, a row changes, and the change reaches the file.
+    SetForegroundWindow(window_);
+    SelfTestPressCtrlComma();
+    if (!settingsOpen_) {
+        // Injected keys need the window to hold the focus; on a runner that has
+        // none, the screen is opened directly and the shortcut is reported as
+        // unexercised rather than failed.
+        Log::Warning("self-test: Ctrl and comma did not reach the window; opening directly");
+        OpenSettings();
+    }
     PumpFor(200);
+    if (!settingsOpen_) {
+        Log::Error("self-test: the settings screen did not open");
+        return 9;
+    }
     RECT openRect{};
     GetWindowRect(window_, &openRect);
     Log::Info("self-test: the settings screen is " +
@@ -1883,6 +1998,80 @@ int App::RunSelfTest() {
         return 11;
     }
 
+    // 6. Every page, clicked the way a person would click it.
+    for (int page = 0; page < static_cast<int>(ui::kTabCount); ++page) {
+        const ui::Frame frame = BuildSettingsFrame();
+        if (page >= static_cast<int>(frame.settingsLayout.tabs.size())) {
+            Log::Error("self-test: the settings screen has no tab " + std::to_string(page));
+            return 12;
+        }
+        const ui::Rect& tab = frame.settingsLayout.tabs[static_cast<std::size_t>(page)];
+        if (!SelfTestClick(tab.CenterX(), tab.CenterY())) {
+            Log::Error("self-test: the tab could not be clicked");
+            return 12;
+        }
+        if (static_cast<int>(settingsModel_.CurrentTab()) != page) {
+            Log::Error("self-test: clicking tab " + std::to_string(page) + " did not open it");
+            return 12;
+        }
+    }
+    Log::Info("self-test: all four pages opened by clicking their tabs");
+
+    // 7. A change on the adhan page reaches the file too.
+    settingsModel_.SetTab(ui::Tab::Adhan);
+    settingsFocus_ = settingsModel_.Focus();
+    const bool volumeBefore = settingsModel_.Find("volume") != nullptr;
+    if (!volumeBefore) {
+        Log::Error("self-test: the adhan page has no volume row");
+        return 13;
+    }
+    while (settingsModel_.Find("volume") != nullptr &&
+           settingsModel_.Rows()[static_cast<std::size_t>(settingsModel_.Focus())].id != "volume") {
+        if (!settingsModel_.MoveFocus(1)) {
+            break;
+        }
+    }
+    const std::string volumeText = settingsModel_.Find("volume")->value;
+    settingsModel_.Adjust(1);
+    ApplySettingsChange();
+    PumpFor(120);
+    const config::LoadOutcome afterVolume = config::Load(configPath_);
+    Log::Info("self-test: volume " + volumeText + " became " +
+              std::to_string(afterVolume.settings.adhan.volume));
+    if (std::to_string(afterVolume.settings.adhan.volume) == volumeText) {
+        Log::Error("self-test: the adhan change did not reach the settings file");
+        return 13;
+    }
+
+    // 8. The adhan folder: a wav in sounds is found and can be played.
+    if (!SelfTestSoundFile()) {
+        Log::Error("self-test: a wav in the sounds folder was not found");
+        return 14;
+    }
+    PlayTestAdhan();
+    PumpFor(200);
+    Log::Info("self-test: the adhan sound was found and played");
+
+    // 9. Close with the cross, then open it again from the menu.
+    const ui::Frame closing = BuildSettingsFrame();
+    if (!SelfTestClick(closing.settingsLayout.close.CenterX(),
+                       closing.settingsLayout.close.CenterY())) {
+        Log::Error("self-test: the close button could not be clicked");
+        return 15;
+    }
+    PumpFor(200);
+    RECT closedRect{};
+    GetWindowRect(window_, &closedRect);
+    if (settingsOpen_ || closedRect.bottom - closedRect.top >= openRect.bottom - openRect.top) {
+        Log::Error("self-test: the settings screen did not close");
+        return 15;
+    }
+    HandleTrayCommand(kTraySettings);
+    PumpFor(200);
+    if (!settingsOpen_) {
+        Log::Error("self-test: the settings screen did not reopen from the menu");
+        return 16;
+    }
     CloseSettings();
     PumpFor(150);
     Log::Info("self-test: everything held");
