@@ -119,6 +119,7 @@ void Renderer::Release() {
     moonGlyph_.Reset();
 
     chipFormat_.Reset();
+    actionFormat_.Reset();
     captionRightFormat_.Reset();
     captionFormat_.Reset();
     valueFormat_.Reset();
@@ -193,7 +194,9 @@ bool Renderer::CreateTextFormats() {
            create(11.0f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_TRAILING,
                   DWRITE_PARAGRAPH_ALIGNMENT_NEAR, captionRightFormat_) &&
            create(10.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING,
-                  DWRITE_PARAGRAPH_ALIGNMENT_CENTER, chipFormat_);
+                  DWRITE_PARAGRAPH_ALIGNMENT_CENTER, chipFormat_) &&
+           create(11.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER,
+                  DWRITE_PARAGRAPH_ALIGNMENT_CENTER, actionFormat_);
 }
 
 Com<ID2D1PathGeometry> Renderer::CreateTriangle(float ax, float ay, float bx, float by, float cx,
@@ -1014,7 +1017,7 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                 target->FillRoundedRectangle(Rounded(control, 7.0f), brush);
                 brush->SetColor(ToD2D(theme.textPrimary, 0.95f));
                 target->DrawTextW(value.c_str(), static_cast<UINT32>(value.size()),
-                                  captionRightFormat_.Get(), ToD2D(control), brush);
+                                  actionFormat_.Get(), ToD2D(control), brush);
                 break;
             }
             case RowKind::Section:

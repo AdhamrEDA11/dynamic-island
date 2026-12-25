@@ -132,6 +132,7 @@ private:
     Com<IDWriteTextFormat> captionFormat_;
     Com<IDWriteTextFormat> captionRightFormat_;
     Com<IDWriteTextFormat> chipFormat_;
+    Com<IDWriteTextFormat> actionFormat_;
 
     Com<ID2D1PathGeometry> moonGlyph_;
     Com<ID2D1PathGeometry> playGlyph_;

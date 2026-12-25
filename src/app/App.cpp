@@ -490,7 +490,7 @@ float App::ScreenDipWidth() const {
 }
 
 float App::ScreenDipHeight() const {
-    return settingsOpen_ ? ui::settings::kHeight + 2.0f * metrics_.shadowPadding
+    return settingsOpen_ ? ui::SettingsHeightFor(settingsModel_) + 2.0f * metrics_.shadowPadding
                          : ui::WindowDipHeight(metrics_, progress_.Value());
 }
 
@@ -498,7 +498,7 @@ ui::Frame App::BuildSettingsFrame() const {
     ui::Frame frame;
     const float padding = metrics_.shadowPadding;
     frame.layout.shape = ui::Rect{padding, padding, padding + ui::settings::kWidth,
-                                  padding + ui::settings::kHeight};
+                                  padding + ui::SettingsHeightFor(settingsModel_)};
     frame.layout.cornerRadius = 24.0f;
     frame.layout.expandedContent = 1.0f;
     frame.layout.collapsedContent = 0.0f;

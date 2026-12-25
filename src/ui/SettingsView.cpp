@@ -13,6 +13,12 @@ bool Contains(const Rect& rect, Point point) {
 
 }  // namespace
 
+float SettingsHeightFor(const SettingsModel& model) {
+    const float rows = static_cast<float>(model.TabRows().size());
+    return settings::kHeaderHeight + settings::kTabHeight + rows * settings::kRowHeight +
+           2.0f * settings::kPadding;
+}
+
 SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, float scroll) {
     SettingsLayout layout;
 

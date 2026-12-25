@@ -65,6 +65,10 @@ struct SettingsLayout {
 // `window` is the whole settings shape, `scroll` the distance the rows are
 // pushed up. The result is clamped, so the caller can keep a scroll position
 // across page changes without checking it.
+// The shape's height for the page on screen: tall enough for every row, so no
+// page is mostly empty and no page scrolls.
+float SettingsHeightFor(const SettingsModel& model);
+
 SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, float scroll);
 
 // The furthest the rows can scroll for this layout; 0 when they all fit.

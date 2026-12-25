@@ -63,14 +63,20 @@ TEST_CASE("the tabs sit across the top and mark the page on screen", "[settings-
     CHECK(hit.row == -1);
 }
 
-TEST_CASE("each page is short enough to read without scrolling", "[settings-view]") {
+TEST_CASE("each page is as tall as its own rows, and never scrolls", "[settings-view]") {
     SettingsModel model = MakeModel();
     for (int index = 0; index < di::ui::kTabCount; ++index) {
         model.SetTab(static_cast<Tab>(index));
-        const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, Window(), 0.0f);
+        const Rect window{0.0f, 0.0f, settings::kWidth, di::ui::SettingsHeightFor(model)};
+        const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, window, 0.0f);
         CHECK(layout.maxScroll == Approx(0.0f));
         CHECK_FALSE(layout.showScrollbar);
         CHECK(layout.contentHeight <= layout.viewport.Height());
+
+        // The last row ends at the bottom padding, so the page is not taller
+        // than the rows it holds.
+        CHECK(layout.rows.back().bottom <= layout.viewport.bottom + 0.01f);
+        CHECK(layout.viewport.bottom <= window.bottom - settings::kPadding + 0.01f);
     }
 }
 

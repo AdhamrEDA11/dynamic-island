@@ -459,7 +459,12 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     constexpr float kScale = 2.0f;  // the screen at 200%, the way a modern display shows it
     const unsigned int dpi = static_cast<unsigned int>(std::lround(96.0f * kScale));
     const int pixelWidth = static_cast<int>(di::ui::settings::kWidth * kScale);
-    const int pixelHeight = static_cast<int>(di::ui::settings::kHeight * kScale);
+    // Every page is drawn in the size that page asks for, so the picture shows
+    // what the user will actually see.
+    const int pixelHeight = static_cast<int>(
+        (di::ui::settings::kHeaderHeight + di::ui::settings::kTabHeight +
+         12.0f * di::ui::settings::kRowHeight + 2.0f * di::ui::settings::kPadding) *
+        kScale);
 
     di::Com<IWICBitmap> bitmap;
     if (FAILED(imaging->CreateBitmap(static_cast<UINT>(pixelWidth), static_cast<UINT>(pixelHeight),
@@ -501,6 +506,8 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     // in CI rather than on the user's screen.
     for (int page = 0; page < di::ui::kTabCount; ++page) {
         model.SetTab(static_cast<di::ui::Tab>(page));
+        const float pageHeight = di::ui::SettingsHeightFor(model);
+        frame.layout.shape = di::ui::Rect{0.0f, 0.0f, di::ui::settings::kWidth, pageHeight};
         frame.settingsFocus = model.Focus();
         frame.settingsLayout =
             di::ui::ComputeSettingsLayout(model, frame.layout.shape, 0.0f);
