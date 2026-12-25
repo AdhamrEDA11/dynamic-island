@@ -41,10 +41,13 @@ ARM64/
 *.iobj
 *.ipdb
 
-# Third-party checkouts
+# Third-party checkouts. The single-header libraries this project vendors are
+# committed, so their folders are re-included below.
 /vcpkg_installed/
 /vendor/
 /third_party/*/
+!/third_party/nlohmann/
+!/third_party/catch2/
 
 # Test and coverage output
 /tests/output/

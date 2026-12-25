@@ -7,7 +7,7 @@ A lightweight desktop widget for Windows 10 and 11 that sits on the screen like 
 ![UI](https://img.shields.io/badge/UI-Win32%20%2B%20Direct2D-2F6F4E)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-> **Status: implementation starting now.** This repository currently holds the project definition: scope, stack, repository layout and roadmap. Source code arrives with Phase 0 and Phase 1 of the roadmap below.
+> **Status: Phase 0 is in place.** The CMake project, the Windows CI build, the empty always-on-top window, file logging and the settings layer are in the repository, and CI compiles the application and runs the unit tests on `windows-latest`. The window has not been launched on a physical Windows machine yet; Phase 1, the island shell, is next.
 
 ## Overview
 
@@ -75,12 +75,13 @@ Runtime dependencies: none beyond the Windows runtime and the Visual C++ runtime
 
 ## Repository structure
 
-The layout the implementation will follow:
+The layout the implementation follows:
 
 ```
 dynamic-island/
 ├─ CMakeLists.txt              top-level build definition
 ├─ cmake/                      toolchain helpers, compiler flags, packaging scripts
+├─ third_party/                vendored single-header libraries (JSON, Catch2)
 ├─ src/
 │  ├─ app/                     entry point, single-instance guard, message loop, app lifetime
 │  ├─ ui/                      Direct2D renderer, layout, animations, expanded and compact views
@@ -99,7 +100,7 @@ dynamic-island/
 
 ## Building and running
 
-The build pipeline lands with Phase 0. Once the first code commit is in, the flow will be:
+CI runs these exact steps on `windows-latest` for every push, and they are all you need locally:
 
 ```powershell
 git clone https://github.com/AdhamrEDA11/dynamic-island.git
@@ -109,6 +110,12 @@ cmake --build build --config Release
 build\bin\Release\DynamicIsland.exe
 ```
 
+The unit tests build with the application and run from the same build tree:
+
+```powershell
+ctest --test-dir build -C Release --output-on-failure
+```
+
 Requirements:
 
 - Windows 10 version 2004 or newer, or Windows 11, x64.
@@ -116,7 +123,7 @@ Requirements:
 - Windows SDK 10.0.19041 or newer.
 - CMake 3.24 or newer.
 
-First run creates `%APPDATA%\DynamicIsland\config.json` with defaults. Location and prayer-time method are set there or from the settings view. Adhan audio files are placed in the `sounds` folder next to the executable; the repository ships none.
+First run creates `%APPDATA%\DynamicIsland\config.json` with the defaults (window size, always-on-top, log level) and writes its log to `%APPDATA%\DynamicIsland\dynamic-island.log`. Location and prayer-time settings join the same file in Phase 3. Adhan audio files are placed in the `sounds` folder next to the executable; the repository ships none.
 
 ## Roadmap
 

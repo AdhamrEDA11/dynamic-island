@@ -1,0 +1,194 @@
+#include "config/Settings.h"
+
+#include <windows.h>
+#include <shlobj.h>
+
+#include <fstream>
+#include <system_error>
+
+#include <nlohmann/json.hpp>
+
+namespace di::config {
+namespace {
+
+constexpr int kSchemaVersion = 1;
+
+std::filesystem::path RoamingAppDataPath() {
+    PWSTR rawPath = nullptr;
+    if (FAILED(SHGetKnownFolderPath(FOLDERID_RoamingAppData, KF_FLAG_CREATE, nullptr, &rawPath))) {
+        if (rawPath != nullptr) {
+            CoTaskMemFree(rawPath);
+        }
+        return {};
+    }
+
+    std::filesystem::path path(rawPath);
+    CoTaskMemFree(rawPath);
+    return path;
+}
+
+nlohmann::json ToJson(const Settings& settings) {
+    return nlohmann::json{
+        {"schemaVersion", settings.schemaVersion},
+        {"window",
+         {
+             {"width", settings.window.width},
+             {"height", settings.window.height},
+             {"alwaysOnTop", settings.window.alwaysOnTop},
+         }},
+        {"logging", {{"level", settings.logging.level}}},
+    };
+}
+
+// Reads a value only when the key exists with the right type, so a hand-edited
+// file with a typo keeps the default for that one field instead of resetting
+// everything.
+template <typename T>
+void ReadIfPresent(const nlohmann::json& object, const char* key, T& target) {
+    const auto it = object.find(key);
+    if (it != object.end() && !it->is_null()) {
+        try {
+            target = it->get<T>();
+        } catch (const nlohmann::json::exception&) {
+            // Leave the default in place.
+        }
+    }
+}
+
+Settings FromJson(const nlohmann::json& root) {
+    Settings settings = Defaults();
+
+    ReadIfPresent(root, "schemaVersion", settings.schemaVersion);
+
+    const auto window = root.find("window");
+    if (window != root.end() && window->is_object()) {
+        ReadIfPresent(*window, "width", settings.window.width);
+        ReadIfPresent(*window, "height", settings.window.height);
+        ReadIfPresent(*window, "alwaysOnTop", settings.window.alwaysOnTop);
+    }
+
+    const auto logging = root.find("logging");
+    if (logging != root.end() && logging->is_object()) {
+        ReadIfPresent(*logging, "level", settings.logging.level);
+    }
+
+    return settings;
+}
+
+}  // namespace
+
+Settings Defaults() {
+    Settings settings{};
+    settings.schemaVersion = kSchemaVersion;
+    return settings;
+}
+
+std::filesystem::path DefaultConfigPath() {
+    const std::filesystem::path base = RoamingAppDataPath();
+    if (base.empty()) {
+        return {};
+    }
+    return base / "DynamicIsland" / "config.json";
+}
+
+std::filesystem::path DefaultLogPath() {
+    const std::filesystem::path base = RoamingAppDataPath();
+    if (base.empty()) {
+        return {};
+    }
+    return base / "DynamicIsland" / "dynamic-island.log";
+}
+
+LoadOutcome Load(const std::filesystem::path& path) {
+    LoadOutcome outcome;
+    outcome.settings = Defaults();
+
+    std::error_code fileError;
+    const bool exists = !path.empty() && std::filesystem::exists(path, fileError);
+    if (!exists) {
+        // First run: write the defaults out so the file can be edited by hand.
+        if (Save(outcome.settings, path)) {
+            outcome.status = LoadStatus::CreatedDefaults;
+        } else {
+            outcome.status = LoadStatus::ParseError;
+        }
+        return outcome;
+    }
+
+    std::ifstream file(path, std::ios::in | std::ios::binary);
+    if (!file.is_open()) {
+        outcome.status = LoadStatus::ParseError;
+        return outcome;
+    }
+
+    const nlohmann::json root = nlohmann::json::parse(file, nullptr, /*allow_exceptions=*/false);
+    if (root.is_discarded() || !root.is_object()) {
+        outcome.status = LoadStatus::ParseError;
+        return outcome;
+    }
+
+    outcome.settings = FromJson(root);
+    outcome.status = LoadStatus::Loaded;
+    return outcome;
+}
+
+bool Save(const Settings& settings, const std::filesystem::path& path, std::string* error) {
+    if (path.empty()) {
+        if (error != nullptr) {
+            *error = "the settings path is empty";
+        }
+        return false;
+    }
+
+    std::error_code directoryError;
+    if (path.has_parent_path()) {
+        std::filesystem::create_directories(path.parent_path(), directoryError);
+        if (directoryError) {
+            if (error != nullptr) {
+                *error = "cannot create " + path.parent_path().string() + ": " + directoryError.message();
+            }
+            return false;
+        }
+    }
+
+    // Write a sibling file first and swap it in, so a crash mid-write cannot
+    // leave a truncated config behind.
+    std::filesystem::path temporaryPath = path;
+    temporaryPath += ".tmp";
+
+    {
+        std::ofstream file(temporaryPath, std::ios::out | std::ios::trunc | std::ios::binary);
+        if (!file.is_open()) {
+            if (error != nullptr) {
+                *error = "cannot open " + temporaryPath.string() + " for writing";
+            }
+            return false;
+        }
+        file << ToJson(settings).dump(2) << '\n';
+        if (!file.good()) {
+            if (error != nullptr) {
+                *error = "cannot write " + temporaryPath.string();
+            }
+            file.close();
+            std::error_code ignored;
+            std::filesystem::remove(temporaryPath, ignored);
+            return false;
+        }
+    }
+
+    if (MoveFileExW(temporaryPath.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING) == FALSE) {
+        if (error != nullptr) {
+            *error = "cannot replace " + path.string() + " (error " + std::to_string(GetLastError()) + ")";
+        }
+        std::error_code ignored;
+        std::filesystem::remove(temporaryPath, ignored);
+        return false;
+    }
+
+    if (error != nullptr) {
+        error->clear();
+    }
+    return true;
+}
+
+}  // namespace di::config

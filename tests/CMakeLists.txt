@@ -1,0 +1,9 @@
+add_executable(dynamic_island_tests
+    main.cpp
+    SettingsTests.cpp
+)
+
+target_link_libraries(dynamic_island_tests PRIVATE dynamic_island_core)
+dynamic_island_set_warnings(dynamic_island_tests)
+
+add_test(NAME unit_tests COMMAND dynamic_island_tests)
