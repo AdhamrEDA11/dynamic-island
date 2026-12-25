@@ -19,11 +19,11 @@ Theme DarkTheme() {
     theme.shadow = Color{0.0f, 0.0f, 0.0f, 0.42f};
     theme.textPrimary = Color{0.960f, 0.969f, 0.980f, 0.95f};
     theme.textSecondary = Color{0.659f, 0.690f, 0.745f, 0.90f};
-    theme.divider = Color{1.0f, 1.0f, 1.0f, 0.18f};
+    theme.divider = Color{1.0f, 1.0f, 1.0f, 0.22f};
     theme.icon = Color{0.910f, 0.929f, 0.960f, 0.92f};
     theme.placeholder = Color{1.0f, 1.0f, 1.0f, 0.10f};
     theme.placeholderStrong = Color{1.0f, 1.0f, 1.0f, 0.17f};
-    theme.track = Color{1.0f, 1.0f, 1.0f, 0.16f};
+    theme.track = Color{1.0f, 1.0f, 1.0f, 0.14f};
     theme.controlFill = Color{1.0f, 1.0f, 1.0f, 0.075f};
     theme.accent = kDefaultAccent;
     return theme;

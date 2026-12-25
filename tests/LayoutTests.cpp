@@ -71,6 +71,18 @@ TEST_CASE("content fades instead of popping", "[layout]") {
     CHECK(halfway.expandedContent < 1.0f);
 }
 
+TEST_CASE("the island is never empty in the middle of the animation", "[layout]") {
+    const di::ui::Metrics metrics = DefaultMetrics();
+
+    // One set of content hands over to the other, so no frame of the animation
+    // shows a blank surface.
+    for (int step = 0; step <= 100; ++step) {
+        const float progress = static_cast<float>(step) / 100.0f;
+        const di::ui::IslandLayout layout = di::ui::ComputeIslandLayout(metrics, progress);
+        CHECK(layout.collapsedContent + layout.expandedContent > 0.0f);
+    }
+}
+
 TEST_CASE("the animation is clamped to its two ends", "[layout]") {
     const di::ui::Metrics metrics = DefaultMetrics();
 
