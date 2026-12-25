@@ -48,6 +48,10 @@ public:
     // Left is -1, right is +1. Returns true when the value changed.
     bool Adjust(int delta);
 
+    // Puts the accent at a point on the wheel, 0 at the first hue and 1 at the
+    // Windows accent. Used by the slider, where the click decides the place.
+    bool SetAccentFraction(float fraction);
+
     // True when anything changed since the model was built.
     bool Changed() const { return changed_; }
 

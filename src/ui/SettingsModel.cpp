@@ -342,6 +342,18 @@ bool SettingsModel::Adjust(int delta) {
     return true;
 }
 
+bool SettingsModel::SetAccentFraction(float fraction) {
+    const float clamped = std::clamp(fraction, 0.0f, 1.0f);
+    const double hue = clamped >= 0.999f ? -1.0 : static_cast<double>(clamped) * 360.0;
+    if (std::abs(settings_.theme.accentHue - hue) < 0.5 || (hue < 0.0 && settings_.theme.accentHue < 0.0)) {
+        return false;
+    }
+    settings_.theme.accentHue = hue;
+    changed_ = true;
+    SyncValues();
+    return true;
+}
+
 const Row* SettingsModel::Find(const std::string& id) const {
     for (const Row& row : rows_) {
         if (row.id == id) {

@@ -21,6 +21,8 @@
 #include "ui/Layout.h"
 #include "ui/MediaView.h"
 #include "ui/PanelLayout.h"
+#include "ui/SettingsModel.h"
+#include "ui/SettingsView.h"
 #include "ui/Renderer.h"
 #include "ui/Surface.h"
 
@@ -125,10 +127,22 @@ private:
     // that owns the window.
     void OnMediaChanged();
     bool HandlePanelClick();
+
+    // The settings screen: the same window, showing the rows instead of the
+    // pill. Every change is applied and saved at once; there is no OK button.
+    void OpenSettings();
+    void CloseSettings();
+    bool HandleSettingsClick(float x, float y);
+    bool HandleSettingsKey(unsigned int key);
+    void ApplySettingsChange();
     void StartMediaTimer();
     void StopMediaTimer();
 
     ui::Frame BuildFrame() const;
+    ui::Frame BuildSettingsFrame() const;
+    // The window's size in DIPs, which depends on which screen is showing.
+    float ScreenDipWidth() const;
+    float ScreenDipHeight() const;
     void PersistSettings();
 
     static double NowSeconds();
@@ -187,6 +201,13 @@ private:
     bool presentFailed_ = false;
     bool settingsPersisted_ = false;
     bool selfTest_ = false;
+
+    // The settings screen's own state. The model is built from the settings and
+    // edited in place, so what is on screen is what is about to be saved.
+    ui::SettingsModel settingsModel_{settings_};
+    bool settingsOpen_ = false;
+    float settingsScroll_ = 0.0f;
+    int settingsFocus_ = -1;
 };
 
 }  // namespace di

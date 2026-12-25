@@ -44,6 +44,8 @@ constexpr int kTrayAccentBase = 1300;
 
 
 constexpr int kTraySettings = 1002;
+// Kept apart from kTraySettings: the menu opens the screen, this opens the file.
+constexpr int kTrayOpenFile = 1012;
 constexpr int kTrayStartWithWindows = 1003;
 constexpr int kTrayAdhanSound = 1005;
 constexpr int kTraySilentMode = 1006;
@@ -343,6 +345,16 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             return 0;
 
         case WM_LBUTTONDOWN:
+            if (settingsOpen_) {
+                POINT cursor{};
+                RECT windowRect{};
+                if (GetCursorPos(&cursor) != FALSE && GetWindowRect(window_, &windowRect) != FALSE) {
+                    const float scale = static_cast<float>(dpi_) / 96.0f;
+                    HandleSettingsClick(static_cast<float>(cursor.x - windowRect.left) / scale,
+                                        static_cast<float>(cursor.y - windowRect.top) / scale);
+                }
+                return 0;
+            }
             OnLeftButtonDown();
             return 0;
 
@@ -383,6 +395,17 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             return 0;
 
         case WM_KEYDOWN:
+            if (settingsOpen_) {
+                if (HandleSettingsKey(static_cast<unsigned int>(wParam))) {
+                    return 0;
+                }
+                break;
+            }
+            // Ctrl and the comma, the shortcut every settings window answers to.
+            if (wParam == VK_OEM_COMMA && (GetKeyState(VK_CONTROL) & 0x8000) != 0) {
+                OpenSettings();
+                return 0;
+            }
             if (wParam == VK_ESCAPE) {
                 // Escape closes the panel but never the widget: quitting lives in
                 // the tray menu, where it cannot happen by accident.
@@ -461,7 +484,42 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
     return DefWindowProcW(window, message, wParam, lParam);
 }
 
+float App::ScreenDipWidth() const {
+    return settingsOpen_ ? ui::settings::kWidth + 2.0f * metrics_.shadowPadding
+                         : ui::WindowDipWidth(metrics_, progress_.Value());
+}
+
+float App::ScreenDipHeight() const {
+    return settingsOpen_ ? ui::settings::kHeight + 2.0f * metrics_.shadowPadding
+                         : ui::WindowDipHeight(metrics_, progress_.Value());
+}
+
+ui::Frame App::BuildSettingsFrame() const {
+    ui::Frame frame;
+    const float padding = metrics_.shadowPadding;
+    frame.layout.shape = ui::Rect{padding, padding, padding + ui::settings::kWidth,
+                                  padding + ui::settings::kHeight};
+    frame.layout.cornerRadius = 24.0f;
+    frame.layout.expandedContent = 1.0f;
+    frame.layout.collapsedContent = 0.0f;
+    frame.layout.progress = 1.0f;
+    frame.theme = theme_;
+    frame.skinKey = settings_.theme.skin;
+    frame.lightSurface = settings_.theme.light;
+    frame.accentHue = settings_.theme.accentHue;
+    frame.settingsOpen = true;
+    frame.settings = &settingsModel_;
+    frame.settingsFocus = settingsFocus_;
+    frame.settingsLayout =
+        ui::ComputeSettingsLayout(settingsModel_, frame.layout.shape, settingsScroll_);
+    return frame;
+}
+
 ui::Frame App::BuildFrame() const {
+    if (settingsOpen_) {
+        return BuildSettingsFrame();
+    }
+
     ui::Frame frame;
     frame.layout = ui::ComputeIslandLayout(metrics_, progress_.Value());
     frame.theme = theme_;
@@ -491,10 +549,10 @@ void App::RenderFrame() {
     const float progress = progress_.Value();
     const float scale = static_cast<float>(dpi_) / 96.0f;
 
-    const int windowWidth = std::max(
-        1, static_cast<int>(std::lround(ui::WindowDipWidth(metrics_, progress) * scale)));
-    const int windowHeight = std::max(
-        1, static_cast<int>(std::lround(ui::WindowDipHeight(metrics_, progress) * scale)));
+    const int windowWidth =
+        std::max(1, static_cast<int>(std::lround(ScreenDipWidth() * scale)));
+    const int windowHeight =
+        std::max(1, static_cast<int>(std::lround(ScreenDipHeight() * scale)));
 
     const int padding = static_cast<int>(std::lround(metrics_.shadowPadding * scale));
 
@@ -681,11 +739,9 @@ void App::DragToCursor() {
     const float scale = static_cast<float>(dpi_) / 96.0f;
     const int padding = static_cast<int>(std::lround(metrics_.shadowPadding * scale));
     const int shapeWidth =
-        static_cast<int>(std::lround(ui::WindowDipWidth(metrics_, progress_.Value()) * scale)) -
-        2 * padding;
+        static_cast<int>(std::lround(ScreenDipWidth() * scale)) - 2 * padding;
     const int shapeHeight =
-        static_cast<int>(std::lround(ui::WindowDipHeight(metrics_, progress_.Value()) * scale)) -
-        2 * padding;
+        static_cast<int>(std::lround(ScreenDipHeight() * scale)) - 2 * padding;
 
     int originX = dragWindowOrigin_.x + dx;
     int originY = dragWindowOrigin_.y + dy;
@@ -857,6 +913,176 @@ void App::AddTrayIcon() {
     }
 }
 
+void App::OpenSettings() {
+    settingsModel_.Refresh(settings_);
+    settingsModel_.FocusFirst();
+    settingsFocus_ = settingsModel_.Focus();
+    settingsScroll_ = 0.0f;
+    settingsOpen_ = true;
+    pinned_ = true;
+    progress_.SetTarget(1.0f, NowSeconds());
+    RenderFrame();
+    SetForegroundWindow(window_);
+    Log::Info("the settings screen opened");
+}
+
+void App::CloseSettings() {
+    if (!settingsOpen_) {
+        return;
+    }
+    settingsOpen_ = false;
+    settingsScroll_ = 0.0f;
+    pinned_ = false;
+    UpdateExpansionState();
+    RenderFrame();
+    Log::Info("the settings screen closed");
+}
+
+void App::ApplySettingsChange() {
+    settings_ = settingsModel_.Settings();
+    PersistSettings();
+    ApplyTheme();
+
+    if (settings_.startup.startWithWindows != platform::IsStartWithWindowsEnabled()) {
+        SetStartWithWindows(settings_.startup.startWithWindows);
+    }
+
+    SetWindowPos(window_, settings_.window.alwaysOnTop ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+
+    RefreshPrayerTimes();
+    ApplyReminderSettings();
+    RenderFrame();
+}
+
+bool App::HandleSettingsClick(float x, float y) {
+    const ui::Frame frame = BuildSettingsFrame();
+    const ui::SettingsClickStep step =
+        ui::StepForClick(settingsModel_, frame.settingsLayout, ui::Point{x, y});
+
+    if (step.close) {
+        CloseSettings();
+        return true;
+    }
+    if (!step.handled) {
+        return false;
+    }
+
+    if (step.focus >= 0) {
+        settingsFocus_ = step.focus;
+    }
+    if (step.adjust != 0) {
+        settingsModel_.Adjust(step.adjust);
+    }
+    if (step.hue >= 0.0f) {
+        settingsModel_.SetAccentFraction(step.hue);
+    }
+    if (step.activate) {
+        const ui::Row& row = settingsModel_.Rows()[static_cast<std::size_t>(step.focus)];
+        if (row.id == "resetPosition") {
+            settings_.window.position = config::WindowPosition{};
+            PersistSettings();
+            ApplySavedPlacement();
+        } else if (row.id == "testSound") {
+            PlayTestAdhan();
+        }
+    }
+
+    ApplySettingsChange();
+    return true;
+}
+
+bool App::HandleSettingsKey(unsigned int key) {
+    ui::SettingsKey translated = ui::SettingsKey::Unknown;
+    switch (key) {
+        case VK_UP:
+            translated = ui::SettingsKey::Up;
+            break;
+        case VK_DOWN:
+            translated = ui::SettingsKey::Down;
+            break;
+        case VK_LEFT:
+            translated = ui::SettingsKey::Left;
+            break;
+        case VK_RIGHT:
+            translated = ui::SettingsKey::Right;
+            break;
+        case VK_PRIOR:
+            translated = ui::SettingsKey::PageUp;
+            break;
+        case VK_NEXT:
+            translated = ui::SettingsKey::PageDown;
+            break;
+        case VK_HOME:
+            translated = ui::SettingsKey::Home;
+            break;
+        case VK_END:
+            translated = ui::SettingsKey::End;
+            break;
+        case VK_RETURN:
+        case VK_SPACE:
+            translated = ui::SettingsKey::Activate;
+            break;
+        case VK_ESCAPE:
+            translated = ui::SettingsKey::Close;
+            break;
+        default:
+            return false;
+    }
+
+    const ui::SettingsStep step = ui::StepForKey(translated);
+    if (!step.handled) {
+        return false;
+    }
+    if (step.close) {
+        CloseSettings();
+        return true;
+    }
+    if (step.moveFocus != 0) {
+        settingsModel_.MoveFocus(step.moveFocus);
+        settingsFocus_ = settingsModel_.Focus();
+    }
+    if (step.adjust != 0) {
+        settingsModel_.Adjust(step.adjust);
+    }
+    if (step.activate && settingsFocus_ >= 0) {
+        const ui::Row& row = settingsModel_.Rows()[static_cast<std::size_t>(settingsFocus_)];
+        if (row.kind == ui::RowKind::Toggle || row.kind == ui::RowKind::Choice) {
+            settingsModel_.Adjust(1);
+        } else if (row.id == "testSound") {
+            PlayTestAdhan();
+        } else if (row.id == "resetPosition") {
+            settings_.window.position = config::WindowPosition{};
+            PersistSettings();
+            ApplySavedPlacement();
+        }
+    }
+
+    // Keep the focused row on screen.
+    const ui::Frame frame = BuildSettingsFrame();
+    if (settingsFocus_ >= 0 &&
+        settingsFocus_ < static_cast<int>(frame.settingsLayout.rows.size())) {
+        const ui::Rect& line =
+            frame.settingsLayout.rows[static_cast<std::size_t>(settingsFocus_)];
+        if (line.top < frame.settingsLayout.viewport.top) {
+            settingsScroll_ = ui::ClampScroll(
+                settingsScroll_ - (frame.settingsLayout.viewport.top - line.top) - 4.0f,
+                frame.settingsLayout);
+        } else if (line.bottom > frame.settingsLayout.viewport.bottom) {
+            settingsScroll_ = ui::ClampScroll(
+                settingsScroll_ + (line.bottom - frame.settingsLayout.viewport.bottom) + 4.0f,
+                frame.settingsLayout);
+        }
+    }
+
+    if (step.scrollBy != 0.0f) {
+        settingsScroll_ = ui::ClampScroll(settingsScroll_ + step.scrollBy, frame.settingsLayout);
+    }
+
+    ApplySettingsChange();
+    return true;
+}
+
 void App::ApplyTheme() {
     // A skin name that is not one of ours falls back to the first; saying so in
     // the log is the difference between "the theme does nothing" and a typo in a
@@ -894,7 +1120,8 @@ HMENU App::BuildMenu() {
 
     AppendMenuW(menu, MF_STRING, kTrayToggle, visible ? L"Hide the island" : L"Show the island");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(menu, MF_STRING, kTraySettings, L"Settings...");
+    AppendMenuW(menu, MF_STRING, kTraySettings, L"Settings\u2026\tCtrl+,");
+    AppendMenuW(menu, MF_STRING, kTrayOpenFile, L"Open the settings file");
 
     // Theme: the skins, the light switch and the accent, all applied at once and
     // remembered in the settings file.
@@ -966,6 +1193,10 @@ void App::HandleTrayCommand(int command) {
             break;
 
         case kTraySettings:
+            OpenSettings();
+            break;
+
+        case kTrayOpenFile:
             OpenSettingsFile();
             break;
 
