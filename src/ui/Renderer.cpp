@@ -887,8 +887,10 @@ void Renderer::DrawPanelContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush*
         const Rect& row = layout.prayerRows[i];
         const PrayerRow& entry = prayer.rows[i];
 
+        // The next prayer is lit; the others are only a hint of a row, so the
+        // panel does not read as a stack of grey blocks.
         brush->SetColor(ToD2D(entry.isNext ? theme.accent : theme.placeholder,
-                              opacity * (entry.isNext ? 0.18f : 0.42f)));
+                              opacity * (entry.isNext ? 0.18f : 0.16f)));
         target->FillRoundedRectangle(Rounded(row, 5.0f), brush);
 
         const float textAlpha = entry.isNext ? 1.0f : (entry.isPast ? 0.5f : 0.8f);
@@ -1168,25 +1170,21 @@ void Renderer::DrawAppearanceStrip(ID2D1RenderTarget* target, ID2D1SolidColorBru
         target->FillRectangle(ToD2D(layout.swatchDivider), brush);
     }
 
-    // The light switch: a sun when the light surface is on, a crescent when it is
-    // not, so the state is legible without a label.
+    // The light switch: a track with a knob, the same shape the settings screen
+    // uses, so the control reads as a switch rather than an empty pill.
     if (layout.lightToggle.Width() > 0.0f) {
-        brush->SetColor(ToD2D(frame.lightSurface ? theme.accent : theme.controlFill, opacity));
-        target->FillRoundedRectangle(Rounded(layout.lightToggle, layout.lightToggle.Height() * 0.5f),
-                                     brush);
+        const Rect& toggle = layout.lightToggle;
+        brush->SetColor(
+            ToD2D(frame.lightSurface ? theme.accent : theme.controlFill, opacity * 0.95f));
+        target->FillRoundedRectangle(Rounded(toggle, toggle.Height() * 0.5f), brush);
 
-        const float centerX = layout.lightToggle.CenterX();
-        const float centerY = layout.lightToggle.CenterY();
-        if (frame.lightSurface) {
-            brush->SetColor(ToD2D(theme.surfaceBottom, opacity));
-            target->FillEllipse(D2D1::Ellipse(D2D1::Point2F(centerX, centerY), 3.6f, 3.6f), brush);
-        } else {
-            brush->SetColor(ToD2D(theme.textSecondary, opacity * 0.9f));
-            target->SetTransform(D2D1::Matrix3x2F::Translation(centerX + 1.0f, centerY) *
-                                 D2D1::Matrix3x2F::Scale(0.62f, 0.62f));
-            target->FillGeometry(moonGlyph_.Get(), brush);
-            target->SetTransform(D2D1::Matrix3x2F::Identity());
-        }
+        const float radius = toggle.Height() * 0.5f - 3.0f;
+        const float knobX = frame.lightSurface ? toggle.right - radius - 3.0f
+                                               : toggle.left + radius + 3.0f;
+        brush->SetColor(
+            ToD2D(frame.lightSurface ? theme.surfaceBottom : theme.textSecondary, opacity));
+        target->FillEllipse(D2D1::Ellipse(D2D1::Point2F(knobX, toggle.CenterY()), radius, radius),
+                            brush);
     }
 
     // The accent dots, in the colours they would produce.
