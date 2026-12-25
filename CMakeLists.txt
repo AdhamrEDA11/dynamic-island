@@ -31,6 +31,7 @@ add_library(dynamic_island_core STATIC
     src/app/Log.cpp
     src/app/SingleInstance.cpp
     src/config/Settings.cpp
+    src/media/AppNames.cpp
     src/media/ArtworkCache.cpp
     src/media/FakeMediaSource.cpp
     src/media/MediaController.cpp
@@ -39,6 +40,7 @@ add_library(dynamic_island_core STATIC
     src/media/SessionStore.cpp
     src/platform/Autostart.cpp
     src/platform/Dpi.cpp
+    src/platform/MediaSessionsWinRt.cpp
     src/platform/Monitors.cpp
     src/platform/Tray.cpp
     src/ui/Animation.cpp
@@ -79,6 +81,8 @@ target_link_libraries(dynamic_island_core
         d2d1
         dwrite
         windowscodecs
+        # The Windows Runtime projection the media sessions are read through.
+        WindowsApp
 )
 
 dynamic_island_set_warnings(dynamic_island_core)
