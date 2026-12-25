@@ -27,9 +27,21 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure -V
 
+      - name: Render the preview images
+        run: |
+          New-Item -ItemType Directory -Force -Path build\previews | Out-Null
+          build\bin\Release\DynamicIslandPreview.exe build\previews
+
       - name: Upload the application
         uses: actions/upload-artifact@v7
         with:
           name: DynamicIsland-x64-Release
           path: build/bin/Release/DynamicIsland.exe
+          if-no-files-found: error
+
+      - name: Upload the preview images
+        uses: actions/upload-artifact@v7
+        with:
+          name: DynamicIsland-previews
+          path: build/previews/*.png
           if-no-files-found: error
