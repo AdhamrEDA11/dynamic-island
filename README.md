@@ -7,17 +7,19 @@ A lightweight desktop widget for Windows 10 and 11 that sits on the screen like 
 ![UI](https://img.shields.io/badge/UI-Win32%20%2B%20Direct2D-2F6F4E)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-> **Status: Phase 0 is in place.** The CMake project, the Windows CI build, the empty always-on-top window, file logging and the settings layer are in the repository, and CI compiles the application and runs the unit tests on `windows-latest`. The window has not been launched on a physical Windows machine yet; Phase 1, the island shell, is next.
+> **Status: Phase 1 is in place.** The island shell is in the repository: a layered window with per-pixel alpha, a Direct2D and DirectWrite renderer, the collapse and expand animation, drag with a remembered position, per-monitor DPI and multi-monitor handling, a tray icon and optional start with Windows. CI compiles it, runs the unit tests and renders preview images of the real renderer on `windows-latest`. The window has not been launched on a physical Windows machine yet; Phase 2, media sessions, is next.
 
 ## Overview
 
 Dynamic Island is a small always-on-top widget for the Windows desktop. It rests as a compact pill at the top of the screen and expands into a wider panel when you hover or click it. The panel carries three things a desktop user checks all day: what is playing right now across every media app, the next prayer time and the full day of prayer times, and a reminder when a prayer comes in.
 
+The pill itself is built around the next prayer: a prayer icon, a divider, the prayer name in Arabic, the countdown to it, another divider, the current clock, and a thin progress line along the bottom that tracks the span of that prayer.
+
 It is built to feel like part of Windows rather than an app bolted on top of it: native windowing, native rendering, native media session data, native notifications. It runs as one small executable, keeps no background services, needs no account, and computes prayer times on the machine without a network call.
 
 ## Features
 
-Planned features for the first public release. Nothing here is implemented yet.
+Planned features for the first public release. The widget behaviour below ships today; media, prayer times and adhan reminders are the phases still to come, and the panel shows neutral placeholders in their place until then.
 
 ### Media controls
 
@@ -45,13 +47,17 @@ Planned features for the first public release. Nothing here is implemented yet.
 
 ### Widget behavior
 
+Shipped in Phase 1.
+
 - Always on top, frameless, rounded, drawn with per-pixel alpha so the shape sits cleanly over any wallpaper.
-- Collapses to a pill and expands on hover or click, with a short animation.
-- Drag to move, with position and monitor remembered between runs.
-- Multi-monitor aware and per-monitor DPI aware, so it stays sharp when moved between screens with different scaling.
+- Collapses to a pill and expands into a panel on hover or click, with a short eased animation. A click pins the panel open, Escape closes it, and quitting lives in the tray menu where it cannot happen by accident.
+- The pill follows the reference layout: prayer icon, divider, the prayer name in Arabic, the countdown to it, divider, then the clock, with a thin progress line along the bottom. DirectWrite shapes the Arabic and keeps the mixed Arabic and Latin runs in their intended order, at 100% and at 150% scaling alike.
+- The clock is the real local time. The prayer name, the countdown and the progress line are placeholders until the prayer engine lands in Phase 3.
+- Drag to move, with the position and the monitor remembered between runs. The position is stored as an offset from that monitor's work area in logical units, so it survives a resolution change, a scaling change or a rearranged desk.
+- Multi-monitor aware and per-monitor DPI aware: every size is authored at 96 DPI and scaled by the display the island is on, and the island re-lays out when it crosses to a display with different scaling.
 - Hidden from the taskbar and Alt-Tab, with a tray icon for show, hide, settings and exit.
-- Optional start with Windows.
-- Settings stored as a JSON file in the user's application data folder. No registry dependency, no service.
+- Optional start with Windows, through the per-user Run key.
+- Settings stored as a JSON file in the user's application data folder. No service, no background process.
 
 ### Deliberately out of scope for v1
 
@@ -62,12 +68,12 @@ Online sync, telemetry, user accounts, a background service, an updater, per-app
 | Layer | Choice | Why |
 | --- | --- | --- |
 | Language | C++20 | Native Windows APIs without a runtime or a garbage collector; small binary, low idle cost. |
-| Windowing and UI | Win32 with Direct2D and DirectWrite | One top-level layered window with per-pixel alpha, drawn on the GPU. Direct2D gives smooth rounded geometry, gradients and text; DirectWrite gives clean typography at any DPI. Windows 11 backdrop and rounded corners are used when available, with a plain alpha fallback on Windows 10. |
+| Windowing and UI | Win32 with Direct2D and DirectWrite | One top-level layered window with per-pixel alpha. Direct2D draws the rounded shape, the gradients and the text into a bitmap that `UpdateLayeredWindow` hands to the desktop compositor, and DirectWrite gives clean typography at any DPI, including Arabic. The shape is drawn rather than borrowed from a system backdrop, so it looks the same on Windows 10 and Windows 11. |
 | Media | Windows system media transport controls, read through WinRT (`Windows.Media.Control`, `GlobalSystemMediaTransportControlsSessionManager`) via C++/WinRT | The documented system interface for media sessions. It reports every participating app and routes play, pause, next, previous and seek to the owning app. No hooks, no per-app code. |
 | Prayer times | In-house C++ implementation of standard solar equations (NOAA and low-precision Meeus solar coordinates, equation of time, solar declination) | Deterministic, offline, unit-testable. Twilight angles come from the selected method, so adding a method is data, not code. |
 | Scheduling and audio | In-process scheduler on a minute timer, WAV playback through XAudio2, optional toast through WinRT notifications | Reminders fire inside the widget's own process. No service, no scheduled task, nothing left behind after exit. |
 | Settings | JSON file in `%APPDATA%\DynamicIsland\config.json`, parsed with a vendored header-only JSON library | Readable, easy to back up, easy to hand-edit. |
-| Tests | Catch2 (header-only) for the prayer-time engine and settings layer | The astronomy is where a quiet bug costs the most, so it is tested against published reference tables. |
+| Tests | Catch2 (header-only) for the settings layer, the layout and animation maths, and monitor selection | Those are the parts a quiet bug hides in and that a headless CI run can still prove. The prayer engine joins them in Phase 3 and is tested against published reference tables. |
 | Build | CMake 3.24 or newer, MSVC 2022 (v143), Windows SDK 10.0.19041 or newer, x64 | Standard Windows toolchain. GitHub Actions builds every push on `windows-latest`. |
 | Packaging | Portable ZIP first, MSIX or an Inno Setup installer later | Start with the simplest distribution that works, add an installer once the app is stable. |
 
@@ -75,25 +81,22 @@ Runtime dependencies: none beyond the Windows runtime and the Visual C++ runtime
 
 ## Repository structure
 
-The layout the implementation follows:
+The layout the implementation follows. The `media/`, `prayer/` and `notify/` folders arrive with their phases; everything listed here exists today.
 
 ```
 dynamic-island/
 ├─ CMakeLists.txt              top-level build definition
-├─ cmake/                      toolchain helpers, compiler flags, packaging scripts
+├─ cmake/                      compiler flags shared by every target
 ├─ third_party/                vendored single-header libraries (JSON, Catch2)
 ├─ src/
-│  ├─ app/                     entry point, single-instance guard, message loop, app lifetime
-│  ├─ ui/                      Direct2D renderer, layout, animations, expanded and compact views
-│  ├─ media/                   media session manager, session model, artwork cache, command dispatch
-│  ├─ prayer/                  solar position, prayer time engine, method presets, scheduler
-│  ├─ notify/                  toast notifications and adhan audio playback
+│  ├─ app/                     entry point, single-instance guard, message loop, window lifetime
+│  ├─ core/                    the small helpers the rest of the tree shares
 │  ├─ config/                  settings model, JSON load and save, defaults
-│  └─ platform/                tray icon, autostart, DPI and monitor handling, location provider
-├─ assets/                     icons and default resources (user adhan audio is not committed)
-├─ docs/                       architecture notes and prayer-time method reference
-├─ tests/                      unit tests for the prayer engine and settings layer
-├─ .github/workflows/          CI: build and test on Windows x64
+│  ├─ platform/                DPI and monitor handling, tray icon, autostart
+│  └─ ui/                      layout and animation maths, Direct2D renderer, layered surface, theme
+├─ tools/preview/              renders the real renderer off-screen and writes PNG previews
+├─ tests/                      unit tests for settings, layout, animation and monitor selection
+├─ .github/workflows/          CI: build, test and render previews on Windows x64
 ├─ LICENSE
 └─ README.md
 ```
@@ -118,6 +121,12 @@ The unit tests build with the application and run from the same build tree:
 ctest --test-dir build -C Release --output-on-failure
 ```
 
+The preview renderer draws the island with the shipping renderer into off-screen bitmaps and writes PNGs. CI runs it on every push and attaches the images to the build:
+
+```powershell
+build\bin\Release\DynamicIslandPreview.exe previews
+```
+
 Requirements:
 
 - Windows 10 version 2004 or newer, or Windows 11, x64.
@@ -125,7 +134,52 @@ Requirements:
 - Windows SDK 10.0.19041 or newer.
 - CMake 3.24 or newer.
 
-First run creates `%APPDATA%\DynamicIsland\config.json` with the defaults (window size, always-on-top, log level) and writes its log to `%APPDATA%\DynamicIsland\dynamic-island.log`. Location and prayer-time settings join the same file in Phase 3. Adhan audio files are placed in the `sounds` folder next to the executable; the repository ships none.
+First run creates `%APPDATA%\DynamicIsland\config.json` and writes its log to `%APPDATA%\DynamicIsland\dynamic-island.log`. Location and prayer-time settings join the same file in Phase 3. Adhan audio files are placed in the `sounds` folder next to the executable; the repository ships none.
+
+## Settings file
+
+Everything the island remembers lives in one readable JSON file. Sizes are in DIPs (logical units at 96 DPI) and are scaled by the display the island is on, so the same numbers mean the same physical size at 100% and at 150%.
+
+```json
+{
+  "schemaVersion": 2,
+  "window": {
+    "collapsedWidth": 224,
+    "collapsedHeight": 40,
+    "expandedWidth": 392,
+    "expandedHeight": 236,
+    "alwaysOnTop": true,
+    "position": {
+      "saved": false,
+      "centerX": 0,
+      "top": 10,
+      "monitor": ""
+    }
+  },
+  "startup": { "startWithWindows": false },
+  "logging": { "level": "info" }
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `window.collapsedWidth`, `collapsedHeight` | Size of the pill, in DIPs. |
+| `window.expandedWidth`, `expandedHeight` | Size of the open panel, in DIPs. |
+| `window.alwaysOnTop` | Whether the island stays above other windows. Read at startup. |
+| `window.position.saved` | False until the island has been dragged; until then it centres itself. |
+| `window.position.centerX` | DIPs from the left edge of that monitor's work area to the centre of the pill. |
+| `window.position.top` | DIPs from the top edge of the work area to the top of the island. |
+| `window.position.monitor` | Display device name, for example `\\.\DISPLAY1`. Empty means the primary display. |
+| `startup.startWithWindows` | Mirrors the per-user Run entry; the file wins at startup. |
+| `logging.level` | `debug`, `info`, `warning` or `error`. |
+
+A damaged file is never overwritten: the island falls back to the defaults, leaves the file alone and logs the reason. A single bad value only costs that one setting.
+
+## Previews
+
+The preview renderer is not a mock-up tool. It builds the same `ui::Renderer` the application builds, computes the same layout, and draws into an off-screen Direct2D bitmap instead of the layered window, then writes the result as PNG. CI renders the collapsed pill, the open panel and a mid-animation frame at 100% and 150% scaling, and uploads them as the `DynamicIsland-previews` artifact.
+
+What the previews show: geometry, colours, typography, the Arabic shaping and the per-pixel alpha of the shape. What they cannot show: window behaviour on a real desktop, hover and drag, the tray icon in the notification area, and how the animation feels.
 
 ## Roadmap
 
@@ -137,6 +191,8 @@ First run creates `%APPDATA%\DynamicIsland\config.json` with the defaults (windo
 | 3. Prayer times | Solar engine, method presets, high-latitude rules, location input, unit tests against reference tables, next-prayer display | Reference cities and dates match published tables within a minute |
 | 4. Adhan | Minute scheduler, audio playback, toasts, per-prayer settings, quiet hours | Adhan fires at the correct minute through simulated clock tests, including a daylight saving change |
 | 5. Polish and release | Settings view, portable ZIP, installer, documentation, screenshots, `v1.0.0` tag | Clean install and first run on a fresh Windows 11 virtual machine |
+
+Phases 0 and 1 are in the repository. Phase 2 is next.
 
 ## Design principles
 
