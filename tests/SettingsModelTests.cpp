@@ -183,7 +183,11 @@ TEST_CASE("latitude stays on the planet", "[settings-screen]") {
 
 TEST_CASE("the accent hue comes round to the system colour", "[settings-screen]") {
     SettingsModel model(Defaults());
-    CHECK(model.Settings().theme.accentHue < 0.0);  // the Windows accent until picked
+
+    // A fresh install ships a mint rather than the Windows accent, so the first
+    // run looks like this program and not like Windows.
+    CHECK(model.Settings().theme.accentHue >= 0.0);
+    CHECK(model.Find("accent")->display != L"Windows accent");
 
     while (model.Rows()[static_cast<std::size_t>(model.Focus())].id != "accent") {
         REQUIRE(model.MoveFocus(1));
