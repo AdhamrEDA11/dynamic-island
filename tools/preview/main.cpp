@@ -362,7 +362,10 @@ void SetupMedia(const PreviewCase& preview, IWICImagingFactory* imaging,
         }
 
         if (sample.artworkIndex > 0) {
-            session.artworkKey = "sample-" + std::to_string(sample.artworkIndex);
+            // A distinct key for the broken case, so it cannot mark the good
+            // cover of a later case as undecodable.
+            session.artworkKey = (preview.brokenArtwork ? "sample-broken-" : "sample-") +
+                                 std::to_string(sample.artworkIndex);
             artwork.push_back(preview.brokenArtwork
                                   ? std::vector<std::uint8_t>(64, 0x00)
                                   : MakeArtwork(imaging, directory, sample.artworkIndex));
