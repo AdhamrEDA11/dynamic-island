@@ -104,33 +104,27 @@ PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& medi
 
     // --- appearance strip --------------------------------------------------
     //
-    // One row along the bottom: the surfaces, a hairline, the accents, then the
-    // light switch at the end. Everything is the same size and on the same step,
-    // so the row reads as one control rather than three groups of leftovers.
+    // Below the day's times, along the bottom edge: the skins on the left, the
+    // light switch in the middle, the accents on the right.
     const float stripTop = shape.bottom - panel::kStripHeight;
-    const float swatchY = stripTop + (panel::kStripHeight - panel::kSwatchSize) * 0.5f;
-
-    float x = left;
-    for (std::size_t i = 0; i < AllSkins().size(); ++i) {
+    const std::size_t skinCount = AllSkins().size();
+    for (std::size_t i = 0; i < skinCount; ++i) {
+        const float x = left + static_cast<float>(i) * panel::kSwatchStep;
         layout.skinSwatches.push_back(
-            Rect{x, swatchY, x + panel::kSwatchSize, swatchY + panel::kSwatchSize});
-        x += panel::kSwatchSize + panel::kSwatchGap;
+            Rect{x, stripTop + 6.0f, x + panel::kSwatchSize, stripTop + 6.0f + panel::kSwatchSize});
     }
 
-    // The hairline that separates the surfaces from the accents.
-    const float dividerLeft = x + 2.0f;
-    layout.swatchDivider = Rect{dividerLeft, swatchY + 1.0f, dividerLeft + 1.0f,
-                                swatchY + panel::kSwatchSize - 1.0f};
-    x = dividerLeft + 12.0f;
+    layout.lightToggle = Rect{shape.CenterX() - 16.0f, stripTop + 6.0f, shape.CenterX() + 16.0f,
+                              stripTop + 6.0f + panel::kSwatchSize};
 
-    for (std::size_t i = 0; i < AllAccents().size(); ++i) {
+    const std::size_t accentCount = AllAccents().size();
+    const float accentsWidth =
+        static_cast<float>(accentCount) * panel::kAccentStep - (panel::kAccentStep - panel::kAccentSize);
+    for (std::size_t i = 0; i < accentCount; ++i) {
+        const float x = right - accentsWidth + static_cast<float>(i) * panel::kAccentStep;
         layout.accentSwatches.push_back(
-            Rect{x, swatchY, x + panel::kSwatchSize, swatchY + panel::kSwatchSize});
-        x += panel::kSwatchSize + panel::kSwatchGap;
+            Rect{x, stripTop + 8.0f, x + panel::kAccentSize, stripTop + 8.0f + panel::kAccentSize});
     }
-
-    // The light switch sits at the far end of the same row.
-    layout.lightToggle = Rect{right - 32.0f, swatchY - 2.0f, right, swatchY + panel::kSwatchSize + 2.0f};
 
     return layout;
 }

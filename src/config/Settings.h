@@ -26,8 +26,8 @@ struct WindowPosition {
 struct WindowSettings {
     int collapsedWidth = 224;
     int collapsedHeight = 40;
-    int expandedWidth = 404;
-    int expandedHeight = 356;
+    int expandedWidth = 392;
+    int expandedHeight = 272;
     bool alwaysOnTop = true;
     WindowPosition position{};
 
