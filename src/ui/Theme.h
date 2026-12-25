@@ -64,10 +64,4 @@ Theme ThemeFor(const ThemeRequest& request);
 // The look the island shipped with before themes existed.
 Theme DarkTheme();
 
-// The user's Windows accent colour, or `fallback` when it cannot be read.
-Color SystemAccent(const Color& fallback);
-
-// ThemeFor with the system accent, which is what a fresh install uses.
-Theme ThemeForSystem();
-
 }  // namespace di::ui

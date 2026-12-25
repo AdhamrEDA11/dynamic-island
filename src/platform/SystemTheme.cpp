@@ -38,7 +38,7 @@ ui::Theme ThemeForSystem(const ui::ThemeRequest& request) {
 
     ui::Theme theme = ui::ThemeFor(request);
     const ui::Color fallback = theme.accent;
-    theme.accent = SystemAccent(fallback);
+    theme.accent = di::platform::SystemAccent(fallback);
     return theme;
 }
 

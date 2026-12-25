@@ -12,6 +12,7 @@
 
 #include "app/Log.h"
 #include "platform/Autostart.h"
+#include "platform/SystemTheme.h"
 
 namespace di {
 namespace {
