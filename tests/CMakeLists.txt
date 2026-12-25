@@ -1,5 +1,8 @@
 add_executable(dynamic_island_tests
     main.cpp
+    AnimationTests.cpp
+    LayoutTests.cpp
+    MonitorTests.cpp
     SettingsTests.cpp
 )
 

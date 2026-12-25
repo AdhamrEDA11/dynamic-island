@@ -5,14 +5,38 @@
 
 namespace di::config {
 
-// Size and placement rules of the island window. Phase 1 replaces the fixed
-// size with the collapsed and expanded layouts; the shape stays the same.
+// Where the island was left, in DIPs relative to the top-left corner of the
+// monitor's work area.
+//
+// Offsets rather than absolute screen coordinates: the same saved numbers then
+// keep meaning "this far from the top of this monitor" when the resolution, the
+// DPI or the arrangement of the displays changes.
+struct WindowPosition {
+    bool saved = false;   // false until the user drags the island somewhere
+    int centerX = 0;      // work-area left edge to the centre of the pill
+    int top = 10;         // work-area top edge to the top of the island
+    std::string monitor;  // display device name, empty for the primary monitor
+
+    bool operator==(const WindowPosition&) const = default;
+};
+
+// The island's two shapes, in DIPs. Both are authored at 96 DPI and scaled for
+// the monitor the island is on.
 struct WindowSettings {
-    int width = 380;
-    int height = 44;
+    int collapsedWidth = 224;
+    int collapsedHeight = 40;
+    int expandedWidth = 392;
+    int expandedHeight = 236;
     bool alwaysOnTop = true;
+    WindowPosition position{};
 
     bool operator==(const WindowSettings&) const = default;
+};
+
+struct StartupSettings {
+    bool startWithWindows = false;
+
+    bool operator==(const StartupSettings&) const = default;
 };
 
 struct LoggingSettings {
@@ -23,8 +47,9 @@ struct LoggingSettings {
 
 // Everything the application persists between runs.
 struct Settings {
-    int schemaVersion = 1;
+    int schemaVersion = 2;
     WindowSettings window{};
+    StartupSettings startup{};
     LoggingSettings logging{};
 
     bool operator==(const Settings&) const = default;

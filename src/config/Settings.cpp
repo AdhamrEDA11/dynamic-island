@@ -11,7 +11,7 @@
 namespace di::config {
 namespace {
 
-constexpr int kSchemaVersion = 1;
+constexpr int kSchemaVersion = 2;
 
 std::filesystem::path RoamingAppDataPath() {
     PWSTR rawPath = nullptr;
@@ -32,10 +32,20 @@ nlohmann::json ToJson(const Settings& settings) {
         {"schemaVersion", settings.schemaVersion},
         {"window",
          {
-             {"width", settings.window.width},
-             {"height", settings.window.height},
+             {"collapsedWidth", settings.window.collapsedWidth},
+             {"collapsedHeight", settings.window.collapsedHeight},
+             {"expandedWidth", settings.window.expandedWidth},
+             {"expandedHeight", settings.window.expandedHeight},
              {"alwaysOnTop", settings.window.alwaysOnTop},
+             {"position",
+              {
+                  {"saved", settings.window.position.saved},
+                  {"centerX", settings.window.position.centerX},
+                  {"top", settings.window.position.top},
+                  {"monitor", settings.window.position.monitor},
+              }},
          }},
+        {"startup", {{"startWithWindows", settings.startup.startWithWindows}}},
         {"logging", {{"level", settings.logging.level}}},
     };
 }
@@ -62,9 +72,24 @@ Settings FromJson(const nlohmann::json& root) {
 
     const auto window = root.find("window");
     if (window != root.end() && window->is_object()) {
-        ReadIfPresent(*window, "width", settings.window.width);
-        ReadIfPresent(*window, "height", settings.window.height);
+        ReadIfPresent(*window, "collapsedWidth", settings.window.collapsedWidth);
+        ReadIfPresent(*window, "collapsedHeight", settings.window.collapsedHeight);
+        ReadIfPresent(*window, "expandedWidth", settings.window.expandedWidth);
+        ReadIfPresent(*window, "expandedHeight", settings.window.expandedHeight);
         ReadIfPresent(*window, "alwaysOnTop", settings.window.alwaysOnTop);
+
+        const auto position = window->find("position");
+        if (position != window->end() && position->is_object()) {
+            ReadIfPresent(*position, "saved", settings.window.position.saved);
+            ReadIfPresent(*position, "centerX", settings.window.position.centerX);
+            ReadIfPresent(*position, "top", settings.window.position.top);
+            ReadIfPresent(*position, "monitor", settings.window.position.monitor);
+        }
+    }
+
+    const auto startup = root.find("startup");
+    if (startup != root.end() && startup->is_object()) {
+        ReadIfPresent(*startup, "startWithWindows", settings.startup.startWithWindows);
     }
 
     const auto logging = root.find("logging");

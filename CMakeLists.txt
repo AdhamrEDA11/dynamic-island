@@ -14,6 +14,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(DYNAMIC_ISLAND_BUILD_TESTS "Build the DynamicIsland unit tests" ON)
+option(DYNAMIC_ISLAND_BUILD_PREVIEW "Build the off-screen preview renderer" ON)
 
 # Every binary lands in build/bin/<config>/ so the documented path stays stable.
 foreach(config Debug Release RelWithDebInfo MinSizeRel)
@@ -24,13 +25,21 @@ endforeach()
 include(cmake/CompilerWarnings.cmake)
 
 # Everything that is not the Win32 entry point lives in a static library so the
-# test executable links exactly the code the application runs.
+# tests and the preview tool link exactly the code the application runs.
 add_library(dynamic_island_core STATIC
     src/app/App.cpp
     src/app/Log.cpp
     src/app/SingleInstance.cpp
     src/config/Settings.cpp
+    src/platform/Autostart.cpp
     src/platform/Dpi.cpp
+    src/platform/Monitors.cpp
+    src/platform/Tray.cpp
+    src/ui/Animation.cpp
+    src/ui/Layout.cpp
+    src/ui/Renderer.cpp
+    src/ui/Surface.cpp
+    src/ui/Theme.cpp
 )
 
 target_include_directories(dynamic_island_core
@@ -58,6 +67,12 @@ target_link_libraries(dynamic_island_core
         user32
         shell32
         ole32
+        gdi32
+        advapi32
+        shcore
+        d2d1
+        dwrite
+        windowscodecs
 )
 
 dynamic_island_set_warnings(dynamic_island_core)
@@ -71,4 +86,12 @@ dynamic_island_set_warnings(DynamicIsland)
 if(DYNAMIC_ISLAND_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+if(DYNAMIC_ISLAND_BUILD_PREVIEW)
+    # Draws the island's real renderer into off-screen bitmaps and writes PNGs.
+    # CI runs it after the tests so every push carries a picture of the build.
+    add_executable(DynamicIslandPreview tools/preview/main.cpp)
+    target_link_libraries(DynamicIslandPreview PRIVATE dynamic_island_core)
+    dynamic_island_set_warnings(DynamicIslandPreview)
 endif()

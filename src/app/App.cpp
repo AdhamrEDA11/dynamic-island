@@ -1,18 +1,50 @@
 #include "app/App.h"
 
 #include <windows.h>
+#include <shellapi.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cwchar>
+#include <iterator>
 #include <string>
 
 #include "app/Log.h"
-#include "platform/Dpi.h"
+#include "platform/Autostart.h"
 
 namespace di {
 namespace {
 
-// Distance from the top edge of the work area, at 96 DPI.
-constexpr int kTopMarginBaseline = 12;
+constexpr UINT_PTR kAnimationTimerId = 1;
+constexpr UINT_PTR kClockTimerId = 2;
+constexpr UINT kAnimationIntervalMs = 16;
+constexpr UINT kClockIntervalMs = 20000;
+
+// The tray icon posts this to the island window; the low word of lParam carries
+// the mouse message that triggered it.
+constexpr UINT kTrayMessage = WM_APP + 1;
+
+constexpr int kTrayToggle = 1001;
+constexpr int kTraySettings = 1002;
+constexpr int kTrayStartWithWindows = 1003;
+constexpr int kTrayExit = 1004;
+
+constexpr int kDragThresholdPx = 4;
+
+std::string Narrow(const std::wstring& text) {
+    if (text.empty()) {
+        return {};
+    }
+    const int length =
+        WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, nullptr, 0, nullptr, nullptr);
+    if (length <= 1) {
+        return {};
+    }
+    std::string narrow(static_cast<size_t>(length - 1), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, narrow.data(), length, nullptr, nullptr);
+    return narrow;
+}
 
 }  // namespace
 
@@ -20,22 +52,104 @@ App::App(config::Settings settings, std::filesystem::path configPath)
     : settings_(std::move(settings)), configPath_(std::move(configPath)) {}
 
 App::~App() {
-    PersistSettings();
-
-    if (background_ != nullptr) {
-        DeleteObject(background_);
-        background_ = nullptr;
+    if (clockTimer_ != 0 && window_ != nullptr) {
+        KillTimer(window_, kClockTimerId);
+        clockTimer_ = 0;
     }
+    if (animationTimer_ != 0 && window_ != nullptr) {
+        KillTimer(window_, kAnimationTimerId);
+        animationTimer_ = 0;
+    }
+
+    tray_.Remove();
+    surface_.Release();
+    renderer_.Release();
+
+    PersistSettings();
+}
+
+double App::NowSeconds() {
+    LARGE_INTEGER frequency{};
+    LARGE_INTEGER counter{};
+    QueryPerformanceFrequency(&frequency);
+    QueryPerformanceCounter(&counter);
+    if (frequency.QuadPart == 0) {
+        return static_cast<double>(GetTickCount64()) / 1000.0;
+    }
+    return static_cast<double>(counter.QuadPart) / static_cast<double>(frequency.QuadPart);
+}
+
+bool App::InitializeGraphics() {
+    if (!renderer_.Initialize()) {
+        Log::Error("Direct2D or DirectWrite could not be started");
+        return false;
+    }
+
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                IID_IWICImagingFactory,
+                                reinterpret_cast<void**>(imaging_.Put())))) {
+        Log::Error("the Windows Imaging Component could not be started");
+        return false;
+    }
+
+    if (!surface_.Initialize(renderer_.Factory(), imaging_.Get())) {
+        Log::Error("the layered drawing surface could not be created");
+        return false;
+    }
+
+    theme_ = ui::ThemeForSystem();
+    metrics_ = ui::MetricsFromSettings(settings_);
+    return true;
 }
 
 bool App::Create() {
-    HINSTANCE instance = GetModuleHandleW(nullptr);
-
-    background_ = CreateSolidBrush(RGB(24, 24, 28));
-    if (background_ == nullptr) {
-        Log::Error("could not create the window background brush");
+    if (!InitializeGraphics()) {
         return false;
     }
+
+    monitors_ = platform::EnumerateMonitors();
+    if (monitors_.empty()) {
+        Log::Error("no monitor was reported; the island has nowhere to sit");
+        return false;
+    }
+
+    ResolveMonitorForStartup();
+    ApplySavedPlacement();
+
+    if (!CreateIslandWindow()) {
+        return false;
+    }
+
+    // The first frame sets the real size and position; the window starts hidden
+    // so it never flashes at the wrong place.
+    progress_ = ui::Progress(0.0f);
+    RenderFrame();
+    ShowWindow(window_, SW_SHOWNOACTIVATE);
+    UpdateWindow(window_);
+
+    AddTrayIcon();
+
+    // The settings file is the source of truth for autostart; the registry is
+    // brought in line with it, which also repairs a moved executable.
+    if (settings_.startup.startWithWindows != platform::IsStartWithWindowsEnabled()) {
+        SetStartWithWindows(settings_.startup.startWithWindows);
+    }
+
+    clockText_ = CurrentClockText();
+    clockTimer_ = SetTimer(window_, kClockTimerId, kClockIntervalMs, nullptr);
+
+    const platform::MonitorInfo& monitor = monitors_[static_cast<size_t>(monitorIndex_)];
+    Log::Info("island ready on " + monitor.deviceName + " at " + std::to_string(dpi_) +
+              " DPI, pill " + std::to_string(static_cast<int>(metrics_.collapsedWidth)) + "x" +
+              std::to_string(static_cast<int>(metrics_.collapsedHeight)) + " DIP, panel " +
+              std::to_string(static_cast<int>(metrics_.expandedWidth)) + "x" +
+              std::to_string(static_cast<int>(metrics_.expandedHeight)) + " DIP, font " +
+              Narrow(renderer_.FontFamily()));
+    return true;
+}
+
+bool App::CreateIslandWindow() {
+    HINSTANCE instance = GetModuleHandleW(nullptr);
 
     WNDCLASSEXW windowClass{};
     windowClass.cbSize = sizeof(windowClass);
@@ -44,44 +158,28 @@ bool App::Create() {
     windowClass.hInstance = instance;
     windowClass.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     windowClass.lpszClassName = kWindowClass;
-    windowClass.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    windowClass.hIcon = static_cast<HICON>(platform::CreateIslandIcon(32));
+    windowClass.hIconSm = static_cast<HICON>(platform::CreateIslandIcon(16));
 
     if (RegisterClassExW(&windowClass) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
-        Log::Error("could not register the window class (error " + std::to_string(GetLastError()) + ")");
+        Log::Error("could not register the window class (error " +
+                   std::to_string(GetLastError()) + ")");
         return false;
     }
 
-    // Size and margin are authored at 96 DPI and scaled for the current display.
-    const unsigned int dpi = platform::DpiForWindow(nullptr);
-    const int width = platform::ScaleForDpi(std::max(settings_.window.width, 1), dpi);
-    const int height = platform::ScaleForDpi(std::max(settings_.window.height, 1), dpi);
-    const int margin = platform::ScaleForDpi(kTopMarginBaseline, dpi);
-
-    RECT workArea{};
-    if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &workArea, 0) == FALSE) {
-        workArea = RECT{0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
-    }
-    const int x = workArea.left + ((workArea.right - workArea.left) - width) / 2;
-    const int y = workArea.top + margin;
-
-    DWORD extendedStyle = WS_EX_TOOLWINDOW;  // keeps the widget out of the taskbar
+    DWORD extendedStyle = WS_EX_LAYERED | WS_EX_TOOLWINDOW;  // no taskbar entry, no Alt-Tab
     if (settings_.window.alwaysOnTop) {
         extendedStyle |= WS_EX_TOPMOST;
     }
 
-    window_ = CreateWindowExW(extendedStyle, kWindowClass, kWindowTitle, WS_POPUP, x, y, width, height,
+    window_ = CreateWindowExW(extendedStyle, kWindowClass, kWindowTitle, WS_POPUP, 0, 0, 1, 1,
                               nullptr, nullptr, instance, this);
     if (window_ == nullptr) {
-        Log::Error("could not create the window (error " + std::to_string(GetLastError()) + ")");
+        Log::Error("could not create the island window (error " + std::to_string(GetLastError()) +
+                   ")");
         return false;
     }
 
-    ShowWindow(window_, SW_SHOWNOACTIVATE);
-    UpdateWindow(window_);
-
-    Log::Info("window created at " + std::to_string(x) + "," + std::to_string(y) + " size " +
-              std::to_string(width) + "x" + std::to_string(height) + " at " + std::to_string(dpi) +
-              " DPI (always on top: " + (settings_.window.alwaysOnTop ? "yes" : "no") + ")");
     return true;
 }
 
@@ -122,27 +220,113 @@ LRESULT CALLBACK App::WindowProc(HWND window, UINT message, WPARAM wParam, LPARA
 
 LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
     switch (message) {
-        case WM_PAINT:
-            Paint(window);
+        case WM_PAINT: {
+            // The island has no GDI painting: the frame is already on screen
+            // through the layered window. Validating the region is enough.
+            PAINTSTRUCT paint{};
+            BeginPaint(window, &paint);
+            EndPaint(window, &paint);
             return 0;
+        }
 
         case WM_ERASEBKGND:
-            // Paint() fills the whole client area, so there is nothing to erase.
             return 1;
 
-        case WM_KEYDOWN:
-            if (wParam == VK_ESCAPE) {
-                DestroyWindow(window);
+        case WM_MOUSEMOVE:
+            if (dragging_) {
+                DragToCursor();
+            } else if (!hovered_) {
+                OnMouseEnter();
+            }
+            return 0;
+
+        case WM_MOUSELEAVE:
+            trackingLeave_ = false;
+            OnMouseLeave();
+            return 0;
+
+        case WM_LBUTTONDOWN:
+            OnLeftButtonDown();
+            return 0;
+
+        case WM_LBUTTONUP:
+            OnLeftButtonUp();
+            return 0;
+
+        case WM_CAPTURECHANGED:
+            if (dragging_) {
+                EndDrag();
+            }
+            return 0;
+
+        case WM_TIMER:
+            if (wParam == kAnimationTimerId) {
+                OnAnimationTick();
+                return 0;
+            }
+            if (wParam == kClockTimerId) {
+                OnClockTick();
                 return 0;
             }
             break;
+
+        case WM_KEYDOWN:
+            if (wParam == VK_ESCAPE) {
+                // Escape closes the panel but never the widget: quitting lives in
+                // the tray menu, where it cannot happen by accident.
+                if (pinned_) {
+                    pinned_ = false;
+                    UpdateExpansionState();
+                }
+                return 0;
+            }
+            break;
+
+        case WM_DPICHANGED: {
+            const unsigned int dpi = HIWORD(wParam);
+            OnDpiChanged(dpi);
+            return 0;
+        }
+
+        case WM_DISPLAYCHANGE:
+            OnDisplayChanged();
+            return 0;
+
+        case WM_SETTINGCHANGE:
+            if (wParam == SPI_SETWORKAREA) {
+                OnDisplayChanged();
+            }
+            break;
+
+        case kTrayMessage:
+            switch (LOWORD(lParam)) {
+                case WM_LBUTTONUP:
+                case WM_LBUTTONDBLCLK:
+                    ToggleVisibility();
+                    return 0;
+                case WM_RBUTTONUP:
+                case WM_CONTEXTMENU:
+                    ShowTrayMenu();
+                    return 0;
+                default:
+                    return 0;
+            }
 
         case WM_CLOSE:
             DestroyWindow(window);
             return 0;
 
         case WM_DESTROY:
-            Log::Info("window destroyed; stopping the message loop");
+            Log::Info("the island is closing");
+            tray_.Remove();
+            if (clockTimer_ != 0) {
+                KillTimer(window, kClockTimerId);
+                clockTimer_ = 0;
+            }
+            if (animationTimer_ != 0) {
+                KillTimer(window, kAnimationTimerId);
+                animationTimer_ = 0;
+            }
             PersistSettings();
             PostQuitMessage(0);
             return 0;
@@ -154,23 +338,483 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
     return DefWindowProcW(window, message, wParam, lParam);
 }
 
-void App::Paint(HWND window) {
-    PAINTSTRUCT paint{};
-    HDC deviceContext = BeginPaint(window, &paint);
-    if (deviceContext != nullptr) {
-        RECT clientArea{};
-        GetClientRect(window, &clientArea);
+ui::Frame App::BuildFrame() const {
+    ui::Frame frame;
+    frame.layout = ui::ComputeIslandLayout(metrics_, progress_.Value());
+    frame.theme = theme_;
+    frame.hovered = hovered_;
+    if (!clockText_.empty()) {
+        frame.clock = clockText_;
+    }
+    return frame;
+}
 
-        if (background_ != nullptr) {
-            FillRect(deviceContext, &clientArea, background_);
+void App::RenderFrame() {
+    if (window_ == nullptr || monitorIndex_ < 0 || monitors_.empty()) {
+        return;
+    }
+
+    const auto& monitor = monitors_[static_cast<size_t>(monitorIndex_)];
+    const float progress = progress_.Value();
+    const float scale = static_cast<float>(dpi_) / 96.0f;
+
+    const int windowWidth = std::max(
+        1, static_cast<int>(std::lround(ui::WindowDipWidth(metrics_, progress) * scale)));
+    const int windowHeight = std::max(
+        1, static_cast<int>(std::lround(ui::WindowDipHeight(metrics_, progress) * scale)));
+
+    const int padding = static_cast<int>(std::lround(metrics_.shadowPadding * scale));
+
+    int originX = 0;
+    int originY = 0;
+    if (dragging_) {
+        originX = dragOrigin_.x;
+        originY = dragOrigin_.y;
+    } else {
+        // The pill's centre is the anchor, so the panel grows evenly to both
+        // sides and the island keeps its place through the animation.
+        const int shapeWidth = std::max(1, windowWidth - 2 * padding);
+        const int shapeLeft = monitor.workLeft +
+                              static_cast<int>(std::lround(placement_.centerX * scale)) -
+                              shapeWidth / 2;
+        const int shapeTop = monitor.workTop + static_cast<int>(std::lround(placement_.top * scale));
+        originX = shapeLeft - padding;
+        originY = shapeTop - padding;
+    }
+
+    if (!surface_.Resize(windowWidth, windowHeight, dpi_)) {
+        if (!presentFailed_) {
+            Log::Error("the island's drawing surface could not be created at " +
+                       std::to_string(windowWidth) + "x" + std::to_string(windowHeight));
+            presentFailed_ = true;
         }
+        return;
+    }
 
-        EndPaint(window, &paint);
+    ID2D1RenderTarget* target = surface_.Target();
+    target->BeginDraw();
+    renderer_.Draw(target, BuildFrame());
+    const HRESULT drawResult = target->EndDraw();
+    if (FAILED(drawResult)) {
+        if (!presentFailed_) {
+            Log::Error("drawing the island failed (error " + std::to_string(drawResult) + ")");
+            presentFailed_ = true;
+        }
+        surface_.Release();
+        surface_.Initialize(renderer_.Factory(), imaging_.Get());
+        return;
+    }
+
+    if (!surface_.Present(window_, originX, originY) && !presentFailed_) {
+        Log::Error("the island could not be shown (error " + std::to_string(GetLastError()) + ")");
+        presentFailed_ = true;
     }
 }
 
+void App::UpdateExpansionState() {
+    const float target = (hovered_ || pinned_) ? 1.0f : 0.0f;
+    if (progress_.IsSettled() && std::abs(progress_.Target() - target) < 1e-4f) {
+        return;
+    }
+    progress_.SetTarget(target, NowSeconds());
+    StartAnimationTimer();
+}
+
+void App::StartAnimationTimer() {
+    if (animationTimer_ == 0 && window_ != nullptr) {
+        animationTimer_ = SetTimer(window_, kAnimationTimerId, kAnimationIntervalMs, nullptr);
+    }
+}
+
+void App::OnAnimationTick() {
+    progress_.Advance(NowSeconds());
+    RenderFrame();
+
+    if (progress_.IsSettled() && animationTimer_ != 0 && window_ != nullptr) {
+        KillTimer(window_, kAnimationTimerId);
+        animationTimer_ = 0;
+    }
+}
+
+void App::OnMouseEnter() {
+    hovered_ = true;
+    if (!trackingLeave_) {
+        TRACKMOUSEEVENT track{};
+        track.cbSize = sizeof(track);
+        track.dwFlags = TME_LEAVE;
+        track.hwndTrack = window_;
+        if (TrackMouseEvent(&track) != FALSE) {
+            trackingLeave_ = true;
+        }
+    }
+    UpdateExpansionState();
+}
+
+void App::OnMouseLeave() {
+    if (hovered_) {
+        hovered_ = false;
+        UpdateExpansionState();
+    }
+}
+
+void App::OnLeftButtonDown() {
+    SetCapture(window_);
+
+    dragStart_ = POINT{};
+    GetCursorPos(&dragStart_);
+
+    RECT windowRect{};
+    if (GetWindowRect(window_, &windowRect) != FALSE) {
+        dragWindowOrigin_ = POINT{windowRect.left, windowRect.top};
+        dragOrigin_ = dragWindowOrigin_;
+    }
+
+    dragMoved_ = false;
+}
+
+void App::OnLeftButtonUp() {
+    // Read this before releasing the capture: releasing it sends
+    // WM_CAPTURECHANGED, which ends the drag and clears the flag.
+    const bool wasDragging = dragMoved_;
+
+    if (GetCapture() == window_) {
+        ReleaseCapture();
+    }
+
+    if (!wasDragging) {
+        // A click that never turned into a drag pins the panel open, so it stays
+        // up while the pointer moves away.
+        pinned_ = !pinned_;
+        UpdateExpansionState();
+    }
+
+    EndDrag();
+}
+
+void App::DragToCursor() {
+    POINT cursor{};
+    if (GetCursorPos(&cursor) == FALSE) {
+        return;
+    }
+
+    const int dx = cursor.x - dragStart_.x;
+    const int dy = cursor.y - dragStart_.y;
+
+    if (!dragMoved_ && (std::abs(dx) > kDragThresholdPx || std::abs(dy) > kDragThresholdPx)) {
+        dragMoved_ = true;
+        dragging_ = true;
+        SetCursor(LoadCursorW(nullptr, IDC_SIZEALL));
+    }
+
+    if (!dragMoved_) {
+        return;
+    }
+
+    // Follow the cursor, then keep the shape inside the monitor it is over.
+    const int index = platform::MonitorIndexForWindow(window_, monitors_);
+    if (index >= 0 && index != monitorIndex_) {
+        monitorIndex_ = index;
+        dpi_ = monitors_[static_cast<size_t>(index)].dpi;
+    }
+    const auto& monitor = monitors_[static_cast<size_t>(std::max(monitorIndex_, 0))];
+
+    const float scale = static_cast<float>(dpi_) / 96.0f;
+    const int padding = static_cast<int>(std::lround(metrics_.shadowPadding * scale));
+    const int shapeWidth =
+        static_cast<int>(std::lround(ui::WindowDipWidth(metrics_, progress_.Value()) * scale)) -
+        2 * padding;
+    const int shapeHeight =
+        static_cast<int>(std::lround(ui::WindowDipHeight(metrics_, progress_.Value()) * scale)) -
+        2 * padding;
+
+    int originX = dragWindowOrigin_.x + dx;
+    int originY = dragWindowOrigin_.y + dy;
+
+    originX = std::clamp(originX, monitor.workLeft - padding,
+                         std::max(monitor.workLeft - padding,
+                                  monitor.workRight - shapeWidth - padding));
+    originY = std::clamp(originY, monitor.workTop - padding,
+                         std::max(monitor.workTop - padding,
+                                  monitor.workBottom - shapeHeight - padding));
+
+    if (originX != dragOrigin_.x || originY != dragOrigin_.y) {
+        dragOrigin_ = POINT{originX, originY};
+        RenderFrame();
+    }
+}
+
+void App::EndDrag() {
+    if (dragging_ && dragMoved_) {
+        SavePlacementFromWindow();
+    }
+    dragging_ = false;
+    dragMoved_ = false;
+    SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+}
+
+void App::OnDpiChanged(unsigned int dpi) {
+    if (dpi == 0 || dpi == dpi_) {
+        return;
+    }
+
+    Log::Info("the island moved to a " + std::to_string(dpi) + " DPI display");
+    dpi_ = dpi;
+    ResolveMonitorForWindow();
+
+    if (!dragging_) {
+        ApplySavedPlacement();
+    }
+    RenderFrame();
+}
+
+void App::OnDisplayChanged() {
+    const std::string previousMonitor =
+        (monitorIndex_ >= 0 && monitorIndex_ < static_cast<int>(monitors_.size()))
+            ? monitors_[static_cast<size_t>(monitorIndex_)].deviceName
+            : std::string{};
+
+    monitors_ = platform::EnumerateMonitors();
+    if (monitors_.empty()) {
+        Log::Warning("no monitor is attached any more; keeping the last placement");
+        return;
+    }
+
+    if (monitorIndex_ < 0 || monitorIndex_ >= static_cast<int>(monitors_.size()) ||
+        monitors_[static_cast<size_t>(monitorIndex_)].deviceName != previousMonitor) {
+        monitorIndex_ = platform::SelectMonitorIndex(
+            monitors_, settings_.window.position.saved ? settings_.window.position.monitor
+                                                       : std::string{});
+        if (monitorIndex_ < 0) {
+            monitorIndex_ = 0;
+        }
+        dpi_ = monitors_[static_cast<size_t>(monitorIndex_)].dpi;
+        Log::Info("displays changed; the island moved to " +
+                  monitors_[static_cast<size_t>(monitorIndex_)].deviceName);
+    }
+
+    if (!dragging_) {
+        ClampPlacementToMonitor();
+    }
+    RenderFrame();
+}
+
+void App::ResolveMonitorForStartup() {
+    monitorIndex_ = platform::SelectMonitorIndex(
+        monitors_, settings_.window.position.saved ? settings_.window.position.monitor : std::string{});
+    if (monitorIndex_ < 0) {
+        monitorIndex_ = 0;
+    }
+    dpi_ = monitors_[static_cast<size_t>(monitorIndex_)].dpi;
+}
+
+void App::ResolveMonitorForWindow() {
+    const int index = platform::MonitorIndexForWindow(window_, monitors_);
+    if (index >= 0) {
+        monitorIndex_ = index;
+    }
+}
+
+void App::ApplySavedPlacement() {
+    if (monitorIndex_ < 0 || monitors_.empty()) {
+        return;
+    }
+
+    const auto& monitor = monitors_[static_cast<size_t>(monitorIndex_)];
+    const float scale = static_cast<float>(dpi_) / 96.0f;
+    const int workWidth = static_cast<int>(std::lround(monitor.WorkWidth() / scale));
+    const int workHeight = static_cast<int>(std::lround(monitor.WorkHeight() / scale));
+
+    ui::Placement placement;
+    if (settings_.window.position.saved) {
+        placement.centerX = settings_.window.position.centerX;
+        placement.top = settings_.window.position.top;
+    } else {
+        placement = ui::DefaultPlacement(metrics_, workWidth, workHeight);
+    }
+
+    placement_ = ui::ClampPlacement(placement, metrics_, workWidth, workHeight);
+}
+
+void App::ClampPlacementToMonitor() {
+    if (monitorIndex_ < 0 || monitors_.empty()) {
+        return;
+    }
+
+    const auto& monitor = monitors_[static_cast<size_t>(monitorIndex_)];
+    const float scale = static_cast<float>(dpi_) / 96.0f;
+    const int workWidth = static_cast<int>(std::lround(monitor.WorkWidth() / scale));
+    const int workHeight = static_cast<int>(std::lround(monitor.WorkHeight() / scale));
+
+    placement_ = ui::ClampPlacement(placement_, metrics_, workWidth, workHeight);
+}
+
+void App::SavePlacementFromWindow() {
+    if (window_ == nullptr || monitorIndex_ < 0 || monitors_.empty()) {
+        return;
+    }
+
+    RECT windowRect{};
+    if (GetWindowRect(window_, &windowRect) == FALSE) {
+        return;
+    }
+
+    const auto& monitor = monitors_[static_cast<size_t>(monitorIndex_)];
+    const float scale = static_cast<float>(dpi_) / 96.0f;
+    const int padding = static_cast<int>(std::lround(metrics_.shadowPadding * scale));
+    const int shapeWidth =
+        static_cast<int>(std::lround(ui::WindowDipWidth(metrics_, progress_.Value()) * scale)) -
+        2 * padding;
+
+    ui::Placement placement;
+    placement.centerX = static_cast<int>(
+        std::lround((windowRect.left + padding + shapeWidth / 2 - monitor.workLeft) / scale));
+    placement.top =
+        static_cast<int>(std::lround((windowRect.top + padding - monitor.workTop) / scale));
+
+    const int workWidth = static_cast<int>(std::lround(monitor.WorkWidth() / scale));
+    const int workHeight = static_cast<int>(std::lround(monitor.WorkHeight() / scale));
+    placement_ = ui::ClampPlacement(placement, metrics_, workWidth, workHeight);
+
+    settings_.window.position.saved = true;
+    settings_.window.position.centerX = placement_.centerX;
+    settings_.window.position.top = placement_.top;
+    settings_.window.position.monitor = monitor.deviceName;
+    PersistSettings();
+
+    Log::Info("island position saved: " + std::to_string(placement_.centerX) + "," +
+              std::to_string(placement_.top) + " DIP on " + monitor.deviceName);
+}
+
+void App::AddTrayIcon() {
+    if (tray_.Add(window_, kTrayMessage, L"Dynamic Island")) {
+        Log::Info("tray icon added");
+    } else {
+        Log::Warning("the tray icon could not be added; the widget still runs");
+    }
+}
+
+void App::ShowTrayMenu() {
+    HMENU menu = CreatePopupMenu();
+    if (menu == nullptr) {
+        return;
+    }
+
+    const bool visible = IsWindowVisible(window_) != FALSE;
+
+    AppendMenuW(menu, MF_STRING, kTrayToggle, visible ? L"Hide the island" : L"Show the island");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, kTraySettings, L"Settings...");
+    AppendMenuW(menu, MF_STRING | (platform::IsStartWithWindowsEnabled() ? MF_CHECKED : MF_UNCHECKED),
+                kTrayStartWithWindows, L"Start with Windows");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING, kTrayExit, L"Exit");
+
+    POINT cursor{};
+    GetCursorPos(&cursor);
+
+    // Without this the menu stays on screen after the user clicks elsewhere.
+    SetForegroundWindow(window_);
+
+    const int command = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY,
+                                       cursor.x, cursor.y, 0, window_, nullptr);
+    DestroyMenu(menu);
+
+    if (command != 0) {
+        HandleTrayCommand(command);
+    }
+}
+
+void App::HandleTrayCommand(int command) {
+    switch (command) {
+        case kTrayToggle:
+            ToggleVisibility();
+            break;
+
+        case kTraySettings:
+            OpenSettingsFile();
+            break;
+
+        case kTrayStartWithWindows:
+            SetStartWithWindows(!platform::IsStartWithWindowsEnabled());
+            break;
+
+        case kTrayExit:
+            Log::Info("exit requested from the tray");
+            DestroyWindow(window_);
+            break;
+
+        default:
+            break;
+    }
+}
+
+void App::ToggleVisibility() {
+    if (IsWindowVisible(window_) != FALSE) {
+        ShowWindow(window_, SW_HIDE);
+        Log::Info("island hidden from the tray");
+        return;
+    }
+
+    ShowWindow(window_, SW_SHOWNOACTIVATE);
+    RenderFrame();
+    Log::Info("island shown from the tray");
+}
+
+void App::OpenSettingsFile() {
+    if (configPath_.empty()) {
+        Log::Warning("there is no settings path to open");
+        return;
+    }
+
+    // Make sure the file exists before handing it to the shell, so the user opens
+    // a real document rather than an error.
+    if (!std::filesystem::exists(configPath_)) {
+        PersistSettings();
+    }
+
+    const HINSTANCE result =
+        ShellExecuteW(nullptr, L"open", configPath_.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    if (reinterpret_cast<INT_PTR>(result) <= 32) {
+        Log::Warning("the settings file could not be opened (code " +
+                     std::to_string(reinterpret_cast<INT_PTR>(result)) + ")");
+    }
+}
+
+void App::SetStartWithWindows(bool enabled) {
+    std::string error;
+    if (!platform::SetStartWithWindowsEnabled(enabled, &error)) {
+        Log::Error("start with Windows could not be changed: " + error);
+        return;
+    }
+
+    settings_.startup.startWithWindows = enabled;
+    PersistSettings();
+    Log::Info(std::string("start with Windows is now ") + (enabled ? "on" : "off"));
+}
+
+void App::OnClockTick() {
+    const std::wstring next = CurrentClockText();
+    if (next.empty() || next == clockText_) {
+        return;
+    }
+    clockText_ = next;
+    RenderFrame();
+}
+
+std::wstring App::CurrentClockText() const {
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+
+    wchar_t buffer[16] = {};
+    if (std::swprintf(buffer, std::size(buffer), L"%02u:%02u", static_cast<unsigned>(now.wHour),
+                      static_cast<unsigned>(now.wMinute)) < 0) {
+        return {};
+    }
+    return buffer;
+}
+
 void App::PersistSettings() {
-    if (settingsPersisted_) {
+    if (settingsPersisted_ || configPath_.empty()) {
         return;
     }
     settingsPersisted_ = true;

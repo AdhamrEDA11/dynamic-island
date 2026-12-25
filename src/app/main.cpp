@@ -1,9 +1,11 @@
 // DynamicIsland - a phone-style dynamic island for the Windows desktop.
 //
-// Phase 0: bring up the process, load settings, guard against a second copy,
-// show the empty always-on-top window and shut down cleanly.
+// Brings up the process, loads settings, guards against a second copy, shows the
+// island and shuts down cleanly. The window itself lives in App; this file only
+// decides the order things happen in.
 
 #include <windows.h>
+#include <objbase.h>
 
 #include <filesystem>
 #include <string>
@@ -53,6 +55,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previousInstance, PWSTR comman
         di::Log::Warning("per-monitor DPI awareness is unavailable; the widget may look scaled");
     }
 
+    // Direct2D, DirectWrite and the Windows Imaging Component all live on COM.
+    // Apartment threading is enough for a single-window widget and keeps every
+    // call on the thread that owns the window.
+    const HRESULT comResult = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    if (FAILED(comResult)) {
+        di::Log::Warning("COM could not be started (error " + std::to_string(comResult) + ")");
+    }
+
     const di::config::LoadOutcome outcome = di::config::Load(configPath);
     di::Log::Info(std::string(DescribeLoadStatus(outcome.status)) + " " + configPath.string());
 
@@ -65,6 +75,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previousInstance, PWSTR comman
         di::Log::Info("another instance is already running; activating it and exiting");
         di::SingleInstance::ActivateExistingWindow(di::App::kWindowClass);
         di::Log::Shutdown();
+        if (SUCCEEDED(comResult)) {
+            CoUninitialize();
+        }
         return 0;
     }
 
@@ -72,8 +85,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previousInstance, PWSTR comman
 
     di::App app(outcome.settings, configPath);
     if (!app.Create()) {
-        di::Log::Error("the window could not be created; exiting");
+        di::Log::Error("the island could not be created; exiting");
         di::Log::Shutdown();
+        if (SUCCEEDED(comResult)) {
+            CoUninitialize();
+        }
         return 1;
     }
 
@@ -81,5 +97,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previousInstance, PWSTR comman
 
     di::Log::Info("exiting with code " + std::to_string(exitCode));
     di::Log::Shutdown();
+    if (SUCCEEDED(comResult)) {
+        CoUninitialize();
+    }
     return exitCode;
 }

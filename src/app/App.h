@@ -3,17 +3,25 @@
 #include <windows.h>
 
 #include <filesystem>
+#include <string>
+#include <vector>
 
 #include "config/Settings.h"
+#include "platform/Monitors.h"
+#include "platform/Tray.h"
+#include "ui/Animation.h"
+#include "ui/Layout.h"
+#include "ui/Renderer.h"
+#include "ui/Surface.h"
 
 namespace di {
 
-// Owns the island window and the message loop.
+// Owns the island window, its animation and the message loop.
 //
-// Phase 0 draws an empty, frameless, always-on-top window: the surface later
-// phases paint the pill, the panel and their content on. Window creation, the
-// message loop and the settings round-trip live here so Phase 1 can replace the
-// painting without touching the application lifetime.
+// The window is a layered popup with per-pixel alpha: Direct2D draws the shape
+// into a bitmap, UpdateLayeredWindow hands it to the desktop compositor, and the
+// window is sized to the shape so transparent pixels never swallow a click meant
+// for the desktop behind it.
 class App {
 public:
     static constexpr wchar_t kWindowClass[] = L"DynamicIsland.Window";
@@ -25,25 +33,89 @@ public:
     App(const App&) = delete;
     App& operator=(const App&) = delete;
 
-    // Registers the window class and creates and shows the window.
+    // Creates the window, the renderer and the tray icon, and shows the island.
     bool Create();
 
-    // Runs the message loop until the window closes. Returns the process exit code.
+    // Runs the message loop until the island exits. Returns the process exit code.
     int Run();
 
 private:
     static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
-
     LRESULT HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
-    void Paint(HWND window);
 
-    // Writes the current settings back to disk. Called once, on shutdown.
+    bool InitializeGraphics();
+    bool CreateIslandWindow();
+
+    // Draws the current animation frame and blits it to the window.
+    void RenderFrame();
+
+    void UpdateExpansionState();
+    void StartAnimationTimer();
+    void OnAnimationTick();
+
+    void OnMouseEnter();
+    void OnMouseLeave();
+    void OnLeftButtonDown();
+    void OnLeftButtonUp();
+    void DragToCursor();
+    void EndDrag();
+
+    void OnDpiChanged(unsigned int dpi);
+    void OnDisplayChanged();
+    void ResolveMonitorForStartup();
+    void ResolveMonitorForWindow();
+    void ApplySavedPlacement();
+    void SavePlacementFromWindow();
+    void ClampPlacementToMonitor();
+
+    void AddTrayIcon();
+    void ShowTrayMenu();
+    void HandleTrayCommand(int command);
+    void ToggleVisibility();
+    void OpenSettingsFile();
+    void SetStartWithWindows(bool enabled);
+
+    void OnClockTick();
+    std::wstring CurrentClockText() const;
+
+    ui::Frame BuildFrame() const;
     void PersistSettings();
+
+    static double NowSeconds();
 
     config::Settings settings_;
     std::filesystem::path configPath_;
+
     HWND window_ = nullptr;
-    HBRUSH background_ = nullptr;
+
+    ui::Renderer renderer_;
+    ui::LayeredSurface surface_;
+    Com<IWICImagingFactory> imaging_;
+    ui::Theme theme_;
+    ui::Metrics metrics_;
+
+    platform::TrayIcon tray_;
+    std::vector<platform::MonitorInfo> monitors_;
+    int monitorIndex_ = -1;
+    ui::Placement placement_;
+    unsigned int dpi_ = 96;
+
+    ui::Progress progress_;
+    bool hovered_ = false;
+    bool pinned_ = false;
+    bool trackingLeave_ = false;
+
+    bool dragging_ = false;
+    bool dragMoved_ = false;
+    POINT dragStart_{};
+    POINT dragOrigin_{};
+    POINT dragWindowOrigin_{};
+
+    UINT_PTR animationTimer_ = 0;
+    UINT_PTR clockTimer_ = 0;
+    std::wstring clockText_;
+
+    bool presentFailed_ = false;
     bool settingsPersisted_ = false;
 };
 

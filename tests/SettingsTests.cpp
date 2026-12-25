@@ -55,10 +55,19 @@ void WriteAll(const std::filesystem::path& path, const std::string& text) {
 TEST_CASE("defaults describe a visible island at the top of the screen", "[settings]") {
     const di::config::Settings defaults = di::config::Defaults();
 
-    CHECK(defaults.schemaVersion == 1);
-    CHECK(defaults.window.width > 0);
-    CHECK(defaults.window.height > 0);
+    CHECK(defaults.schemaVersion == 2);
+    CHECK(defaults.window.collapsedWidth > 0);
+    CHECK(defaults.window.collapsedHeight > 0);
+    CHECK(defaults.window.expandedWidth > defaults.window.collapsedWidth);
+    CHECK(defaults.window.expandedHeight > defaults.window.collapsedHeight);
     CHECK(defaults.window.alwaysOnTop);
+
+    // Nothing has been dragged yet, so the island centres itself on the monitor
+    // instead of using a stored position.
+    CHECK_FALSE(defaults.window.position.saved);
+    CHECK(defaults.window.position.monitor.empty());
+
+    CHECK_FALSE(defaults.startup.startWithWindows);
     CHECK(defaults.logging.level == "info");
 }
 
@@ -67,10 +76,17 @@ TEST_CASE("settings survive a save and load round-trip", "[settings]") {
     const std::filesystem::path path = directory.file("config.json");
 
     di::config::Settings written;
-    written.schemaVersion = 1;
-    written.window.width = 412;
-    written.window.height = 61;
+    written.schemaVersion = 2;
+    written.window.collapsedWidth = 232;
+    written.window.collapsedHeight = 42;
+    written.window.expandedWidth = 410;
+    written.window.expandedHeight = 250;
     written.window.alwaysOnTop = false;
+    written.window.position.saved = true;
+    written.window.position.centerX = 1337;
+    written.window.position.top = 27;
+    written.window.position.monitor = "\\\\.\\DISPLAY2";
+    written.startup.startWithWindows = true;
     written.logging.level = "debug";
 
     std::string error;
@@ -82,9 +98,19 @@ TEST_CASE("settings survive a save and load round-trip", "[settings]") {
 
     CHECK(outcome.status == di::config::LoadStatus::Loaded);
     CHECK(outcome.settings == written);
-    CHECK(outcome.settings.window.width == 412);
-    CHECK(outcome.settings.window.height == 61);
+
+    // The fields the island actually reads back, spelled out so a rename cannot
+    // pass unnoticed.
+    CHECK(outcome.settings.window.collapsedWidth == 232);
+    CHECK(outcome.settings.window.collapsedHeight == 42);
+    CHECK(outcome.settings.window.expandedWidth == 410);
+    CHECK(outcome.settings.window.expandedHeight == 250);
     CHECK_FALSE(outcome.settings.window.alwaysOnTop);
+    CHECK(outcome.settings.window.position.saved);
+    CHECK(outcome.settings.window.position.centerX == 1337);
+    CHECK(outcome.settings.window.position.top == 27);
+    CHECK(outcome.settings.window.position.monitor == "\\\\.\\DISPLAY2");
+    CHECK(outcome.settings.startup.startWithWindows);
     CHECK(outcome.settings.logging.level == "debug");
 }
 
@@ -92,12 +118,22 @@ TEST_CASE("the file on disk is readable json with the documented keys", "[settin
     TempDir directory;
     const std::filesystem::path path = directory.file("config.json");
 
-    REQUIRE(di::config::Save(di::config::Defaults(), path));
+    di::config::Settings settings = di::config::Defaults();
+    settings.window.position.saved = true;
+    settings.window.position.monitor = "\\\\.\\DISPLAY1";
+    REQUIRE(di::config::Save(settings, path));
 
     const std::string text = ReadAll(path);
     CHECK(text.find("\"schemaVersion\"") != std::string::npos);
     CHECK(text.find("\"window\"") != std::string::npos);
+    CHECK(text.find("\"collapsedWidth\"") != std::string::npos);
+    CHECK(text.find("\"expandedHeight\"") != std::string::npos);
     CHECK(text.find("\"alwaysOnTop\"") != std::string::npos);
+    CHECK(text.find("\"position\"") != std::string::npos);
+    CHECK(text.find("\"centerX\"") != std::string::npos);
+    CHECK(text.find("\"monitor\"") != std::string::npos);
+    CHECK(text.find("\"startup\"") != std::string::npos);
+    CHECK(text.find("\"startWithWindows\"") != std::string::npos);
     CHECK(text.find("\"logging\"") != std::string::npos);
     CHECK(text.find("\"level\"") != std::string::npos);
     // Pretty-printed, so the file stays comfortable to hand-edit.
@@ -141,19 +177,65 @@ TEST_CASE("one bad field does not discard the rest of the file", "[settings]") {
     TempDir directory;
     const std::filesystem::path path = directory.file("config.json");
     WriteAll(path, R"({
-  "schemaVersion": 1,
-  "window": { "width": 500, "height": "tall", "alwaysOnTop": false },
+  "schemaVersion": 2,
+  "window": {
+    "collapsedWidth": 260,
+    "collapsedHeight": "tall",
+    "alwaysOnTop": false,
+    "position": { "saved": true, "centerX": 640, "top": 14, "monitor": "\\\\.\\DISPLAY3" }
+  },
   "logging": { "level": "warning" }
 })");
 
     const di::config::LoadOutcome outcome = di::config::Load(path);
 
     CHECK(outcome.status == di::config::LoadStatus::Loaded);
-    CHECK(outcome.settings.window.width == 500);
-    CHECK(outcome.settings.window.alwaysOnTop == false);
+    CHECK(outcome.settings.window.collapsedWidth == 260);
+    CHECK_FALSE(outcome.settings.window.alwaysOnTop);
+    CHECK(outcome.settings.window.position.saved);
+    CHECK(outcome.settings.window.position.centerX == 640);
+    CHECK(outcome.settings.window.position.top == 14);
+    CHECK(outcome.settings.window.position.monitor == "\\\\.\\DISPLAY3");
     CHECK(outcome.settings.logging.level == "warning");
     // "tall" is not a number, so the default height stands.
-    CHECK(outcome.settings.window.height == di::config::Defaults().window.height);
+    CHECK(outcome.settings.window.collapsedHeight == di::config::Defaults().window.collapsedHeight);
+}
+
+TEST_CASE("a file from the previous schema keeps every value it still has", "[settings]") {
+    TempDir directory;
+    const std::filesystem::path path = directory.file("config.json");
+    WriteAll(path, R"({
+  "schemaVersion": 1,
+  "window": { "width": 380, "height": 44, "alwaysOnTop": true },
+  "logging": { "level": "debug" }
+})");
+
+    const di::config::LoadOutcome outcome = di::config::Load(path);
+
+    CHECK(outcome.status == di::config::LoadStatus::Loaded);
+    CHECK(outcome.settings.logging.level == "debug");
+    CHECK(outcome.settings.window.alwaysOnTop);
+    // The old size keys are gone; the new ones fall back to their defaults.
+    CHECK(outcome.settings.window.collapsedWidth == di::config::Defaults().window.collapsedWidth);
+    CHECK_FALSE(outcome.settings.window.position.saved);
+}
+
+TEST_CASE("a position saved without a monitor name still loads", "[settings]") {
+    TempDir directory;
+    const std::filesystem::path path = directory.file("config.json");
+    WriteAll(path, R"({
+  "schemaVersion": 2,
+  "window": { "position": { "saved": true, "centerX": 900, "top": 0 } }
+})");
+
+    const di::config::LoadOutcome outcome = di::config::Load(path);
+
+    CHECK(outcome.status == di::config::LoadStatus::Loaded);
+    CHECK(outcome.settings.window.position.saved);
+    CHECK(outcome.settings.window.position.centerX == 900);
+    CHECK(outcome.settings.window.position.top == 0);
+    // No monitor recorded: the island falls back to the primary display.
+    CHECK(outcome.settings.window.position.monitor.empty());
 }
 
 TEST_CASE("a save without a path reports an error instead of failing silently", "[settings]") {
