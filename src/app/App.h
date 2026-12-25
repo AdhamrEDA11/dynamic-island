@@ -208,6 +208,8 @@ private:
     bool settingsOpen_ = false;
     float settingsScroll_ = 0.0f;
     int settingsFocus_ = -1;
+    int settingsHover_ = -1;    // the row under the pointer
+    int settingsPressed_ = -1;  // the row the button went down on
 };
 
 }  // namespace di

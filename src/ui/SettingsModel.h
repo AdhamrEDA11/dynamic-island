@@ -39,6 +39,7 @@ struct Row {
     std::vector<std::string> options;  // Choice rows only, in order
     int option = 0;      // Choice rows only
     int number = 0;      // Prayer rows: the minutes before the prayer
+    bool enabled = true;  // false when the row is shown but cannot be changed
     int tab = 0;         // which page the row belongs to
 };
 

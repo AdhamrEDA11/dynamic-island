@@ -46,16 +46,19 @@ TEST_CASE("focus stays on its page", "[settings-screen]") {
     SettingsModel model(Defaults());
     model.SetTab(Tab::Adhan);
 
-    const std::vector<int> rows = model.TabRows();
-    REQUIRE(rows.size() > 1);
-
-    for (std::size_t step = 1; step < rows.size(); ++step) {
-        REQUIRE(model.MoveFocus(1));
+    // Walk to the end of the page: every stop is on this page, and the end of
+    // the page is the end (it does not run on into the next one).
+    int stops = 0;
+    while (model.MoveFocus(1)) {
         CHECK(model.Rows()[static_cast<std::size_t>(model.Focus())].tab ==
               static_cast<int>(Tab::Adhan));
+        CHECK(model.Rows()[static_cast<std::size_t>(model.Focus())].enabled);
+        ++stops;
+        if (stops > 100) {
+            FAIL("the focus is going round in circles");
+        }
     }
-    // The end of the page is the end: it does not run on into the next one.
-    CHECK_FALSE(model.MoveFocus(1));
+    CHECK(stops > 1);
 }
 
 TEST_CASE("picking a surface writes it to the settings", "[settings-screen]") {
@@ -205,6 +208,14 @@ TEST_CASE("the accent hue comes round to the system colour", "[settings-screen]"
 TEST_CASE("quiet hours cross midnight", "[settings-screen]") {
     SettingsModel model(Defaults());
     model.SetTab(Tab::Adhan);
+
+    // The times are greyed out until the quiet hours are on.
+    while (model.Rows()[static_cast<std::size_t>(model.Focus())].id != "quietHours") {
+        REQUIRE(model.MoveFocus(1));
+    }
+    REQUIRE(model.Adjust(1));
+    REQUIRE(model.Find("quietStart")->enabled);
+
     while (model.Rows()[static_cast<std::size_t>(model.Focus())].id != "quietStart") {
         REQUIRE(model.MoveFocus(1));
     }
@@ -262,4 +273,46 @@ TEST_CASE("buttons have nothing to adjust", "[settings-screen]") {
     CHECK_FALSE(model.Adjust(1));
     CHECK_FALSE(model.Adjust(-1));
     CHECK_FALSE(model.Changed());
+}
+
+TEST_CASE("a row that cannot be changed says so and does nothing", "[settings-screen]") {
+    SettingsModel model(Defaults());
+    model.SetTab(Tab::Adhan);
+
+    // Quiet hours start off, so their two times are shown but not live.
+    CHECK(model.Find("quietHours")->value == "off");
+    CHECK_FALSE(model.Find("quietStart")->enabled);
+    CHECK_FALSE(model.Find("quietEnd")->enabled);
+
+    const std::string before = model.Settings().adhan.quietStart;
+    while (model.MoveFocus(1)) {
+        // the greyed row is skipped by the keyboard, which is the point
+    }
+    CHECK(model.Rows()[static_cast<std::size_t>(model.Focus())].id != "quietStart");
+    CHECK(model.Settings().adhan.quietStart == before);
+
+    // Turning them on brings the times back, and turning them off takes them away.
+    model.FocusFirst();
+    while (model.Rows()[static_cast<std::size_t>(model.Focus())].id != "quietHours") {
+        REQUIRE(model.MoveFocus(1));
+    }
+    CHECK(model.Adjust(1));
+    CHECK(model.Find("quietStart")->enabled);
+    CHECK(model.Find("quietEnd")->enabled);
+
+    // And a prayer's lead time is only live while its reminder is on.
+    CHECK(model.Find("prayer0")->enabled);
+    while (model.Rows()[static_cast<std::size_t>(model.Focus())].id != "adhanEnabled") {
+        REQUIRE(model.MoveFocus(-1));
+    }
+    CHECK(model.Adjust(1));  // reminders off
+    CHECK_FALSE(model.Find("prayer0")->enabled);
+    int fajr = -1;
+    for (std::size_t index = 0; index < model.Rows().size(); ++index) {
+        if (model.Rows()[index].id == "prayer0") {
+            fajr = static_cast<int>(index);
+        }
+    }
+    REQUIRE(fajr >= 0);
+    CHECK_FALSE(model.TogglePrayer(fajr));
 }

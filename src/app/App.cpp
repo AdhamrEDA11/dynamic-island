@@ -332,6 +332,21 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             // drag could never begin.
             if (GetCapture() == window) {
                 DragToCursor();
+            } else if (settingsOpen_) {
+                POINT cursor{};
+                RECT windowRect{};
+                if (GetCursorPos(&cursor) != FALSE && GetWindowRect(window_, &windowRect) != FALSE) {
+                    const float scale = static_cast<float>(dpi_) / 96.0f;
+                    const ui::Frame frame = BuildSettingsFrame();
+                    const ui::SettingsHit hit = ui::HitTestSettings(
+                        frame.settingsLayout,
+                        ui::Point{static_cast<float>(cursor.x - windowRect.left) / scale,
+                                  static_cast<float>(cursor.y - windowRect.top) / scale});
+                    if (hit.row != settingsHover_) {
+                        settingsHover_ = hit.row;
+                        RenderFrame();
+                    }
+                }
             } else if (!hovered_) {
                 OnMouseEnter();
             }
@@ -350,6 +365,7 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 RECT windowRect{};
                 if (GetCursorPos(&cursor) != FALSE && GetWindowRect(window_, &windowRect) != FALSE) {
                     const float scale = static_cast<float>(dpi_) / 96.0f;
+                    settingsPressed_ = settingsHover_;
                     HandleSettingsClick(static_cast<float>(cursor.x - windowRect.left) / scale,
                                         static_cast<float>(cursor.y - windowRect.top) / scale);
                 }
@@ -359,6 +375,11 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             return 0;
 
         case WM_LBUTTONUP:
+            if (settingsOpen_) {
+                settingsPressed_ = -1;
+                RenderFrame();
+                return 0;
+            }
             OnLeftButtonUp();
             return 0;
 
@@ -510,6 +531,8 @@ ui::Frame App::BuildSettingsFrame() const {
     frame.settingsOpen = true;
     frame.settings = &settingsModel_;
     frame.settingsFocus = settingsFocus_;
+    frame.settingsHover = settingsHover_;
+    frame.settingsPressed = settingsPressed_;
     frame.settingsLayout =
         ui::ComputeSettingsLayout(settingsModel_, frame.layout.shape, settingsScroll_);
     return frame;
@@ -919,6 +942,8 @@ void App::OpenSettings() {
     settingsFocus_ = settingsModel_.Focus();
     settingsScroll_ = 0.0f;
     settingsOpen_ = true;
+    settingsHover_ = -1;
+    settingsPressed_ = -1;
     pinned_ = true;
     progress_.SetTarget(1.0f, NowSeconds());
     RenderFrame();

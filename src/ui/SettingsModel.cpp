@@ -130,6 +130,15 @@ void SettingsModel::SyncValues() {
         } else if (row.id == "alwaysOnTop") {
             row.value = settings_.window.alwaysOnTop ? "on" : "off";
         }
+        // A row that has nothing to act on is shown greyed rather than hidden:
+        // the quiet hours are only real once the quiet hours are on, and a
+        // prayer's lead time only once its reminder is on.
+        if (row.kind == RowKind::Prayer) {
+            row.enabled = settings_.adhan.enabled;
+        } else if (row.id == "quietStart" || row.id == "quietEnd") {
+            row.enabled = settings_.adhan.quietHours;
+        }
+
         row.display = DisplayFor(row);
     }
 }
@@ -205,7 +214,8 @@ void SettingsModel::FocusFirst() {
     focus_ = -1;
     const std::vector<int> indices = TabRows();
     for (const int index : indices) {
-        if (Focusable(rows_[static_cast<std::size_t>(index)])) {
+        if (Focusable(rows_[static_cast<std::size_t>(index)]) &&
+            rows_[static_cast<std::size_t>(index)].enabled) {
             focus_ = index;
             return;
         }
@@ -234,7 +244,8 @@ bool SettingsModel::MoveFocus(int delta) {
             if (next < 0 || next >= static_cast<int>(indices.size())) {
                 return false;  // the ends do not wrap: the page does not jump
             }
-        } while (!Focusable(rows_[static_cast<std::size_t>(indices[static_cast<std::size_t>(next)])]));
+        } while (!Focusable(rows_[static_cast<std::size_t>(indices[static_cast<std::size_t>(next)])]) ||
+                 !rows_[static_cast<std::size_t>(indices[static_cast<std::size_t>(next)])].enabled);
         at = next;
     }
 
@@ -247,7 +258,7 @@ bool SettingsModel::TogglePrayer(int rowIndex) {
         return false;
     }
     Row& row = rows_[static_cast<std::size_t>(rowIndex)];
-    if (row.kind != RowKind::Prayer) {
+    if (row.kind != RowKind::Prayer || !row.enabled) {
         return false;
     }
     const std::size_t index = static_cast<std::size_t>(std::stoi(row.id.substr(6)));
@@ -374,6 +385,9 @@ bool SettingsModel::Adjust(int delta) {
         return false;
     }
     Row& row = rows_[static_cast<std::size_t>(focus_)];
+    if (!row.enabled) {
+        return false;  // greyed out: it cannot be changed
+    }
     if (!AdjustRow(row, delta)) {
         return false;
     }

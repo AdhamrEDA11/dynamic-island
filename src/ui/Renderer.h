@@ -51,6 +51,8 @@ struct Frame {
     const SettingsModel* settings = nullptr;
     SettingsLayout settingsLayout;
     int settingsFocus = -1;
+    int settingsHover = -1;    // the row under the pointer
+    int settingsPressed = -1;  // the row being pressed
 };
 
 // One measured line of text, ready to draw.
