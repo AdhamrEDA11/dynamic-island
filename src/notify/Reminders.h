@@ -22,6 +22,11 @@ struct QuietHours {
     bool operator==(const QuietHours&) const = default;
 };
 
+// "23:00" to 1380 minutes past midnight. Returns `fallback` for anything that is
+// not a clock time, so a hand-edited settings file cannot silence the adhan by
+// accident.
+int ParseClockTime(const std::string& text, int fallback);
+
 // What the reminder should do. Read from the settings file.
 struct Settings {
     bool enabled = true;

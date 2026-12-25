@@ -22,6 +22,13 @@ public:
     void Remove();
     void SetTooltip(const std::wstring& tooltip);
 
+    // Shows a notification balloon.
+    //
+    // Windows 10 and 11 render this as a system notification, and unlike a WinRT
+    // toast it needs no AppUserModelID, so the portable build can use it without
+    // writing a shortcut anywhere.
+    bool ShowBalloon(const std::wstring& title, const std::wstring& text);
+
     bool IsAdded() const { return added_; }
 
 private:

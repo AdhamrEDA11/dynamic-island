@@ -60,6 +60,18 @@ nlohmann::json ToJson(const Settings& settings) {
              {"light", settings.theme.light},
              {"accentHue", settings.theme.accentHue},
          }},
+        {"adhan",
+         {
+             {"enabled", settings.adhan.enabled},
+             {"sound", settings.adhan.sound},
+             {"silentMode", settings.adhan.silentMode},
+             {"perPrayer", settings.adhan.perPrayer},
+             {"minutesBefore", settings.adhan.minutesBefore},
+             {"quietHours", settings.adhan.quietHours},
+             {"quietStart", settings.adhan.quietStart},
+             {"quietEnd", settings.adhan.quietEnd},
+             {"volume", settings.adhan.volume},
+         }},
         {"logging", {{"level", settings.logging.level}}},
     };
 }
@@ -120,6 +132,19 @@ Settings FromJson(const nlohmann::json& root) {
         ReadIfPresent(*theme, "skin", settings.theme.skin);
         ReadIfPresent(*theme, "light", settings.theme.light);
         ReadIfPresent(*theme, "accentHue", settings.theme.accentHue);
+    }
+
+    const auto adhan = root.find("adhan");
+    if (adhan != root.end() && adhan->is_object()) {
+        ReadIfPresent(*adhan, "enabled", settings.adhan.enabled);
+        ReadIfPresent(*adhan, "sound", settings.adhan.sound);
+        ReadIfPresent(*adhan, "silentMode", settings.adhan.silentMode);
+        ReadIfPresent(*adhan, "perPrayer", settings.adhan.perPrayer);
+        ReadIfPresent(*adhan, "minutesBefore", settings.adhan.minutesBefore);
+        ReadIfPresent(*adhan, "quietHours", settings.adhan.quietHours);
+        ReadIfPresent(*adhan, "quietStart", settings.adhan.quietStart);
+        ReadIfPresent(*adhan, "quietEnd", settings.adhan.quietEnd);
+        ReadIfPresent(*adhan, "volume", settings.adhan.volume);
     }
 
     const auto logging = root.find("logging");

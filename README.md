@@ -45,10 +45,13 @@ The engine is in the repository; the panel lists the day and the pill counts dow
 
 ### Adhan reminders
 
+In the repository from Phase 4.
+
 - Per-prayer switches, with an optional reminder a few minutes before the adhan.
-- Adhan audio played from a local sounds folder the user controls.
-- Optional Windows toast notification for each prayer.
-- Quiet hours and a silent mode that shows the reminder without sound.
+- Adhan audio played from a `sounds` folder next to the executable. Any format Windows can decode works - mp3, wav, m4a, wma, flac - because Media Foundation decodes the file and XAudio2 plays it; no codec or library ships with the app. Name a file after a prayer (`fajr.mp3`, `adhan-maghrib.wav`) to give that prayer its own, or drop a single file in the folder to use it for all of them.
+- A notification for each prayer, through the tray icon's balloon: Windows 10 and 11 render it as a system notification, and it needs no AppUserModelID, so the portable build writes nothing to the machine.
+- Quiet hours and a silent mode that show the reminder without sound.
+- A machine that was asleep through a prayer fires it late if it wakes within a couple of minutes, and otherwise skips it rather than sounding an adhan an hour late.
 
 ### Widget behavior
 
@@ -175,6 +178,17 @@ Everything the island remembers lives in one readable JSON file. Sizes are in DI
     "light": false,
     "accentHue": -1
   },
+  "adhan": {
+    "enabled": true,
+    "sound": true,
+    "silentMode": false,
+    "perPrayer": [true, false, true, true, true, true],
+    "minutesBefore": [0, 0, 0, 0, 0, 0],
+    "quietHours": false,
+    "quietStart": "23:00",
+    "quietEnd": "06:00",
+    "volume": 100
+  },
   "prayer": {
     "method": "egyptian",
     "asr": "standard",
@@ -203,6 +217,13 @@ Everything the island remembers lives in one readable JSON file. Sizes are in DI
 | `prayer.asr` | `standard` (shadow equal to the object) or `hanafi` (twice the object). |
 | `prayer.highLatitude` | What to do when the sun never reaches the twilight angle: `none`, `middle_of_the_night`, `one_seventh` or `angle_based`. |
 | `prayer.latitude`, `prayer.longitude` | Where the times are for, in degrees; east and north are positive. |
+| `adhan.enabled` | Whether reminders fire at all. |
+| `adhan.sound` | Whether a reminder may make a sound. |
+| `adhan.silentMode` | Show the reminder, never play the adhan. |
+| `adhan.perPrayer` | Six switches in order: Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha. Sunrise is off by default; it is a time, not a call. |
+| `adhan.minutesBefore` | Six values: minutes before each prayer for an early reminder, zero for none. |
+| `adhan.quietHours`, `quietStart`, `quietEnd` | A window where reminders still show but stay silent; it may cross midnight. |
+| `adhan.volume` | 0 to 100. |
 | `logging.level` | `debug`, `info`, `warning` or `error`. |
 
 A damaged file is never overwritten: the island falls back to the defaults, leaves the file alone and logs the reason. A single bad value only costs that one setting.

@@ -69,6 +69,28 @@ bool TrayIcon::Add(void* owner, unsigned int callbackMessage, const std::wstring
     return added_;
 }
 
+bool TrayIcon::ShowBalloon(const std::wstring& title, const std::wstring& text) {
+    if (!added_ || owner_ == nullptr) {
+        return false;
+    }
+
+    NOTIFYICONDATAW data = MakeData(owner_, callback_);
+    data.uFlags = NIF_INFO;
+    data.dwInfoFlags = NIIF_NONE;
+
+    const size_t titleCount =
+        std::min(title.size(), static_cast<size_t>(std::size(data.szInfoTitle)) - 1);
+    std::copy_n(title.begin(), titleCount, data.szInfoTitle);
+    data.szInfoTitle[titleCount] = L'\0';
+
+    const size_t textCount =
+        std::min(text.size(), static_cast<size_t>(std::size(data.szInfo)) - 1);
+    std::copy_n(text.begin(), textCount, data.szInfo);
+    data.szInfo[textCount] = L'\0';
+
+    return Shell_NotifyIconW(NIM_MODIFY, &data) != FALSE;
+}
+
 void TrayIcon::Remove() {
     if (added_) {
         NOTIFYICONDATAW data = MakeData(owner_, callback_);

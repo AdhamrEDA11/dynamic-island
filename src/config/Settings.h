@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <filesystem>
 #include <string>
 
@@ -67,6 +68,22 @@ struct ThemeSettings {
     bool operator==(const ThemeSettings&) const = default;
 };
 
+// The adhan reminder. The order of the arrays is the engine's: Fajr, Sunrise,
+// Dhuhr, Asr, Maghrib, Isha.
+struct AdhanSettings {
+    bool enabled = true;
+    bool sound = true;
+    bool silentMode = false;
+    std::array<bool, 6> perPrayer{true, false, true, true, true, true};
+    std::array<int, 6> minutesBefore{0, 0, 0, 0, 0, 0};
+    bool quietHours = false;
+    std::string quietStart = "23:00";
+    std::string quietEnd = "06:00";
+    int volume = 100;  // percent
+
+    bool operator==(const AdhanSettings&) const = default;
+};
+
 struct LoggingSettings {
     std::string level = "info";
 
@@ -80,6 +97,7 @@ struct Settings {
     StartupSettings startup{};
     PrayerSettings prayer{};
     ThemeSettings theme{};
+    AdhanSettings adhan{};
     LoggingSettings logging{};
 
     bool operator==(const Settings&) const = default;

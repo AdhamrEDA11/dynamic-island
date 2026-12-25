@@ -9,6 +9,8 @@
 
 #include "config/Settings.h"
 #include "media/MediaController.h"
+#include "notify/Reminders.h"
+#include "platform/Audio.h"
 #include "media/MediaSource.h"
 #include "platform/MediaSessionsWinRt.h"
 #include "platform/Monitors.h"
@@ -93,6 +95,14 @@ private:
     void RefreshPrayerTimes();
     double LocalHours() const;
 
+    // The adhan: what is due now, how to say it, and what to play.
+    void ApplyReminderSettings();
+    void CheckReminders();
+    void AnnounceReminder(const notify::Event& event);
+    void LoadSoundFiles();
+    void PlayTestAdhan();
+    void OnResume();
+
     // Media sessions. Windows reports changes on its own threads; the notifier
     // posts a message and the panel re-reads the sessions here, on the thread
     // that owns the window.
@@ -148,6 +158,13 @@ private:
     prayer::Day prayerTomorrow_{};
     int prayerDayKey_ = -1;
     double prayerUtcOffsetHours_ = 0.0;
+
+    notify::Schedule reminders_;
+    notify::Settings reminderSettings_;
+    platform::AdhanPlayer adhan_;
+    std::filesystem::path soundsFolder_;
+    std::vector<std::wstring> soundFiles_;
+    bool missingSoundLogged_ = false;
 
     bool presentFailed_ = false;
     bool settingsPersisted_ = false;

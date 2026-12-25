@@ -44,6 +44,7 @@ add_library(dynamic_island_core STATIC
     src/media/MediaSource.cpp
     src/media/MediaTypes.cpp
     src/media/SessionStore.cpp
+    src/platform/Audio.cpp
     src/platform/Autostart.cpp
     src/platform/Dpi.cpp
     src/platform/MediaSessionsWinRt.cpp
@@ -98,6 +99,11 @@ target_link_libraries(dynamic_island_core
         windowscodecs
         # The Windows Runtime projection the media sessions are read through.
         WindowsApp
+        # The adhan: Media Foundation decodes the file, XAudio2 plays it.
+        mfplat
+        mfreadwrite
+        mfuuid
+        xaudio2
 )
 
 dynamic_island_set_warnings(dynamic_island_core)

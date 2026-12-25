@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <limits>
+#include <string>
 
 namespace di::notify {
 namespace {
@@ -29,6 +30,35 @@ double MinutesFrom(double from, double to) {
 }
 
 }  // namespace
+
+int ParseClockTime(const std::string& text, int fallback) {
+    const std::size_t colon = text.find(':');
+    if (colon == std::string::npos || colon == 0 || colon + 1 >= text.size()) {
+        return fallback;
+    }
+
+    const auto digits = [](const std::string& part) {
+        for (const char character : part) {
+            if (character < '0' || character > '9') {
+                return false;
+            }
+        }
+        return !part.empty() && part.size() <= 2;
+    };
+
+    const std::string hoursText = text.substr(0, colon);
+    const std::string minutesText = text.substr(colon + 1);
+    if (!digits(hoursText) || !digits(minutesText)) {
+        return fallback;
+    }
+
+    const int hours = std::stoi(hoursText);
+    const int minutes = std::stoi(minutesText);
+    if (hours > 23 || minutes > 59) {
+        return fallback;
+    }
+    return hours * 60 + minutes;
+}
 
 bool QuietHours::Contains(int minutesOfDay) const {
     if (!enabled) {

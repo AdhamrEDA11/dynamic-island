@@ -215,3 +215,27 @@ TEST_CASE("the sound for a prayer is picked by name, then as the only file", "[r
     CHECK_FALSE(IsSupportedSoundFile(L"a.txt"));
     CHECK_FALSE(IsSupportedSoundFile(L"a"));
 }
+
+TEST_CASE("quiet hours read from the settings file", "[reminders]") {
+    using di::notify::ParseClockTime;
+
+    CHECK(ParseClockTime("23:00", -1) == 23 * 60);
+    CHECK(ParseClockTime("06:30", -1) == 6 * 60 + 30);
+    CHECK(ParseClockTime("0:05", -1) == 5);
+
+    // Anything that is not a clock time keeps the caller's fallback rather than
+    // silently meaning midnight.
+    CHECK(ParseClockTime("", -1) == -1);
+    CHECK(ParseClockTime("late", -1) == -1);
+    CHECK(ParseClockTime("25:00", -1) == -1);
+    CHECK(ParseClockTime("12:75", -1) == -1);
+
+    di::notify::QuietHours quiet;
+    quiet.enabled = true;
+    quiet.startMinutes = ParseClockTime("23:00", 0);
+    quiet.endMinutes = ParseClockTime("06:00", 0);
+    CHECK(quiet.Contains(23 * 60 + 30));
+    CHECK(quiet.Contains(2 * 60));
+    CHECK_FALSE(quiet.Contains(12 * 60));
+    CHECK_FALSE(quiet.Contains(6 * 60));
+}

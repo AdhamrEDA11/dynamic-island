@@ -53,6 +53,9 @@ constexpr AccentChoice kAccents[] = {
 };
 constexpr int kTraySettings = 1002;
 constexpr int kTrayStartWithWindows = 1003;
+constexpr int kTrayAdhanSound = 1005;
+constexpr int kTraySilentMode = 1006;
+constexpr int kTrayTestAdhan = 1007;
 constexpr int kTrayExit = 1004;
 
 constexpr int kDragThresholdPx = 4;
@@ -212,6 +215,8 @@ bool App::Create() {
     prayerSettings_.asr = AsrFromKey(settings_.prayer.asr);
     prayerSettings_.highLatitude = HighLatitudeFromKey(settings_.prayer.highLatitude);
 
+    ApplyReminderSettings();
+    LoadSoundFiles();
     RefreshPrayerTimes();
     clockText_ = CurrentClockText();
     clockTimer_ = SetTimer(window_, kClockTimerId, kClockIntervalMs, nullptr);
@@ -378,6 +383,12 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
         case WM_DISPLAYCHANGE:
             OnDisplayChanged();
             return 0;
+
+        case WM_POWERBROADCAST:
+            if (wParam == PBT_APMRESUMEAUTOMATIC || wParam == PBT_APMRESUMESUSPEND) {
+                OnResume();
+            }
+            break;
 
         case WM_SETTINGCHANGE:
             if (wParam == SPI_SETWORKAREA) {
@@ -851,6 +862,12 @@ void App::ShowTrayMenu() {
     AppendMenuW(menu, MF_STRING | (platform::IsStartWithWindowsEnabled() ? MF_CHECKED : MF_UNCHECKED),
                 kTrayStartWithWindows, L"Start with Windows");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    AppendMenuW(menu, MF_STRING | (settings_.adhan.sound ? MF_CHECKED : MF_UNCHECKED), kTrayAdhanSound,
+                L"Adhan sound");
+    AppendMenuW(menu, MF_STRING | (settings_.adhan.silentMode ? MF_CHECKED : MF_UNCHECKED),
+                kTraySilentMode, L"Silent mode");
+    AppendMenuW(menu, MF_STRING, kTrayTestAdhan, L"Test the adhan");
+    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kTrayExit, L"Exit");
 
     POINT cursor{};
@@ -888,6 +905,24 @@ void App::HandleTrayCommand(int command) {
             PersistSettings();
             RenderFrame();
             Log::Info(std::string("theme is now ") + (settings_.theme.light ? "light" : "dark"));
+            break;
+
+        case kTrayAdhanSound:
+            settings_.adhan.sound = !settings_.adhan.sound;
+            ApplyReminderSettings();
+            PersistSettings();
+            Log::Info(std::string("adhan sound is now ") + (settings_.adhan.sound ? "on" : "off"));
+            break;
+
+        case kTraySilentMode:
+            settings_.adhan.silentMode = !settings_.adhan.silentMode;
+            ApplyReminderSettings();
+            PersistSettings();
+            Log::Info(std::string("silent mode is now ") + (settings_.adhan.silentMode ? "on" : "off"));
+            break;
+
+        case kTrayTestAdhan:
+            PlayTestAdhan();
             break;
 
         case kTrayExit:
@@ -965,6 +1000,7 @@ void App::SetStartWithWindows(bool enabled) {
 
 void App::OnClockTick() {
     RefreshPrayerTimes();
+    CheckReminders();
     bool redraw = mediaController_ && mediaController_->Refresh();
 
     const std::wstring next = CurrentClockText();
@@ -1120,11 +1156,141 @@ void App::RefreshPrayerTimes() {
     }
     prayerTomorrow_ = prayer::ComputeDay(next.wYear, next.wMonth, next.wDay, prayerSettings_);
 
+    reminders_.SetDay(prayerDayKey_, prayerToday_, prayerTomorrow_, reminderSettings_);
+
     Log::Info("prayer times for " + std::to_string(now.wYear) + "-" +
               std::to_string(now.wMonth) + "-" + std::to_string(now.wDay) + ": fajr " +
               Narrow(prayer::FormatTime(prayerToday_.fajr)) + ", maghrib " +
               Narrow(prayer::FormatTime(prayerToday_.maghrib)) + ", offset " +
               std::to_string(offsetHours));
+}
+
+void App::ApplyReminderSettings() {
+    reminderSettings_.enabled = settings_.adhan.enabled;
+    reminderSettings_.sound = settings_.adhan.sound;
+    reminderSettings_.silentMode = settings_.adhan.silentMode;
+    reminderSettings_.perPrayer = settings_.adhan.perPrayer;
+    reminderSettings_.minutesBefore = settings_.adhan.minutesBefore;
+    reminderSettings_.quiet.enabled = settings_.adhan.quietHours;
+    reminderSettings_.quiet.startMinutes = notify::ParseClockTime(settings_.adhan.quietStart, 23 * 60);
+    reminderSettings_.quiet.endMinutes = notify::ParseClockTime(settings_.adhan.quietEnd, 6 * 60);
+
+    // The schedule holds its own copy, so a change from the tray menu applies at
+    // once rather than at the next midnight.
+    reminders_.SetDay(prayerDayKey_, prayerToday_, prayerTomorrow_, reminderSettings_);
+}
+
+void App::LoadSoundFiles() {
+    soundFiles_.clear();
+
+    // The sounds folder sits next to the executable, wherever the user unzipped
+    // it, so the working directory does not matter.
+    wchar_t modulePath[MAX_PATH] = {};
+    const DWORD length = GetModuleFileNameW(nullptr, modulePath, MAX_PATH);
+    if (length == 0 || length >= MAX_PATH) {
+        Log::Warning("the executable's own path could not be read; no adhan sounds");
+        return;
+    }
+    soundsFolder_ = std::filesystem::path(modulePath).parent_path() / "sounds";
+
+    std::error_code error;
+    if (!std::filesystem::is_directory(soundsFolder_, error)) {
+        Log::Info("no sounds folder next to the executable; the adhan will show without sound");
+        return;
+    }
+
+    for (const auto& entry : std::filesystem::directory_iterator(soundsFolder_, error)) {
+        if (!entry.is_regular_file(error)) {
+            continue;
+        }
+        const std::wstring path = entry.path().wstring();
+        if (notify::IsSupportedSoundFile(path)) {
+            soundFiles_.push_back(path);
+        }
+    }
+
+    Log::Info(std::to_string(soundFiles_.size()) + " adhan sound file(s) found in " +
+              soundsFolder_.string());
+}
+
+void App::PlayTestAdhan() {
+    if (soundFiles_.empty()) {
+        LoadSoundFiles();
+    }
+
+    const std::wstring file = notify::ChooseSoundFile(soundFiles_, prayer::Prayer::Fajr);
+    if (file.empty()) {
+        Log::Warning("no adhan sound file to test with");
+        tray_.ShowBalloon(L"Adhan", L"No sound file found in the sounds folder.");
+        return;
+    }
+
+    const float volume = static_cast<float>(std::clamp(settings_.adhan.volume, 0, 100)) / 100.0f;
+    if (!adhan_.Play(file, volume)) {
+        Log::Warning("the test adhan could not be played: " + adhan_.LastError());
+    }
+}
+
+void App::CheckReminders() {
+    if (!reminderSettings_.enabled) {
+        return;
+    }
+
+    for (const notify::Event& event : reminders_.Take(LocalHours())) {
+        AnnounceReminder(event);
+    }
+}
+
+void App::AnnounceReminder(const notify::Event& event) {
+    const std::wstring name = prayer::Name(event.prayer);
+    const double time = prayer::TimeOf(prayerToday_, event.prayer);
+
+    std::wstring title = name;
+    if (event.isBefore) {
+        const int minutes = settings_.adhan.minutesBefore[static_cast<std::size_t>(
+            static_cast<int>(event.prayer))];
+        title += L" in " + std::to_wstring(minutes) + L" minutes";
+    } else {
+        title += L" " + prayer::FormatTime(time);
+    }
+
+    // The Arabic name is the one a user reads at a glance; the English name stays
+    // in the title so the notification is unambiguous.
+    const std::wstring text = prayer::ArabicName(event.prayer);
+
+    tray_.ShowBalloon(title, text);
+    Log::Info("adhan reminder: " + Narrow(title) + (event.silent ? " (silent)" : "") +
+              (event.minutesLate > 0 ? " late by " + std::to_string(event.minutesLate) + " min" : ""));
+
+    if (event.silent || !reminderSettings_.sound) {
+        return;
+    }
+
+    if (soundFiles_.empty()) {
+        LoadSoundFiles();
+    }
+    const std::wstring file = notify::ChooseSoundFile(soundFiles_, event.prayer);
+    if (file.empty()) {
+        if (!missingSoundLogged_) {
+            missingSoundLogged_ = true;
+            Log::Warning("no adhan sound file matches this prayer; the reminder shows without sound");
+        }
+        return;
+    }
+
+    const float volume = static_cast<float>(std::clamp(settings_.adhan.volume, 0, 100)) / 100.0f;
+    if (!adhan_.Play(file, volume)) {
+        Log::Warning("the adhan could not be played: " + adhan_.LastError());
+    }
+}
+
+void App::OnResume() {
+    // Timers do not run while the machine sleeps, so the day and the reminders are
+    // re-checked the moment it wakes.
+    Log::Info("the machine resumed; re-checking the day");
+    RefreshPrayerTimes();
+    CheckReminders();
+    RenderFrame();
 }
 
 void App::PersistSettings() {
