@@ -42,6 +42,7 @@ add_library(dynamic_island_core STATIC
     src/platform/Dpi.cpp
     src/platform/MediaSessionsWinRt.cpp
     src/platform/Monitors.cpp
+    src/platform/SystemTheme.cpp
     src/platform/Tray.cpp
     src/prayer/PrayerSchedule.cpp
     src/prayer/PrayerTimes.cpp

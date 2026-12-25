@@ -61,8 +61,15 @@ Shipped in Phase 1.
 - Drag to move, with the position and the monitor remembered between runs. The position is stored as an offset from that monitor's work area in logical units, so it survives a resolution change, a scaling change or a rearranged desk.
 - Multi-monitor aware and per-monitor DPI aware: every size is authored at 96 DPI and scaled by the display the island is on, and the island re-lays out when it crosses to a display with different scaling.
 - Hidden from the taskbar and Alt-Tab, with a tray icon for show, hide, settings and exit.
-- Start with Windows, through the per-user Run key, on from the first run. It can be turned off from the tray menu or the settings file.
+- Start with Windows, through the per-user Run key, on from the first run. It can be turned off from the tray menu or the settings file, and the entry is repaired at startup if it was removed or the executable moved.
+- Theme, light or dark surface and accent colour from the tray menu, saved in the settings file.
 - Settings stored as a JSON file in the user's application data folder. No service, no background process.
+
+### Look
+
+- Five surface palettes - midnight, graphite, ocean, plum and ember - each in a dark glass version and a light paper one, chosen from the tray menu and remembered.
+- A free accent colour: follow Windows, or pick a hue, which the island uses for the progress line, the playing marker and the next prayer. Everything else stays neutral so the accent is the only colour on screen.
+- The theme is applied the moment it is picked, and the whole island is re-rendered from the same code the previews come from.
 
 ### Deliberately out of scope for v1
 
@@ -163,6 +170,11 @@ Everything the island remembers lives in one readable JSON file. Sizes are in DI
     }
   },
   "startup": { "startWithWindows": true },
+  "theme": {
+    "skin": "midnight",
+    "light": false,
+    "accentHue": -1
+  },
   "prayer": {
     "method": "egyptian",
     "asr": "standard",
@@ -184,6 +196,9 @@ Everything the island remembers lives in one readable JSON file. Sizes are in DI
 | `window.position.top` | DIPs from the top edge of the work area to the top of the island. |
 | `window.position.monitor` | Display device name, for example `\\.\DISPLAY1`. Empty means the primary display. |
 | `startup.startWithWindows` | Mirrors the per-user Run entry; the file wins at startup. On by default, so a fresh install starts with the machine. |
+| `theme.skin` | Surface palette: `midnight`, `graphite`, `ocean`, `plum` or `ember`. |
+| `theme.light` | True for the light (paper) surface, false for the dark (glass) one. |
+| `theme.accentHue` | Hue of the accent in degrees, or a negative number to follow the Windows accent colour. |
 | `prayer.method` | Calculation method: `egyptian`, `mwl`, `umm_al_qura`, `isna`, `karachi`, `tehran` or `jafari`. |
 | `prayer.asr` | `standard` (shadow equal to the object) or `hanafi` (twice the object). |
 | `prayer.highLatitude` | What to do when the sun never reaches the twilight angle: `none`, `middle_of_the_night`, `one_seventh` or `angle_based`. |

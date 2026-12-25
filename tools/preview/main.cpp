@@ -28,6 +28,7 @@
 #include "ui/Layout.h"
 #include "ui/MediaView.h"
 #include "ui/Renderer.h"
+#include "platform/SystemTheme.h"
 #include "ui/Theme.h"
 
 namespace {
@@ -469,7 +470,7 @@ int wmain(int argumentCount, wchar_t** arguments) {
 
         const di::config::Settings defaults = di::config::Defaults();
         const di::ui::Metrics metrics = di::ui::MetricsFromSettings(defaults);
-        const di::ui::Theme theme = di::ui::ThemeForSystem();
+        const di::ui::Theme theme = di::platform::ThemeForSystem(di::ui::ThemeRequest{});
 
         for (const PreviewCase& preview : kCases) {
             if (!RenderCase(imaging.Get(), renderer, metrics, theme, preview, directory)) {

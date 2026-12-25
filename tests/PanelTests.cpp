@@ -12,6 +12,7 @@
 #include "ui/Layout.h"
 #include "ui/MediaView.h"
 #include "ui/PanelLayout.h"
+#include "ui/Theme.h"
 
 namespace {
 
@@ -251,4 +252,48 @@ TEST_CASE("app names read like product names", "[media]") {
     const std::wstring unknown = FriendlyAppName("SomePublisher.MyMusicApp_1234!SomePublisher.MyMusicApp");
     CHECK(unknown == L"My Music App");
     CHECK(FriendlyAppName("").empty() == false);
+}
+
+TEST_CASE("themes differ in surface, mode and accent", "[theme]") {
+    using di::ui::ThemeFor;
+    using di::ui::ThemeRequest;
+
+    const di::ui::Theme dark = ThemeFor(ThemeRequest{});
+    di::ui::ThemeRequest lightRequest;
+    lightRequest.light = true;
+    const di::ui::Theme light = ThemeFor(lightRequest);
+
+    // A light surface is brighter than a dark one and its text is darker.
+    CHECK(light.surfaceTop.r > dark.surfaceTop.r);
+    CHECK(light.textPrimary.r < dark.textPrimary.r);
+
+    // Every skin gives a different surface.
+    di::ui::ThemeRequest plumRequest;
+    plumRequest.skin = "plum";
+    const di::ui::Theme plum = ThemeFor(plumRequest);
+    CHECK(plum.surfaceTop.r != Approx(dark.surfaceTop.r));
+
+    // An unknown skin falls back to the first one rather than to nothing.
+    di::ui::ThemeRequest unknown;
+    unknown.skin = "not-a-skin";
+    CHECK(ThemeFor(unknown).surfaceTop.r == Approx(dark.surfaceTop.r));
+
+    // The accent follows the hue the user picked.
+    di::ui::ThemeRequest green;
+    green.accentHue = 140.0;
+    const di::ui::Theme greenTheme = ThemeFor(green);
+    CHECK(greenTheme.accent.g > greenTheme.accent.r);
+    CHECK(greenTheme.accent.g > greenTheme.accent.b);
+
+    di::ui::ThemeRequest rose;
+    rose.accentHue = 335.0;
+    const di::ui::Theme roseTheme = ThemeFor(rose);
+    CHECK(roseTheme.accent.r > roseTheme.accent.g);
+
+    // Every skin has a name and a key, and the menu lists them all.
+    for (const di::ui::Skin& skin : di::ui::AllSkins()) {
+        CHECK(std::string(skin.key).empty() == false);
+        CHECK(std::wstring(skin.name).empty() == false);
+    }
+    CHECK(di::ui::AllSkins().size() >= 5);
 }

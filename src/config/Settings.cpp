@@ -54,6 +54,12 @@ nlohmann::json ToJson(const Settings& settings) {
              {"latitude", settings.prayer.latitude},
              {"longitude", settings.prayer.longitude},
          }},
+        {"theme",
+         {
+             {"skin", settings.theme.skin},
+             {"light", settings.theme.light},
+             {"accentHue", settings.theme.accentHue},
+         }},
         {"logging", {{"level", settings.logging.level}}},
     };
 }
@@ -107,6 +113,13 @@ Settings FromJson(const nlohmann::json& root) {
         ReadIfPresent(*prayer, "highLatitude", settings.prayer.highLatitude);
         ReadIfPresent(*prayer, "latitude", settings.prayer.latitude);
         ReadIfPresent(*prayer, "longitude", settings.prayer.longitude);
+    }
+
+    const auto theme = root.find("theme");
+    if (theme != root.end() && theme->is_object()) {
+        ReadIfPresent(*theme, "skin", settings.theme.skin);
+        ReadIfPresent(*theme, "light", settings.theme.light);
+        ReadIfPresent(*theme, "accentHue", settings.theme.accentHue);
     }
 
     const auto logging = root.find("logging");

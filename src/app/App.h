@@ -68,6 +68,8 @@ private:
     void DragToCursor();
     void EndDrag();
 
+    // Rebuilds the theme from the settings and the system accent.
+    void ApplyTheme();
     void OnDpiChanged(unsigned int dpi);
     void OnDisplayChanged();
     void ResolveMonitorForStartup();

@@ -56,6 +56,17 @@ struct PrayerSettings {
     bool operator==(const PrayerSettings&) const = default;
 };
 
+// How the island looks. The skin names a palette, `light` picks the paper or the
+// glass version of it, and the accent is either the system colour or a hue the
+// user picked.
+struct ThemeSettings {
+    std::string skin = "midnight";
+    bool light = false;
+    double accentHue = -1.0;  // negative means the Windows accent
+
+    bool operator==(const ThemeSettings&) const = default;
+};
+
 struct LoggingSettings {
     std::string level = "info";
 
@@ -68,6 +79,7 @@ struct Settings {
     WindowSettings window{};
     StartupSettings startup{};
     PrayerSettings prayer{};
+    ThemeSettings theme{};
     LoggingSettings logging{};
 
     bool operator==(const Settings&) const = default;

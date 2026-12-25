@@ -32,6 +32,24 @@ constexpr UINT kTrayMessage = WM_APP + 1;
 constexpr UINT kMediaMessage = WM_APP + 2;
 
 constexpr int kTrayToggle = 1001;
+// The theme menu: one id per skin, one for the light switch, one per accent.
+constexpr int kTraySkinBase = 1100;
+constexpr int kTrayLightSurface = 1200;
+constexpr int kTrayAccentBase = 1300;
+
+struct AccentChoice {
+    const wchar_t* name;
+    double hue;  // negative means the Windows accent
+};
+
+constexpr AccentChoice kAccents[] = {
+    {L"System accent", -1.0},
+    {L"Blue", 218.0},
+    {L"Teal", 185.0},
+    {L"Green", 140.0},
+    {L"Amber", 40.0},
+    {L"Rose", 335.0},
+};
 constexpr int kTraySettings = 1002;
 constexpr int kTrayStartWithWindows = 1003;
 constexpr int kTrayExit = 1004;
@@ -127,7 +145,7 @@ bool App::InitializeGraphics() {
         return false;
     }
 
-    theme_ = ui::ThemeForSystem();
+    ApplyTheme();
     metrics_ = ui::MetricsFromSettings(settings_);
 
     // A cover that will not decode is reported back to the cache, so the island
@@ -782,6 +800,14 @@ void App::AddTrayIcon() {
     }
 }
 
+void App::ApplyTheme() {
+    ui::ThemeRequest request;
+    request.skin = settings_.theme.skin;
+    request.light = settings_.theme.light;
+    request.accentHue = settings_.theme.accentHue;
+    theme_ = platform::ThemeForSystem(request);
+}
+
 void App::ShowTrayMenu() {
     HMENU menu = CreatePopupMenu();
     if (menu == nullptr) {
@@ -793,6 +819,34 @@ void App::ShowTrayMenu() {
     AppendMenuW(menu, MF_STRING, kTrayToggle, visible ? L"Hide the island" : L"Show the island");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kTraySettings, L"Settings...");
+
+    // Theme: the skins, the light switch and the accent, all applied at once and
+    // remembered in the settings file.
+    HMENU themeMenu = CreatePopupMenu();
+    if (themeMenu != nullptr) {
+        const std::vector<ui::Skin>& skins = ui::AllSkins();
+        for (std::size_t i = 0; i < skins.size(); ++i) {
+            const UINT flags = MF_STRING | (settings_.theme.skin == skins[i].key ? MF_CHECKED : 0);
+            AppendMenuW(themeMenu, flags, static_cast<UINT_PTR>(kTraySkinBase) + i, skins[i].name);
+        }
+        AppendMenuW(themeMenu, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(themeMenu, MF_STRING | (settings_.theme.light ? MF_CHECKED : 0), kTrayLightSurface,
+                    L"Light surface");
+
+        HMENU accentMenu = CreatePopupMenu();
+        if (accentMenu != nullptr) {
+            for (std::size_t i = 0; i < std::size(kAccents); ++i) {
+                const bool chosen = (settings_.theme.accentHue < 0.0) == (kAccents[i].hue < 0.0) &&
+                                    (kAccents[i].hue < 0.0 ||
+                                     std::abs(settings_.theme.accentHue - kAccents[i].hue) < 1.0);
+                AppendMenuW(accentMenu, MF_STRING | (chosen ? MF_CHECKED : 0),
+                            static_cast<UINT_PTR>(kTrayAccentBase) + i, kAccents[i].name);
+            }
+            AppendMenuW(themeMenu, MF_POPUP, reinterpret_cast<UINT_PTR>(accentMenu), L"Accent colour");
+        }
+
+        AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(themeMenu), L"Theme");
+    }
     AppendMenuW(menu, MF_STRING | (platform::IsStartWithWindowsEnabled() ? MF_CHECKED : MF_UNCHECKED),
                 kTrayStartWithWindows, L"Start with Windows");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -827,12 +881,39 @@ void App::HandleTrayCommand(int command) {
             SetStartWithWindows(!platform::IsStartWithWindowsEnabled());
             break;
 
+        case kTrayLightSurface:
+            settings_.theme.light = !settings_.theme.light;
+            ApplyTheme();
+            PersistSettings();
+            RenderFrame();
+            Log::Info(std::string("theme is now ") + (settings_.theme.light ? "light" : "dark"));
+            break;
+
         case kTrayExit:
             Log::Info("exit requested from the tray");
             DestroyWindow(window_);
             break;
 
         default:
+            if (command >= kTraySkinBase &&
+                command < kTraySkinBase + static_cast<int>(ui::AllSkins().size())) {
+                settings_.theme.skin = ui::AllSkins()[static_cast<std::size_t>(command - kTraySkinBase)].key;
+                ApplyTheme();
+                PersistSettings();
+                RenderFrame();
+                Log::Info("theme skin is now " + settings_.theme.skin);
+                break;
+            }
+            if (command >= kTrayAccentBase &&
+                command < kTrayAccentBase + static_cast<int>(std::size(kAccents))) {
+                settings_.theme.accentHue =
+                    kAccents[static_cast<std::size_t>(command - kTrayAccentBase)].hue;
+                ApplyTheme();
+                PersistSettings();
+                RenderFrame();
+                Log::Info("theme accent hue is now " + std::to_string(settings_.theme.accentHue));
+                break;
+            }
             break;
     }
 }
