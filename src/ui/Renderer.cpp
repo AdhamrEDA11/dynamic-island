@@ -29,6 +29,13 @@ constexpr float kPanelChipWidth = 176.0f;
 // paragraph is centred inside it.
 constexpr float kTextBoxHeight = 56.0f;
 
+// dwrite.h exposes IDWriteFactory's interface id only through __uuidof, which is
+// a compiler extension, so the documented value is spelled out here instead.
+constexpr IID kDWriteFactoryIid = {0xb859ee5a,
+                                   0xd838,
+                                   0x4b5b,
+                                   {0xa2, 0xe8, 0x1a, 0xdc, 0x7d, 0x93, 0xdb, 0x48}};
+
 D2D1_COLOR_F ToD2D(const Color& color, float alphaScale = 1.0f) {
     return D2D1::ColorF(color.r, color.g, color.b, Clamp01(color.a * alphaScale));
 }
@@ -79,7 +86,7 @@ bool Renderer::Initialize() {
         return false;
     }
 
-    if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, IID_IDWriteFactory,
+    if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, kDWriteFactoryIid,
                                    reinterpret_cast<IUnknown**>(textFactory_.Put())))) {
         return false;
     }
