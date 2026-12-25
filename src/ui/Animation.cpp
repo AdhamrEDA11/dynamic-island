@@ -7,19 +7,50 @@
 namespace di::ui {
 namespace {
 
-// Timestamps arrive as doubles, so "has the duration elapsed" has to tolerate the
-// rounding in now - start, or an animation can sit a hair short of its target.
+// A step small enough that the spring's shape does not depend on the frame rate,
+// and that no integration error builds up over a few hundred milliseconds.
+constexpr double kSubStep = 1.0 / 480.0;
+
+// Timestamps arrive as doubles, so "has it settled" has to tolerate rounding in
+// now - start.
 constexpr double kElapsedTolerance = 1e-9;
+
+// A value this close to its target, moving this slowly, is home.
+constexpr float kPositionEpsilon = 0.0015f;
+constexpr float kVelocityEpsilon = 0.02f;
 
 }  // namespace
 
-Progress::Progress(float value) : value_(Clamp01(value)), target_(Clamp01(value)) {}
+Progress::Progress(float value)
+    : value_(Clamp01(value)), target_(Clamp01(value)), from_(Clamp01(value)) {}
 
-float Progress::Ease(float t) {
-    // Ease-out cubic: quick to leave the pill, gentle as it settles, which is
-    // what makes the growth read as physical rather than mechanical.
-    const float inverse = 1.0f - Clamp01(t);
-    return 1.0f - inverse * inverse * inverse;
+void Progress::Integrate(double elapsed, float* value, float* velocity) const {
+    float position = from_;
+    float speed = fromVelocity_;
+
+    // Semi-implicit Euler at a fixed step: stable for these stiffnesses and the
+    // same on every machine.
+    const auto acceleration = [this](float x) {
+        return (kStiffness * (target_ - x) - kDamping * 0.0f) / kMass;
+    };
+    (void)acceleration;
+
+    double remaining = elapsed;
+    while (remaining > 0.0) {
+        const double step = remaining > kSubStep ? kSubStep : remaining;
+        const float dt = static_cast<float>(step);
+        const float force = kStiffness * (target_ - position) - kDamping * speed;
+        speed += (force / kMass) * dt;
+        position += speed * dt;
+        remaining -= step;
+    }
+
+    *value = position;
+    *velocity = speed;
+}
+
+double Progress::SettleTime() const {
+    return target_ > from_ ? kOpenDuration : kCloseDuration;
 }
 
 void Progress::SetTarget(float target, double nowSeconds) {
@@ -28,18 +59,26 @@ void Progress::SetTarget(float target, double nowSeconds) {
         return;  // Already heading there.
     }
 
+    // Take the value and the speed as they are now, so a change of mind halfway
+    // through carries its momentum instead of restarting from a standstill.
+    if (!settled_) {
+        Integrate(nowSeconds - startTime_, &value_, &velocity_);
+    }
+
     target_ = clamped;
     from_ = value_;
+    fromVelocity_ = velocity_;
     startTime_ = nowSeconds;
+    duration_ = SettleTime();
 
-    if (std::abs(target_ - value_) < 1e-4f) {
+    if (std::abs(target_ - value_) < 1e-4f && std::abs(velocity_) < kVelocityEpsilon) {
         value_ = target_;
+        velocity_ = 0.0f;
         settled_ = true;
         duration_ = 0.0;
         return;
     }
 
-    duration_ = target_ > value_ ? kOpenDuration : kCloseDuration;
     settled_ = false;
 }
 
@@ -52,12 +91,19 @@ float Progress::ValueAt(double nowSeconds) const {
     if (elapsed <= 0.0) {
         return from_;
     }
-    if (elapsed + kElapsedTolerance >= duration_) {
+
+    float value = from_;
+    float velocity = fromVelocity_;
+    Integrate(elapsed, &value, &velocity);
+
+    if (std::abs(value - target_) < kPositionEpsilon &&
+        std::abs(velocity) < kVelocityEpsilon) {
         return target_;
     }
 
-    const float t = static_cast<float>(elapsed / duration_);
-    return Clamp01(Lerp(from_, target_, Ease(t)));
+    // A spring may swing a hair past its target; it never leaves the range the
+    // layout can draw, and it never goes below a closed island.
+    return std::clamp(value, 0.0f, 1.04f);
 }
 
 void Progress::Advance(double nowSeconds) {
@@ -66,11 +112,22 @@ void Progress::Advance(double nowSeconds) {
         return;
     }
 
-    value_ = ValueAt(nowSeconds);
-    if (nowSeconds - startTime_ + kElapsedTolerance >= duration_) {
+    const double elapsed = nowSeconds - startTime_;
+    float value = from_;
+    float velocity = fromVelocity_;
+    Integrate(elapsed, &value, &velocity);
+
+    const bool home = std::abs(value - target_) < kPositionEpsilon &&
+                      std::abs(velocity) < kVelocityEpsilon;
+    if (home || elapsed + kElapsedTolerance >= duration_) {
         value_ = target_;
+        velocity_ = 0.0f;
         settled_ = true;
+        return;
     }
+
+    value_ = std::clamp(value, 0.0f, 1.04f);
+    velocity_ = velocity;
 }
 
 }  // namespace di::ui
