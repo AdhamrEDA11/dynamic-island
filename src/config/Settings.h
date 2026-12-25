@@ -63,7 +63,10 @@ struct PrayerSettings {
 struct ThemeSettings {
     std::string skin = "midnight";
     bool light = false;
-    double accentHue = -1.0;  // negative means the Windows accent
+    // A mint by default rather than the Windows accent: a fresh install should
+    // look like this program, not like the colour Windows happened to pick.
+    // Negative still means "follow Windows", and the settings screen offers it.
+    double accentHue = 168.0;
 
     bool operator==(const ThemeSettings&) const = default;
 };

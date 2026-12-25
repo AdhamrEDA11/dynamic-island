@@ -102,6 +102,14 @@ private:
     TextRun BuildRun(const std::wstring& text, IDWriteTextFormat* format,
                      DWRITE_READING_DIRECTION direction) const;
 
+    // The same, with tabular figures: every digit the same width, so a column of
+    // numbers does not shift when a value changes from 9 to 10.
+    TextRun BuildTabularRun(const std::wstring& text, IDWriteTextFormat* format) const;
+
+    // Draws a run right-aligned in `area`, on the row's centre line.
+    void DrawRightAligned(ID2D1RenderTarget* target, const TextRun& run,
+                          ID2D1SolidColorBrush* brush, const Rect& area);
+
     void DrawSurface(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
     void DrawPillContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
     void DrawPanelContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);

@@ -295,6 +295,52 @@ TextRun Renderer::BuildRun(const std::wstring& text, IDWriteTextFormat* format,
     return run;
 }
 
+TextRun Renderer::BuildTabularRun(const std::wstring& text, IDWriteTextFormat* format) const {
+    TextRun run;
+    if (text.empty() || format == nullptr || !textFactory_) {
+        return run;
+    }
+
+    const UINT32 length = static_cast<UINT32>(text.size());
+    Com<IDWriteTypography> typography;
+    if (FAILED(textFactory_->CreateTypography(typography.Put()))) {
+        return BuildRun(text, format, DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
+    }
+
+    DWRITE_FONT_FEATURE feature{DWRITE_FONT_FEATURE_TAG_TABULAR_FIGURES, 1};
+    if (FAILED(typography->AddFontFeature(feature))) {
+        return BuildRun(text, format, DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
+    }
+
+    if (FAILED(textFactory_->CreateTextLayout(text.c_str(), length, format, 1024.0f,
+                                              kTextBoxHeight, run.layout.Put()))) {
+        return run;
+    }
+    run.layout->SetTypography(typography.Get(), DWRITE_TEXT_RANGE{0, length});
+    run.layout->SetReadingDirection(DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
+
+    DWRITE_TEXT_METRICS metrics{};
+    if (SUCCEEDED(run.layout->GetMetrics(&metrics))) {
+        run.width = metrics.widthIncludingTrailingWhitespace + 1.0f;
+    }
+    return run;
+}
+
+void Renderer::DrawRightAligned(ID2D1RenderTarget* target, const TextRun& run,
+                                ID2D1SolidColorBrush* brush, const Rect& area) {
+    if (!run.layout) {
+        return;
+    }
+    DWRITE_TEXT_METRICS metrics{};
+    if (FAILED(run.layout->GetMetrics(&metrics))) {
+        return;
+    }
+    const float x = area.right - metrics.widthIncludingTrailingWhitespace;
+    const float y = area.CenterY() - metrics.height * 0.5f;
+    target->DrawTextLayout(D2D1::Point2F(x, y), run.layout.Get(), brush,
+                           D2D1_DRAW_TEXT_OPTIONS_NONE);
+}
+
 bool Renderer::Draw(ID2D1RenderTarget* target, const Frame& frame) {
     if (target == nullptr || !pillFormat_) {
         return false;
@@ -957,8 +1003,8 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                                       layout.secondary[position].left - 6.0f,
                                       line.CenterY() + kTextHeight * 0.5f};
                     brush->SetColor(ToD2D(theme.textPrimary, 0.95f * rowAlpha));
-                    target->DrawTextW(value.c_str(), static_cast<UINT32>(value.size()),
-                                      captionRightFormat_.Get(), ToD2D(number), brush);
+                    DrawRightAligned(target, BuildTabularRun(value, captionRightFormat_.Get()),
+                                     brush, number);
 
                     const Rect& minus = layout.secondary[position];
                     const Rect& plus = layout.tertiary[position];
@@ -1002,8 +1048,8 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                 const Rect number{valueArea.left, line.CenterY() - kTextHeight * 0.5f,
                                   minus.left - 6.0f, line.CenterY() + kTextHeight * 0.5f};
                 brush->SetColor(ToD2D(theme.textPrimary, 0.95f * rowAlpha));
-                target->DrawTextW(value.c_str(), static_cast<UINT32>(value.size()),
-                                  captionRightFormat_.Get(), ToD2D(number), brush);
+                DrawRightAligned(target, BuildTabularRun(value, captionRightFormat_.Get()), brush,
+                                 number);
                 break;
             }
             case RowKind::Hue: {
@@ -1034,8 +1080,8 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                 brush->SetColor(ToD2D(theme.textPrimary, 0.95f * rowAlpha));
                 const Rect text{valueArea.left, line.CenterY() - kTextHeight * 0.5f,
                                 control.left - 6.0f, line.CenterY() + kTextHeight * 0.5f};
-                target->DrawTextW(value.c_str(), static_cast<UINT32>(value.size()),
-                                  captionRightFormat_.Get(), ToD2D(text), brush);
+                DrawRightAligned(target, BuildTabularRun(value, captionRightFormat_.Get()), brush,
+                                 text);
 
                 // A chevron, two strokes, pointing the way the list moves.
                 brush->SetColor(ToD2D(theme.textSecondary, 0.7f));
