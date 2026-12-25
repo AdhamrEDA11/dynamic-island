@@ -128,8 +128,12 @@ private:
     Com<ID2D1PathGeometry> previousGlyph_;
     Com<ID2D1PathGeometry> nextGlyph_;
 
+    // A decoded cover, tied to the render target it was made for. The target is
+    // held by reference on purpose: comparing bare pointers would match a target
+    // that had been destroyed and reallocated at the same address, and the bitmap
+    // would then be drawn into a target it does not belong to.
     struct CachedArtwork {
-        ID2D1RenderTarget* target = nullptr;
+        Com<ID2D1RenderTarget> target;
         Com<ID2D1Bitmap> bitmap;
     };
     std::map<std::string, CachedArtwork> artwork_;

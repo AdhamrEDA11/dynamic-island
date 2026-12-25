@@ -476,7 +476,7 @@ ID2D1Bitmap* Renderer::ArtworkBitmap(ID2D1RenderTarget* target, const std::strin
     }
 
     const auto cached = artwork_.find(key);
-    if (cached != artwork_.end() && cached->second.target == target) {
+    if (cached != artwork_.end() && cached->second.target.Get() == target) {
         return cached->second.bitmap.Get();
     }
 
@@ -526,7 +526,9 @@ ID2D1Bitmap* Renderer::ArtworkBitmap(ID2D1RenderTarget* target, const std::strin
     }
 
     CachedArtwork entry;
-    entry.target = target;
+    // AddRef the target so the pointer cannot be recycled under this entry.
+    target->AddRef();
+    entry.target.Attach(target);
     ID2D1Bitmap* result = bitmap.Get();
     entry.bitmap = std::move(bitmap);
     artwork_[key] = std::move(entry);
