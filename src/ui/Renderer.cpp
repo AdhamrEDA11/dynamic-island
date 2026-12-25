@@ -312,17 +312,29 @@ TextRun Renderer::BuildTabularRun(const std::wstring& text, IDWriteTextFormat* f
         return BuildRun(text, format, DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
     }
 
+    // Measure first, then lay the text out at its own width: the value formats
+    // are right aligned, and a layout wider than the text would put the words
+    // outside the box it is drawn into.
+    Com<IDWriteTextLayout> probe;
     if (FAILED(textFactory_->CreateTextLayout(text.c_str(), length, format, 1024.0f,
-                                              kTextBoxHeight, run.layout.Put()))) {
+                                              kTextBoxHeight, probe.Put()))) {
+        return run;
+    }
+    probe->SetTypography(typography.Get(), DWRITE_TEXT_RANGE{0, length});
+
+    DWRITE_TEXT_METRICS metrics{};
+    if (FAILED(probe->GetMetrics(&metrics))) {
+        return run;
+    }
+
+    const float width = metrics.widthIncludingTrailingWhitespace + 1.0f;
+    if (FAILED(textFactory_->CreateTextLayout(text.c_str(), length, format, width, kTextBoxHeight,
+                                              run.layout.Put()))) {
         return run;
     }
     run.layout->SetTypography(typography.Get(), DWRITE_TEXT_RANGE{0, length});
     run.layout->SetReadingDirection(DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
-
-    DWRITE_TEXT_METRICS metrics{};
-    if (SUCCEEDED(run.layout->GetMetrics(&metrics))) {
-        run.width = metrics.widthIncludingTrailingWhitespace + 1.0f;
-    }
+    run.width = width;
     return run;
 }
 

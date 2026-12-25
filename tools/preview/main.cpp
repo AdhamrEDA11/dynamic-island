@@ -460,12 +460,15 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     const unsigned int dpi = static_cast<unsigned int>(std::lround(96.0f * kScale));
     const int pixelWidth = static_cast<int>(di::ui::settings::kWidth * kScale);
 
-    di::ui::ThemeRequest request;
-    request.skin = "midnight";
-    request.light = false;
-    const di::ui::Theme theme = di::platform::ThemeForSystem(request);
-
+    // The theme the program ships with, accent included, so the picture is what
+    // a fresh install looks like.
     di::ui::SettingsModel model(di::config::Defaults());
+
+    di::ui::ThemeRequest request;
+    request.skin = model.Settings().theme.skin;
+    request.light = model.Settings().theme.light;
+    request.accentHue = model.Settings().theme.accentHue;
+    const di::ui::Theme theme = di::platform::ThemeForSystem(request);
 
     di::ui::Frame frame;
     frame.theme = theme;
