@@ -8,6 +8,7 @@ add_executable(dynamic_island_tests
     PrayerTests.cpp
     ReminderTests.cpp
     ScheduleTests.cpp
+    SettingsModelTests.cpp
     SettingsTests.cpp
 )
 
