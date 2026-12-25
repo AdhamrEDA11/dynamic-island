@@ -485,7 +485,6 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     const di::ui::Theme theme = di::platform::ThemeForSystem(request);
 
     di::ui::SettingsModel model(di::config::Defaults());
-    model.FocusFirst();
 
     di::ui::Frame frame;
     frame.theme = theme;
@@ -498,24 +497,35 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     frame.settingsLayout =
         di::ui::ComputeSettingsLayout(model, frame.layout.shape, 0.0f);
 
-    target->BeginDraw();
-    const bool drew = renderer.Draw(target.Get(), frame);
-    const HRESULT end = target->EndDraw();
-    if (!drew || FAILED(end)) {
-        std::fwprintf(stderr, L"drawing the settings screen failed (0x%08lX)\n",
-                      static_cast<unsigned long>(end));
-        return false;
+    // Every page, so a page that does not fit or a row that overflows shows up
+    // in CI rather than on the user's screen.
+    for (int page = 0; page < di::ui::kTabCount; ++page) {
+        model.SetTab(static_cast<di::ui::Tab>(page));
+        frame.settingsFocus = model.Focus();
+        frame.settingsLayout =
+            di::ui::ComputeSettingsLayout(model, frame.layout.shape, 0.0f);
+
+        target->BeginDraw();
+        const bool drew = renderer.Draw(target.Get(), frame);
+        const HRESULT end = target->EndDraw();
+        if (!drew || FAILED(end)) {
+            std::fwprintf(stderr, L"drawing settings page %d failed (0x%08lX)\n", page,
+                          static_cast<unsigned long>(end));
+            return false;
+        }
+
+        const std::wstring base =
+            Join(directory, L"preview-settings-" + std::to_wstring(page));
+        if (!SavePng(imaging, bitmap.Get(), base + L"-alpha.png")) {
+            return false;
+        }
+        if (!WriteComposite(imaging, bitmap.Get(), base + L".png")) {
+            return false;
+        }
     }
 
-    const std::wstring base = Join(directory, L"preview-settings");
-    if (!SavePng(imaging, bitmap.Get(), base + L"-alpha.png")) {
-        return false;
-    }
-    if (!WriteComposite(imaging, bitmap.Get(), base + L".png")) {
-        return false;
-    }
-
-    std::wprintf(L"settings: %dx%d pixels at %u DPI\n", pixelWidth, pixelHeight, dpi);
+    std::wprintf(L"settings: %d pages, %dx%d pixels at %u DPI\n", di::ui::kTabCount, pixelWidth,
+                 pixelHeight, dpi);
     return true;
 }
 
