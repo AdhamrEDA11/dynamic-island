@@ -168,6 +168,7 @@ bool App::Create() {
         SetStartWithWindows(settings_.startup.startWithWindows);
     }
 
+    RefreshPrayerTimes();
     clockText_ = CurrentClockText();
     clockTimer_ = SetTimer(window_, kClockTimerId, kClockIntervalMs, nullptr);
 
@@ -396,6 +397,18 @@ ui::Frame App::BuildFrame() const {
     if (mediaController_) {
         frame.media = ui::BuildMediaView(*mediaController_);
     }
+
+    // The pill counts down to the next prayer, and the panel names it.
+    const prayer::Moment moment = prayer::At(prayerToday_, prayerTomorrow_, LocalHours());
+    frame.prayerName = prayer::ArabicName(moment.next);
+    frame.prayerCountdown = prayer::FormatCountdown(moment.minutesToNext) + L" \u0633";
+    frame.prayerProgress = moment.progress;
+
+    frame.prayerValue =
+        prayer::FormatTime(prayer::TimeOf(moment.nextIsTomorrow ? prayerTomorrow_ : prayerToday_,
+                                         moment.next));
+    frame.prayerLabel = L"NEXT PRAYER";
+    frame.prayerCaption = prayerSettings_.method->name;
     return frame;
 }
 
@@ -852,6 +865,7 @@ void App::SetStartWithWindows(bool enabled) {
 }
 
 void App::OnClockTick() {
+    RefreshPrayerTimes();
     bool redraw = mediaController_ && mediaController_->Refresh();
 
     const std::wstring next = CurrentClockText();
@@ -955,6 +969,63 @@ bool App::HandlePanelClick() {
     // never feels unanswered.
     RenderFrame();
     return true;
+}
+
+double App::LocalHours() const {
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+    return static_cast<double>(now.wHour) + static_cast<double>(now.wMinute) / 60.0 +
+           static_cast<double>(now.wSecond) / 3600.0;
+}
+
+void App::RefreshPrayerTimes() {
+    SYSTEMTIME now{};
+    GetLocalTime(&now);
+
+    // The offset comes from Windows, daylight saving included, so the schedule
+    // follows the clock the user actually has.
+    TIME_ZONE_INFORMATION zone{};
+    const DWORD zoneState = GetTimeZoneInformation(&zone);
+    double offsetHours = -static_cast<double>(zone.Bias) / 60.0;
+    if (zoneState == TIME_ZONE_ID_DAYLIGHT) {
+        offsetHours -= static_cast<double>(zone.DaylightBias) / 60.0;
+    } else if (zoneState == TIME_ZONE_ID_STANDARD) {
+        offsetHours -= static_cast<double>(zone.StandardBias) / 60.0;
+    }
+
+    // Recomputed when the date changes or the offset changes; otherwise the day's
+    // times stand.
+    const int dayKey = now.wYear * 10000 + static_cast<int>(now.wMonth) * 100 + static_cast<int>(now.wDay);
+    if (dayKey == prayerDayKey_ && offsetHours == prayerUtcOffsetHours_) {
+        return;
+    }
+
+    prayerDayKey_ = dayKey;
+    prayerUtcOffsetHours_ = offsetHours;
+    prayerSettings_.utcOffsetHours = offsetHours;
+    prayerToday_ = prayer::ComputeDay(now.wYear, now.wMonth, now.wDay, prayerSettings_);
+
+    SYSTEMTIME next = now;
+    next.wDay = static_cast<WORD>(next.wDay + 1);
+    // SYSTEMTIME does not roll over on its own; NormalizeDate is not a thing, so
+    // the day after the last of the month is the first of the next one.
+    static const WORD kDaysInMonth[13] = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const WORD daysInMonth = kDaysInMonth[next.wMonth];
+    if (next.wDay > daysInMonth) {
+        next.wDay = 1;
+        next.wMonth = static_cast<WORD>(next.wMonth + 1);
+        if (next.wMonth > 12) {
+            next.wMonth = 1;
+            next.wYear = static_cast<WORD>(next.wYear + 1);
+        }
+    }
+    prayerTomorrow_ = prayer::ComputeDay(next.wYear, next.wMonth, next.wDay, prayerSettings_);
+
+    Log::Info("prayer times for " + std::to_string(now.wYear) + "-" +
+              std::to_string(now.wMonth) + "-" + std::to_string(now.wDay) + ": fajr " +
+              Narrow(prayer::FormatTime(prayerToday_.fajr)) + ", maghrib " +
+              Narrow(prayer::FormatTime(prayerToday_.maghrib)) + ", offset " +
+              std::to_string(offsetHours));
 }
 
 void App::PersistSettings() {

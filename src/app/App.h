@@ -12,6 +12,8 @@
 #include "media/MediaSource.h"
 #include "platform/MediaSessionsWinRt.h"
 #include "platform/Monitors.h"
+#include "prayer/PrayerSchedule.h"
+#include "prayer/PrayerTimes.h"
 #include "platform/Tray.h"
 #include "ui/Animation.h"
 #include "ui/Layout.h"
@@ -84,6 +86,11 @@ private:
     void OnClockTick();
     std::wstring CurrentClockText() const;
 
+    // Recomputes the day's prayer times when the date, the place or the clock's
+    // offset changes. Cheap enough to run on every clock tick.
+    void RefreshPrayerTimes();
+    double LocalHours() const;
+
     // Media sessions. Windows reports changes on its own threads; the notifier
     // posts a message and the panel re-reads the sessions here, on the thread
     // that owns the window.
@@ -133,6 +140,12 @@ private:
     UINT_PTR animationTimer_ = 0;
     UINT_PTR clockTimer_ = 0;
     std::wstring clockText_;
+
+    prayer::Settings prayerSettings_;
+    prayer::Day prayerToday_{};
+    prayer::Day prayerTomorrow_{};
+    int prayerDayKey_ = -1;
+    double prayerUtcOffsetHours_ = 0.0;
 
     bool presentFailed_ = false;
     bool settingsPersisted_ = false;
