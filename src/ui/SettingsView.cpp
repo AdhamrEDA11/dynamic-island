@@ -167,3 +167,162 @@ SettingsHit HitTestSettings(const SettingsLayout& layout, Point point) {
 }
 
 }  // namespace di::ui
+
+namespace di::ui {
+namespace {
+
+// Every row's words, in the order the model builds them. The ids are stable so
+// a settings file never depends on this table.
+struct LabelEntry {
+    const char* id;
+    const wchar_t* label;
+};
+
+constexpr LabelEntry kLabels[] = {
+    {"skin", L"SURFACE"},
+    {"surface", L"LIGHT SURFACE"},
+    {"accent", L"ACCENT"},
+    {"method", L"CALCULATION"},
+    {"asr", L"ASR SCHOOL"},
+    {"highLatitude", L"HIGH LATITUDE"},
+    {"latitude", L"LATITUDE"},
+    {"longitude", L"LONGITUDE"},
+    {"adhanEnabled", L"REMINDERS"},
+    {"prayer0", L"FAJR"},
+    {"prayer1", L"SUNRISE"},
+    {"prayer2", L"DHUHR"},
+    {"prayer3", L"ASR"},
+    {"prayer4", L"MAGHRIB"},
+    {"prayer5", L"ISHA"},
+    {"before0", L"FAJR, MINUTES BEFORE"},
+    {"before1", L"SUNRISE, MINUTES BEFORE"},
+    {"before2", L"DHUHR, MINUTES BEFORE"},
+    {"before3", L"ASR, MINUTES BEFORE"},
+    {"before4", L"MAGHRIB, MINUTES BEFORE"},
+    {"before5", L"ISHA, MINUTES BEFORE"},
+    {"volume", L"VOLUME"},
+    {"quietHours", L"QUIET HOURS"},
+    {"quietStart", L"QUIET FROM"},
+    {"quietEnd", L"QUIET UNTIL"},
+    {"testSound", L"TEST THE ADHAN"},
+    {"startWithWindows", L"START WITH WINDOWS"},
+    {"alwaysOnTop", L"ALWAYS ON TOP"},
+    {"resetPosition", L"RESET POSITION"},
+};
+
+struct SectionEntry {
+    const char* id;
+    const wchar_t* title;
+};
+
+constexpr SectionEntry kSections[] = {
+    {"appearance", L"APPEARANCE"},
+    {"prayer", L"PRAYER TIMES"},
+    {"adhan", L"ADHAN"},
+    {"app", L"THIS ISLAND"},
+};
+
+}  // namespace
+
+const wchar_t* RowLabel(const std::string& id) {
+    for (const LabelEntry& entry : kLabels) {
+        if (id == entry.id) {
+            return entry.label;
+        }
+    }
+    return L"";
+}
+
+const wchar_t* SectionTitle(const std::string& id) {
+    for (const SectionEntry& entry : kSections) {
+        if (id == entry.id) {
+            return entry.title;
+        }
+    }
+    return L"";
+}
+
+SettingsStep StepForKey(SettingsKey key) {
+    SettingsStep step;
+    step.handled = true;
+    switch (key) {
+        case SettingsKey::Up:
+            step.moveFocus = -1;
+            break;
+        case SettingsKey::Down:
+            step.moveFocus = 1;
+            break;
+        case SettingsKey::Left:
+            step.adjust = -1;
+            break;
+        case SettingsKey::Right:
+            step.adjust = 1;
+            break;
+        case SettingsKey::PageUp:
+            step.scrollBy = -kWheelStep * 3.0f;
+            break;
+        case SettingsKey::PageDown:
+            step.scrollBy = kWheelStep * 3.0f;
+            break;
+        case SettingsKey::Home:
+            step.moveFocus = -1000;  // clamped by the model to the first row
+            break;
+        case SettingsKey::End:
+            step.moveFocus = 1000;
+            break;
+        case SettingsKey::Activate:
+            step.activate = true;
+            break;
+        case SettingsKey::Close:
+            step.close = true;
+            break;
+        case SettingsKey::Unknown:
+            step.handled = false;
+            break;
+    }
+    return step;
+}
+
+SettingsClickStep StepForClick(const SettingsModel& model, const SettingsLayout& layout,
+                               Point point) {
+    SettingsClickStep step;
+    const SettingsHit hit = HitTestSettings(layout, point);
+    if (hit.close) {
+        step.close = true;
+        step.handled = true;
+        return step;
+    }
+    if (hit.row < 0) {
+        return step;
+    }
+
+    step.focus = hit.row;
+    step.handled = true;
+
+    const Row& row = model.Rows()[static_cast<std::size_t>(hit.row)];
+    switch (row.kind) {
+        case RowKind::Toggle:
+            step.adjust = 1;
+            break;
+        case RowKind::Number:
+        case RowKind::Time:
+            step.adjust = hit.onSecondary ? -1 : (hit.onControl ? 1 : 0);
+            break;
+        case RowKind::Choice:
+            // The whole row cycles; the chevron just says it can.
+            step.adjust = 1;
+            break;
+        case RowKind::Hue:
+            step.hue = hit.onControl ? hit.fraction : -1.0f;
+            break;
+        case RowKind::Action:
+            step.activate = hit.onControl;
+            break;
+        case RowKind::Section:
+            step.handled = false;
+            break;
+    }
+    return step;
+}
+
+}  // namespace di::ui

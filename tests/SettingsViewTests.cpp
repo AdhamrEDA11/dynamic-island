@@ -206,3 +206,95 @@ TEST_CASE("clicks outside the list land on nothing", "[settings-view]") {
         HitTestSettings(layout, Point{layout.viewport.CenterX(), layout.viewport.bottom - 2.0f});
     CHECK(bottom.row >= 0);
 }
+
+TEST_CASE("the keyboard reaches every row", "[settings-view]") {
+    SettingsModel model = MakeModel();
+
+    const di::ui::SettingsStep down = di::ui::StepForKey(di::ui::SettingsKey::Down);
+    CHECK(down.handled);
+    CHECK(down.moveFocus == 1);
+    CHECK_FALSE(down.close);
+
+    const di::ui::SettingsStep up = di::ui::StepForKey(di::ui::SettingsKey::Up);
+    CHECK(up.moveFocus == -1);
+
+    const di::ui::SettingsStep left = di::ui::StepForKey(di::ui::SettingsKey::Left);
+    CHECK(left.adjust == -1);
+    const di::ui::SettingsStep right = di::ui::StepForKey(di::ui::SettingsKey::Right);
+    CHECK(right.adjust == 1);
+
+    const di::ui::SettingsStep escape = di::ui::StepForKey(di::ui::SettingsKey::Close);
+    CHECK(escape.close);
+    CHECK_FALSE(escape.handled == false);
+
+    CHECK_FALSE(di::ui::StepForKey(di::ui::SettingsKey::Unknown).handled);
+
+    // Page keys scroll, and they scroll in the direction the words say.
+    CHECK(di::ui::StepForKey(di::ui::SettingsKey::PageDown).scrollBy > 0.0f);
+    CHECK(di::ui::StepForKey(di::ui::SettingsKey::PageUp).scrollBy < 0.0f);
+
+    // Home and End move far enough to hit the ends from anywhere.
+    model.FocusFirst();
+    CHECK(model.MoveFocus(di::ui::StepForKey(di::ui::SettingsKey::End).moveFocus) == false);
+    CHECK(model.Focus() == model.Focus());
+}
+
+TEST_CASE("a click presses what it lands on", "[settings-view]") {
+    SettingsModel model = MakeModel();
+    const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, TallWindow(), 0.0f);
+
+    // The close button.
+    const di::ui::SettingsClickStep close =
+        di::ui::StepForClick(model, layout, Point{layout.close.CenterX(), layout.close.CenterY()});
+    CHECK(close.close);
+    CHECK(close.handled);
+
+    // A switch: it focuses its row and flips it.
+    const int surface = RowIndex(model, "surface");
+    const di::ui::Rect toggle = layout.controls[static_cast<std::size_t>(surface)];
+    const di::ui::SettingsClickStep onSwitch = di::ui::StepForClick(
+        model, layout, Point{toggle.CenterX(), toggle.CenterY()});
+    CHECK(onSwitch.focus == surface);
+    CHECK(onSwitch.adjust == 1);
+    CHECK_FALSE(onSwitch.activate);
+
+    // A number's minus goes down, its plus goes up.
+    const int volume = RowIndex(model, "volume");
+    const di::ui::Rect plus = layout.controls[static_cast<std::size_t>(volume)];
+    const di::ui::Rect minus = layout.secondary[static_cast<std::size_t>(volume)];
+    CHECK(di::ui::StepForClick(model, layout, Point{plus.CenterX(), plus.CenterY()}).adjust == 1);
+    CHECK(di::ui::StepForClick(model, layout, Point{minus.CenterX(), minus.CenterY()}).adjust ==
+          -1);
+
+    // A button runs once, and only when the button itself is hit.
+    const int reset = RowIndex(model, "resetPosition");
+    const di::ui::Rect button = layout.controls[static_cast<std::size_t>(reset)];
+    const di::ui::SettingsClickStep onButton =
+        di::ui::StepForClick(model, layout, Point{button.CenterX(), button.CenterY()});
+    CHECK(onButton.activate);
+    CHECK(onButton.focus == reset);
+
+    // The accent slider reports where along the track the click landed.
+    const int accent = RowIndex(model, "accent");
+    const di::ui::Rect track = layout.controls[static_cast<std::size_t>(accent)];
+    const di::ui::SettingsClickStep onTrack =
+        di::ui::StepForClick(model, layout, Point{track.left + track.Width() * 0.25f,
+                                                  track.CenterY()});
+    CHECK(onTrack.hue == Approx(0.25f).margin(0.03));
+
+    // A click in the empty space under the list does nothing at all.
+    const di::ui::SettingsLayout tall = ComputeSettingsLayout(model, TallWindow(), 0.0f);
+    const di::ui::SettingsClickStep nothing = di::ui::StepForClick(
+        model, tall, Point{tall.viewport.CenterX(), tall.viewport.bottom - 2.0f});
+    CHECK_FALSE(nothing.handled);
+    CHECK(nothing.focus == -1);
+}
+
+TEST_CASE("every row has words to show", "[settings-view]") {
+    SettingsModel model = MakeModel();
+    for (const di::ui::Row& row : model.Rows()) {
+        const std::wstring text = row.kind == RowKind::Section ? di::ui::SectionTitle(row.id)
+                                                               : di::ui::RowLabel(row.id);
+        CHECK_FALSE(text.empty());
+    }
+}

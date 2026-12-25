@@ -72,4 +72,56 @@ struct SettingsHit {
 
 SettingsHit HitTestSettings(const SettingsLayout& layout, Point point);
 
+// The keys the settings screen answers to, as data rather than as window
+// messages, so the behaviour is testable without a window.
+enum class SettingsKey {
+    Up,
+    Down,
+    Left,
+    Right,
+    PageUp,
+    PageDown,
+    Home,
+    End,
+    Activate,  // Enter or Space
+    Close,     // Escape
+    Unknown,
+};
+
+// What the screen should do about one press. The caller performs it: the screen
+// itself never touches the settings, the window or the file.
+struct SettingsStep {
+    bool close = false;
+    bool handled = false;
+    int moveFocus = 0;   // rows to move the keyboard
+    int adjust = 0;      // steps to move the focused value
+    float scrollBy = 0.0f;
+    bool activate = false;  // a button was pressed, or a switch asked to change
+};
+
+SettingsStep StepForKey(SettingsKey key);
+
+// A click inside the screen: focuses the row under the pointer, and presses the
+// control it landed on. Clicking a switch or the plus or minus of a number
+// adjusts it; clicking a button asks the caller to run it.
+struct SettingsClickStep {
+    bool close = false;
+    bool handled = false;
+    int focus = -1;      // row to focus, -1 to leave the focus alone
+    int adjust = 0;
+    bool activate = false;
+    float hue = -1.0f;   // 0..1 when the accent slider was clicked
+};
+
+SettingsClickStep StepForClick(const SettingsModel& model, const SettingsLayout& layout,
+                               Point point);
+
+// The words each row shows. Kept next to the layout so the drawing has no text
+// of its own and the tests can check that every row has one.
+const wchar_t* RowLabel(const std::string& id);
+const wchar_t* SectionTitle(const std::string& id);
+
+// How far one wheel notch scrolls the list.
+constexpr float kWheelStep = 48.0f;
+
 }  // namespace di::ui
