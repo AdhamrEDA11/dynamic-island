@@ -1,0 +1,254 @@
+// Tests for the panel's geometry and its hit testing.
+//
+// The renderer draws the rects these tests check, and the click handling reads
+// the same ones, so a control that is drawn where it cannot be hit (or hit where
+// it is not drawn) fails here rather than on someone's desktop.
+
+#include <catch2/catch.hpp>
+
+#include <string>
+
+#include "media/AppNames.h"
+#include "ui/Layout.h"
+#include "ui/MediaView.h"
+#include "ui/PanelLayout.h"
+
+namespace {
+
+using di::ui::IslandLayout;
+using di::ui::MediaView;
+using di::ui::PanelHit;
+using di::ui::PanelLayout;
+using di::ui::PanelTarget;
+using di::ui::Point;
+using di::ui::Rect;
+using di::ui::SessionChip;
+
+IslandLayout OpenPanel() {
+    // The shipped default sizes; the layout maths does not depend on the settings
+    // layer, which keeps this test free of anything Windows-specific.
+    const di::ui::Metrics metrics;
+    return di::ui::ComputeIslandLayout(metrics, 1.0f);
+}
+
+MediaView SingleSession(bool timeline) {
+    MediaView media;
+    media.hasSession = true;
+    media.appName = L"Spotify";
+    media.title = L"Lose Yourself";
+    media.subtitle = L"Eminem \u00B7 8 Mile";
+    media.playing = true;
+    media.canSeek = timeline;
+    media.progress = 0.25f;
+    media.elapsedText = L"0:47";
+    media.durationText = L"5:26";
+    media.artworkKey = "cover";
+    return media;
+}
+
+MediaView WithSessions(int count, int hidden = 0) {
+    MediaView media = SingleSession(true);
+    const wchar_t* names[] = {L"Spotify", L"Microsoft Edge", L"VLC"};
+    for (int i = 0; i < count; ++i) {
+        SessionChip chip;
+        chip.appName = names[i % 3];
+        chip.playing = i != 1;
+        chip.selected = i == 0;
+        media.chips.push_back(chip);
+    }
+    media.hiddenSessions = hidden;
+    return media;
+}
+
+bool Inside(const Rect& outer, const Rect& inner) {
+    return inner.left >= outer.left - 0.01f && inner.right <= outer.right + 0.01f &&
+           inner.top >= outer.top - 0.01f && inner.bottom <= outer.bottom + 0.01f;
+}
+
+}  // namespace
+
+TEST_CASE("one session fills the panel without a switcher", "[panel]") {
+    const IslandLayout island = OpenPanel();
+    const MediaView media = SingleSession(true);
+    const PanelLayout layout = di::ui::ComputePanelLayout(island, media);
+
+    CHECK(layout.hasSession);
+    CHECK(layout.chips.empty());
+    CHECK(layout.moreChip.Width() == 0.0f);
+
+    // The cover sits at the panel's padding and is square.
+    CHECK(layout.artwork.left == Approx(island.shape.left + di::ui::panel::kPadding));
+    CHECK(layout.artwork.Width() == Approx(di::ui::panel::kArtworkSize));
+    CHECK(layout.artwork.Height() == Approx(di::ui::panel::kArtworkSize));
+
+    // The three transport controls are on the cover's centre line, in order, and
+    // the last one stops at the panel's right padding.
+    CHECK(layout.previous.CenterY() == Approx(layout.artwork.CenterY()));
+    CHECK(layout.play.CenterY() == Approx(layout.artwork.CenterY()));
+    CHECK(layout.next.CenterY() == Approx(layout.artwork.CenterY()));
+    CHECK(layout.previous.CenterX() < layout.play.CenterX());
+    CHECK(layout.play.CenterX() < layout.next.CenterX());
+    CHECK(layout.next.right ==
+          Approx(island.shape.right - di::ui::panel::kPadding + di::ui::panel::kControlRadius -
+                 di::ui::panel::kControlRadius));
+
+    // Text never runs under the controls.
+    CHECK(layout.title.right <= layout.previous.left);
+    CHECK(layout.appName.right <= layout.previous.left);
+
+    CHECK(layout.hasSeekBar);
+    CHECK(layout.seekTrack.top > layout.artwork.bottom);
+    CHECK(layout.divider.top > layout.seekTrack.bottom);
+}
+
+TEST_CASE("the panel's content stays inside the panel's shape", "[panel]") {
+    const IslandLayout island = OpenPanel();
+    const PanelLayout layout = di::ui::ComputePanelLayout(island, WithSessions(3));
+
+    CHECK(Inside(island.shape, layout.artwork));
+    CHECK(Inside(island.shape, layout.title));
+    CHECK(Inside(island.shape, layout.subtitle));
+    CHECK(Inside(island.shape, layout.play));
+    CHECK(Inside(island.shape, layout.seekTrack));
+    CHECK(Inside(island.shape, layout.divider));
+    CHECK(Inside(island.shape, layout.prayerValue));
+    for (const Rect& chip : layout.chips) {
+        CHECK(Inside(island.shape, chip));
+    }
+    for (const Rect& row : layout.prayerRows) {
+        CHECK(Inside(island.shape, row));
+    }
+}
+
+TEST_CASE("two and three sessions get a switcher under the scrub bar", "[panel]") {
+    const IslandLayout island = OpenPanel();
+
+    const PanelLayout two = di::ui::ComputePanelLayout(island, WithSessions(2));
+    REQUIRE(two.chips.size() == 2);
+    CHECK(two.chips[0].right <= two.chips[1].left);
+    CHECK(two.chips[0].top >= two.seekTrack.bottom);
+    CHECK(two.chips[0].bottom <= two.divider.top);
+
+    const PanelLayout three = di::ui::ComputePanelLayout(island, WithSessions(3));
+    REQUIRE(three.chips.size() == 3);
+    for (std::size_t i = 1; i < three.chips.size(); ++i) {
+        CHECK(three.chips[i - 1].right <= three.chips[i].left);
+    }
+    // Three chips share the row evenly, and none of them is wider than the cap.
+    CHECK(three.chips[0].Width() == Approx(three.chips[2].Width()));
+    CHECK(three.chips[0].Width() <= di::ui::panel::kChipMaxWidth + 0.01f);
+    CHECK(three.chips[2].right == Approx(island.shape.right - di::ui::panel::kPadding));
+}
+
+TEST_CASE("more sessions than the row can hold are counted", "[panel]") {
+    const IslandLayout island = OpenPanel();
+    const PanelLayout layout = di::ui::ComputePanelLayout(island, WithSessions(3, 2));
+
+    REQUIRE(layout.chips.size() == 3);
+    CHECK(layout.moreChip.Width() > 0.0f);
+    CHECK(layout.moreChip.left >= layout.chips.back().right);
+    CHECK(layout.moreChip.right == Approx(island.shape.right - di::ui::panel::kPadding));
+}
+
+TEST_CASE("a session with no timeline gets no scrub bar and a higher switcher", "[panel]") {
+    const IslandLayout island = OpenPanel();
+
+    const PanelLayout seekable = di::ui::ComputePanelLayout(island, WithSessions(2));
+    MediaView flat = WithSessions(2);
+    flat.canSeek = false;
+    const PanelLayout live = di::ui::ComputePanelLayout(island, flat);
+
+    CHECK(seekable.hasSeekBar);
+    CHECK_FALSE(live.hasSeekBar);
+    CHECK(live.seekTrack.Width() == 0.0f);
+
+    // With no bar the switcher moves up into the space it left, and still clears
+    // the divider.
+    CHECK(live.chips[0].top < seekable.chips[0].top);
+    CHECK(live.chips[0].bottom <= live.divider.top);
+}
+
+TEST_CASE("nothing playing leaves the transport unclickable", "[panel]") {
+    const IslandLayout island = OpenPanel();
+    MediaView empty;
+    empty.title = L"Nothing playing";
+    const PanelLayout layout = di::ui::ComputePanelLayout(island, empty);
+
+    CHECK_FALSE(layout.hasSession);
+    CHECK(layout.chips.empty());
+    CHECK_FALSE(layout.hasSeekBar);
+
+    const PanelHit hit = di::ui::HitTestPanel(layout, Point{layout.play.CenterX(), layout.play.CenterY()});
+    CHECK(hit.target == PanelTarget::None);
+}
+
+TEST_CASE("the transport buttons are hit where they are drawn", "[panel]") {
+    const IslandLayout island = OpenPanel();
+    const PanelLayout layout = di::ui::ComputePanelLayout(island, SingleSession(true));
+
+    CHECK(di::ui::HitTestPanel(layout, Point{layout.play.CenterX(), layout.play.CenterY()}).target ==
+          PanelTarget::PlayPause);
+    CHECK(di::ui::HitTestPanel(layout, Point{layout.previous.CenterX(), layout.previous.CenterY()})
+              .target == PanelTarget::Previous);
+    CHECK(di::ui::HitTestPanel(layout, Point{layout.next.CenterX(), layout.next.CenterY()}).target ==
+          PanelTarget::Next);
+
+    // Just outside the circle is not a press on the button.
+    CHECK(di::ui::HitTestPanel(layout, Point{layout.play.left - 2.0f, layout.play.CenterY()}).target !=
+          PanelTarget::PlayPause);
+}
+
+TEST_CASE("a press on the scrub bar becomes a fraction of the track", "[panel]") {
+    const IslandLayout island = OpenPanel();
+    const PanelLayout layout = di::ui::ComputePanelLayout(island, SingleSession(true));
+
+    const float quarter = layout.seekTrack.left + layout.seekTrack.Width() * 0.25f;
+    const PanelHit hit = di::ui::HitTestPanel(layout, Point{quarter, layout.seekTrack.CenterY()});
+    CHECK(hit.target == PanelTarget::Seek);
+    CHECK(hit.seekFraction == Approx(0.25f).margin(0.01f));
+
+    // The bar is thin, so the target is taller than the bar itself.
+    const PanelHit above =
+        di::ui::HitTestPanel(layout, Point{quarter, layout.seekTrack.top - 4.0f});
+    CHECK(above.target == PanelTarget::Seek);
+
+    // Clamped at the ends rather than overshooting.
+    const PanelHit end = di::ui::HitTestPanel(layout, Point{layout.seekTrack.right, layout.seekTrack.CenterY()});
+    CHECK(end.seekFraction == Approx(1.0f));
+}
+
+TEST_CASE("each switcher chip is hit as its own session", "[panel]") {
+    const IslandLayout island = OpenPanel();
+    const PanelLayout layout = di::ui::ComputePanelLayout(island, WithSessions(3));
+
+    for (std::size_t i = 0; i < layout.chips.size(); ++i) {
+        const PanelHit hit = di::ui::HitTestPanel(
+            layout, Point{layout.chips[i].CenterX(), layout.chips[i].CenterY()});
+        CHECK(hit.target == PanelTarget::Chip);
+        CHECK(hit.chipIndex == i);
+    }
+}
+
+TEST_CASE("a press outside every control is not a control", "[panel]") {
+    const IslandLayout island = OpenPanel();
+    const PanelLayout layout = di::ui::ComputePanelLayout(island, SingleSession(true));
+
+    // The prayer half belongs to Phase 3 and has nothing to press yet.
+    const PanelHit prayer = di::ui::HitTestPanel(
+        layout, Point{layout.prayerValue.CenterX(), layout.prayerValue.CenterY()});
+    CHECK(prayer.target == PanelTarget::None);
+}
+
+TEST_CASE("app names read like product names", "[media]") {
+    using di::media::FriendlyAppName;
+
+    CHECK(FriendlyAppName("Spotify.exe") == L"Spotify");
+    CHECK(FriendlyAppName("C:\\Program Files\\VideoLAN\\VLC\\vlc.exe") == L"VLC");
+    CHECK(FriendlyAppName("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic") == L"Media Player");
+    CHECK(FriendlyAppName("MSEdge") == L"Microsoft Edge");
+
+    // An app the island has not met before still gets something worth showing.
+    const std::wstring unknown = FriendlyAppName("SomePublisher.MyMusicApp_1234!SomePublisher.MyMusicApp");
+    CHECK(unknown == L"My Music App");
+    CHECK(FriendlyAppName("").empty() == false);
+}

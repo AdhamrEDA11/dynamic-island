@@ -4,6 +4,7 @@
 #include <array>
 #include <cctype>
 #include <cstddef>
+#include <cwctype>
 #include <utility>
 
 namespace di::media {

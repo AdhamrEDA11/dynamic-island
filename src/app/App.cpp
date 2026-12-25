@@ -18,12 +18,18 @@ namespace {
 
 constexpr UINT_PTR kAnimationTimerId = 1;
 constexpr UINT_PTR kClockTimerId = 2;
+constexpr UINT_PTR kMediaTimerId = 3;
 constexpr UINT kAnimationIntervalMs = 16;
 constexpr UINT kClockIntervalMs = 20000;
+// While the panel is open the sessions are re-read on a slow timer as well as on
+// Windows' own events, so a position that no app bothers to announce still moves.
+constexpr UINT kMediaIntervalMs = 2000;
 
 // The tray icon posts this to the island window; the low word of lParam carries
 // the mouse message that triggered it.
 constexpr UINT kTrayMessage = WM_APP + 1;
+// Posted by the media source's notifier, from whichever thread Windows used.
+constexpr UINT kMediaMessage = WM_APP + 2;
 
 constexpr int kTrayToggle = 1001;
 constexpr int kTraySettings = 1002;
@@ -52,6 +58,13 @@ App::App(config::Settings settings, std::filesystem::path configPath)
     : settings_(std::move(settings)), configPath_(std::move(configPath)) {}
 
 App::~App() {
+    // Stop listening before anything it could report into goes away.
+    mediaSource_.Stop();
+
+    if (mediaTimer_ != 0 && window_ != nullptr) {
+        KillTimer(window_, kMediaTimerId);
+        mediaTimer_ = 0;
+    }
     if (clockTimer_ != 0 && window_ != nullptr) {
         KillTimer(window_, kClockTimerId);
         clockTimer_ = 0;
@@ -99,6 +112,14 @@ bool App::InitializeGraphics() {
 
     theme_ = ui::ThemeForSystem();
     metrics_ = ui::MetricsFromSettings(settings_);
+
+    // A cover that will not decode is reported back to the cache, so the island
+    // stops asking for that picture.
+    renderer_.SetArtworkFailureHandler([this](const std::string& key) {
+        if (mediaController_) {
+            mediaController_->MarkArtworkUndecodable(key);
+        }
+    });
     return true;
 }
 
@@ -128,6 +149,18 @@ bool App::Create() {
     UpdateWindow(window_);
 
     AddTrayIcon();
+
+    // Media sessions. The notifier may fire from any thread, so it only posts a
+    // message; the sessions themselves are read on the window's thread.
+    mediaController_ = std::make_unique<media::MediaController>(mediaSource_);
+    mediaSource_.SetNotifier([this] { mediaNotifier_.Notify(); });
+    mediaNotifier_.SetHandler([this] {
+        if (window_ != nullptr) {
+            PostMessageW(window_, kMediaMessage, 0, 0);
+        }
+    });
+    mediaSource_.Start();
+    mediaController_->Refresh();
 
     // The settings file is the source of truth for autostart; the registry is
     // brought in line with it, which also repairs a moved executable.
@@ -268,7 +301,16 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 OnClockTick();
                 return 0;
             }
+            if (wParam == kMediaTimerId) {
+                OnMediaChanged();
+                return 0;
+            }
             break;
+
+        case kMediaMessage:
+            mediaNotifier_.Acknowledge();
+            OnMediaChanged();
+            return 0;
 
         case WM_KEYDOWN:
             if (wParam == VK_ESCAPE) {
@@ -319,6 +361,11 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
         case WM_DESTROY:
             Log::Info("the island is closing");
             tray_.Remove();
+            mediaSource_.Stop();
+            if (mediaTimer_ != 0) {
+                KillTimer(window, kMediaTimerId);
+                mediaTimer_ = 0;
+            }
             if (clockTimer_ != 0) {
                 KillTimer(window, kClockTimerId);
                 clockTimer_ = 0;
@@ -345,6 +392,9 @@ ui::Frame App::BuildFrame() const {
     frame.hovered = hovered_;
     if (!clockText_.empty()) {
         frame.clock = clockText_;
+    }
+    if (mediaController_) {
+        frame.media = ui::BuildMediaView(*mediaController_);
     }
     return frame;
 }
@@ -418,6 +468,13 @@ void App::UpdateExpansionState() {
     }
     progress_.SetTarget(target, NowSeconds());
     StartAnimationTimer();
+
+    // Nothing in the panel needs re-reading while it is a pill.
+    if (target > 0.0f) {
+        StartMediaTimer();
+    } else {
+        StopMediaTimer();
+    }
 }
 
 void App::StartAnimationTimer() {
@@ -482,10 +539,12 @@ void App::OnLeftButtonUp() {
     }
 
     if (!wasDragging) {
-        // A click that never turned into a drag pins the panel open, so it stays
-        // up while the pointer moves away.
-        pinned_ = !pinned_;
-        UpdateExpansionState();
+        // A press on a control acts on it; anywhere else the click pins the panel
+        // open, so it stays up while the pointer moves away.
+        if (!HandlePanelClick()) {
+            pinned_ = !pinned_;
+            UpdateExpansionState();
+        }
     }
 
     EndDrag();
@@ -793,12 +852,17 @@ void App::SetStartWithWindows(bool enabled) {
 }
 
 void App::OnClockTick() {
+    bool redraw = mediaController_ && mediaController_->Refresh();
+
     const std::wstring next = CurrentClockText();
-    if (next.empty() || next == clockText_) {
-        return;
+    if (!next.empty() && next != clockText_) {
+        clockText_ = next;
+        redraw = true;
     }
-    clockText_ = next;
-    RenderFrame();
+
+    if (redraw) {
+        RenderFrame();
+    }
 }
 
 std::wstring App::CurrentClockText() const {
@@ -811,6 +875,86 @@ std::wstring App::CurrentClockText() const {
         return {};
     }
     return buffer;
+}
+
+void App::OnMediaChanged() {
+    if (!mediaController_) {
+        return;
+    }
+    if (mediaController_->Refresh()) {
+        RenderFrame();
+    }
+}
+
+void App::StartMediaTimer() {
+    if (mediaTimer_ == 0 && window_ != nullptr) {
+        mediaTimer_ = SetTimer(window_, kMediaTimerId, kMediaIntervalMs, nullptr);
+    }
+}
+
+void App::StopMediaTimer() {
+    if (mediaTimer_ != 0 && window_ != nullptr) {
+        KillTimer(window_, kMediaTimerId);
+        mediaTimer_ = 0;
+    }
+}
+
+bool App::HandlePanelClick() {
+    if (!mediaController_ || window_ == nullptr) {
+        return false;
+    }
+
+    // Controls only exist once the panel is open; while it is still growing a
+    // click is a click on the island.
+    const float progress = progress_.Value();
+    if (progress < 0.99f) {
+        return false;
+    }
+
+    POINT cursor{};
+    RECT windowRect{};
+    if (GetCursorPos(&cursor) == FALSE || GetWindowRect(window_, &windowRect) == FALSE) {
+        return false;
+    }
+
+    // The hit test works in the same DIP space the layout and the renderer use.
+    const float scale = static_cast<float>(dpi_) / 96.0f;
+    const ui::Point point{static_cast<float>(cursor.x - windowRect.left) / scale,
+                          static_cast<float>(cursor.y - windowRect.top) / scale};
+
+    const ui::IslandLayout island = ui::ComputeIslandLayout(metrics_, progress);
+    const ui::MediaView view = ui::BuildMediaView(*mediaController_);
+    const ui::PanelLayout layout = ui::ComputePanelLayout(island, view);
+    const ui::PanelHit hit = ui::HitTestPanel(layout, point);
+
+    switch (hit.target) {
+        case ui::PanelTarget::PlayPause:
+            mediaController_->TogglePlayback();
+            break;
+        case ui::PanelTarget::Next:
+            mediaController_->Next();
+            break;
+        case ui::PanelTarget::Previous:
+            mediaController_->Previous();
+            break;
+        case ui::PanelTarget::Seek:
+            mediaController_->SeekFraction(hit.seekFraction);
+            break;
+        case ui::PanelTarget::Chip: {
+            const std::vector<media::SessionState>& sessions = mediaController_->Sessions();
+            if (hit.chipIndex < sessions.size()) {
+                mediaController_->SelectSession(sessions[hit.chipIndex].id);
+            }
+            break;
+        }
+        case ui::PanelTarget::None:
+            return false;
+    }
+
+    // The app's own answer arrives as an event; this redraws at once so a press
+    // never feels unanswered.
+    RenderFrame();
+    return true;
 }
 
 void App::PersistSettings() {

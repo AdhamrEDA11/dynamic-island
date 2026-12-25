@@ -4,6 +4,7 @@ add_executable(dynamic_island_tests
     LayoutTests.cpp
     MediaTests.cpp
     MonitorTests.cpp
+    PanelTests.cpp
     SettingsTests.cpp
 )
 

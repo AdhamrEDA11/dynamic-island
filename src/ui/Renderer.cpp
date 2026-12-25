@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace di::ui {
 namespace {
@@ -93,15 +95,29 @@ bool Renderer::Initialize() {
 
     fontFamily_ = PickFontFamily(textFactory_.Get());
 
+    // Artwork arrives as encoded bytes; the Windows Imaging Component turns them
+    // into something Direct2D can draw.
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                IID_IWICImagingFactory,
+                                reinterpret_cast<void**>(imaging_.Put())))) {
+        return false;
+    }
+
     return CreateTextFormats() && CreateGlyphs();
 }
 
 void Renderer::Release() {
+    artwork_.clear();
+    undecodable_.clear();
+    imaging_.Reset();
+
     nextGlyph_.Reset();
     previousGlyph_.Reset();
     playGlyph_.Reset();
     moonGlyph_.Reset();
 
+    chipFormat_.Reset();
+    captionRightFormat_.Reset();
     captionFormat_.Reset();
     valueFormat_.Reset();
     labelFormat_.Reset();
@@ -124,6 +140,14 @@ bool Renderer::CreateTextFormats() {
         format->SetTextAlignment(alignment);
         format->SetParagraphAlignment(paragraph);
         format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+
+        // A long track title ends in an ellipsis instead of being cut off mid
+        // letter, which is what makes the block look finished rather than clipped.
+        Com<IDWriteInlineObject> ellipsis;
+        if (SUCCEEDED(textFactory_->CreateEllipsisTrimmingSign(format.Get(), ellipsis.Put()))) {
+            const DWRITE_TRIMMING trimming{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+            format->SetTrimming(&trimming, ellipsis.Get());
+        }
         return true;
     };
 
@@ -138,7 +162,11 @@ bool Renderer::CreateTextFormats() {
            create(30.0f, DWRITE_FONT_WEIGHT_SEMI_LIGHT, DWRITE_TEXT_ALIGNMENT_LEADING,
                   DWRITE_PARAGRAPH_ALIGNMENT_NEAR, valueFormat_) &&
            create(11.0f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING,
-                  DWRITE_PARAGRAPH_ALIGNMENT_NEAR, captionFormat_);
+                  DWRITE_PARAGRAPH_ALIGNMENT_NEAR, captionFormat_) &&
+           create(11.0f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_TRAILING,
+                  DWRITE_PARAGRAPH_ALIGNMENT_NEAR, captionRightFormat_) &&
+           create(10.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING,
+                  DWRITE_PARAGRAPH_ALIGNMENT_CENTER, chipFormat_);
 }
 
 Com<ID2D1PathGeometry> Renderer::CreateTriangle(float ax, float ay, float bx, float by, float cx,
@@ -433,6 +461,280 @@ void Renderer::DrawPillContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* 
     }
 }
 
+void Renderer::SetArtworkFailureHandler(ArtworkFailureHandler handler) {
+    artworkFailure_ = std::move(handler);
+}
+
+ID2D1Bitmap* Renderer::ArtworkBitmap(ID2D1RenderTarget* target, const std::string& key,
+                                     const std::vector<std::uint8_t>* bytes) {
+    if (target == nullptr || key.empty() || bytes == nullptr || bytes->empty()) {
+        return nullptr;
+    }
+    if (undecodable_.find(key) != undecodable_.end()) {
+        return nullptr;
+    }
+
+    const auto cached = artwork_.find(key);
+    if (cached != artwork_.end() && cached->second.target == target) {
+        return cached->second.bitmap.Get();
+    }
+
+    // A picture that will not decode is remembered. Retrying it on every frame
+    // would cost real CPU for a cover that is never going to appear.
+    const auto fail = [this, &key]() -> ID2D1Bitmap* {
+        undecodable_.insert(key);
+        if (artworkFailure_) {
+            artworkFailure_(key);
+        }
+        return nullptr;
+    };
+
+    if (!imaging_) {
+        return nullptr;
+    }
+
+    Com<IWICStream> stream;
+    if (FAILED(imaging_->CreateStream(stream.Put())) ||
+        FAILED(stream->InitializeFromMemory(const_cast<BYTE*>(bytes->data()),
+                                           static_cast<DWORD>(bytes->size())))) {
+        return fail();
+    }
+
+    Com<IWICBitmapDecoder> decoder;
+    if (FAILED(imaging_->CreateDecoderFromStream(stream.Get(), nullptr,
+                                                WICDecodeMetadataCacheOnDemand, decoder.Put()))) {
+        return fail();
+    }
+
+    Com<IWICBitmapFrameDecode> frame;
+    if (FAILED(decoder->GetFrame(0, frame.Put()))) {
+        return fail();
+    }
+
+    Com<IWICFormatConverter> converter;
+    if (FAILED(imaging_->CreateFormatConverter(converter.Put())) ||
+        FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA,
+                                     WICBitmapDitherTypeNone, nullptr, 0.0,
+                                     WICBitmapPaletteTypeCustom))) {
+        return fail();
+    }
+
+    Com<ID2D1Bitmap> bitmap;
+    if (FAILED(target->CreateBitmapFromWicBitmap(converter.Get(), bitmap.Put()))) {
+        return fail();
+    }
+
+    CachedArtwork entry;
+    entry.target = target;
+    ID2D1Bitmap* result = bitmap.Get();
+    entry.bitmap = std::move(bitmap);
+    artwork_[key] = std::move(entry);
+    return result;
+}
+
+void Renderer::DrawArtwork(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
+                           const Frame& frame, const Rect& area) {
+    const float opacity = frame.layout.expandedContent;
+    ID2D1Bitmap* bitmap = ArtworkBitmap(target, frame.media.artworkKey, frame.media.artworkBytes);
+    if (bitmap != nullptr) {
+        // The cover is clipped to the artwork's rounded corner, so it sits in the
+        // panel the same way an album cover sits in a player.
+        Com<ID2D1Layer> layer;
+        Com<ID2D1RoundedRectangleGeometry> mask;
+        bool clipped = false;
+        if (SUCCEEDED(target->CreateLayer(layer.Put())) &&
+            SUCCEEDED(factory_->CreateRoundedRectangleGeometry(
+                Rounded(area, panel::kArtworkRadius), mask.Put()))) {
+            target->PushLayer(D2D1::LayerParameters(ToD2D(area), mask.Get()), layer.Get());
+            clipped = true;
+        }
+
+        // Cover fit: the picture fills the square and its centre is kept, whatever
+        // shape the app published.
+        const D2D1_SIZE_F size = bitmap->GetSize();
+        const float scale = std::max(area.Width() / std::max(1.0f, size.width),
+                                     area.Height() / std::max(1.0f, size.height));
+        const float sourceWidth = area.Width() / scale;
+        const float sourceHeight = area.Height() / scale;
+        const D2D1_RECT_F source = D2D1::RectF(
+            (size.width - sourceWidth) * 0.5f, (size.height - sourceHeight) * 0.5f,
+            (size.width + sourceWidth) * 0.5f, (size.height + sourceHeight) * 0.5f);
+        const D2D1_RECT_F destination = ToD2D(area);
+
+        target->DrawBitmap(bitmap, &destination, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+                           &source);
+
+        if (clipped) {
+            target->PopLayer();
+        }
+        return;
+    }
+
+    // No artwork, or artwork that would not decode: a quiet placeholder that still
+    // holds the layout, rather than a hole.
+    brush->SetColor(ToD2D(frame.theme.placeholderStrong, opacity));
+    target->FillRoundedRectangle(Rounded(area, panel::kArtworkRadius), brush);
+    brush->SetColor(ToD2D(frame.theme.placeholder, opacity));
+    target->DrawRoundedRectangle(Rounded(area.Inset(0.75f), panel::kArtworkRadius - 0.75f), brush,
+                                 1.0f);
+}
+
+void Renderer::DrawTransportGlyph(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
+                                 const Rect& circle, bool playing) {
+    const float centerX = circle.CenterX();
+    const float centerY = circle.CenterY();
+
+    if (!playing) {
+        target->SetTransform(D2D1::Matrix3x2F::Translation(centerX - 0.5f, centerY));
+        target->FillGeometry(playGlyph_.Get(), brush);
+        target->SetTransform(D2D1::Matrix3x2F::Identity());
+        return;
+    }
+
+    constexpr float kBarWidth = 3.0f;
+    constexpr float kBarHeight = 11.0f;
+    constexpr float kBarGap = 3.5f;
+    target->FillRoundedRectangle(
+        Rounded(Rect{centerX - kBarGap - kBarWidth, centerY - kBarHeight * 0.5f,
+                     centerX - kBarGap, centerY + kBarHeight * 0.5f},
+                1.2f),
+        brush);
+    target->FillRoundedRectangle(
+        Rounded(Rect{centerX + kBarGap, centerY - kBarHeight * 0.5f, centerX + kBarGap + kBarWidth,
+                     centerY + kBarHeight * 0.5f},
+                1.2f),
+        brush);
+}
+
+void Renderer::DrawMediaBlock(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
+                              const Frame& frame, const PanelLayout& layout) {
+    const float opacity = frame.layout.expandedContent;
+    const Theme& theme = frame.theme;
+    const MediaView& media = frame.media;
+
+    DrawArtwork(target, brush, frame, layout.artwork);
+
+    // The app's name sits above the track, small and in capitals, the way a
+    // source label reads in a player.
+    if (!media.appName.empty()) {
+        std::wstring appName = media.appName;
+        std::transform(appName.begin(), appName.end(), appName.begin(),
+                       [](wchar_t character) { return static_cast<wchar_t>(std::towupper(character)); });
+        brush->SetColor(ToD2D(theme.textSecondary, opacity * 0.85f));
+        target->DrawTextW(appName.c_str(), static_cast<UINT32>(appName.size()), labelFormat_.Get(),
+                          ToD2D(layout.appName), brush);
+    }
+
+    brush->SetColor(ToD2D(theme.textPrimary, opacity));
+    target->DrawTextW(media.title.c_str(), static_cast<UINT32>(media.title.size()),
+                      titleFormat_.Get(), ToD2D(layout.title), brush);
+
+    brush->SetColor(ToD2D(theme.textSecondary, opacity * (media.unresponsive ? 0.55f : 0.9f)));
+    target->DrawTextW(media.subtitle.c_str(), static_cast<UINT32>(media.subtitle.size()),
+                      subtitleFormat_.Get(), ToD2D(layout.subtitle), brush);
+
+    if (!media.hasSession) {
+        return;
+    }
+
+    // Transport: three circles on the artwork's centre line.
+    for (const Rect* circle : {&layout.previous, &layout.play, &layout.next}) {
+        brush->SetColor(ToD2D(theme.controlFill, opacity));
+        target->FillEllipse(D2D1::Ellipse(D2D1::Point2F(circle->CenterX(), circle->CenterY()),
+                                          panel::kControlRadius, panel::kControlRadius),
+                            brush);
+    }
+
+    brush->SetColor(ToD2D(theme.textSecondary, opacity * 0.9f));
+    target->SetTransform(D2D1::Matrix3x2F::Translation(layout.previous.CenterX() + 5.0f,
+                                                       layout.previous.CenterY()));
+    target->FillGeometry(previousGlyph_.Get(), brush);
+    target->SetTransform(D2D1::Matrix3x2F::Identity());
+    target->FillRectangle(D2D1::RectF(layout.previous.CenterX() - 5.0f,
+                                      layout.previous.CenterY() - 5.0f,
+                                      layout.previous.CenterX() - 3.0f,
+                                      layout.previous.CenterY() + 5.0f),
+                          brush);
+
+    brush->SetColor(ToD2D(theme.textPrimary, opacity * 0.95f));
+    DrawTransportGlyph(target, brush, layout.play, media.playing);
+
+    brush->SetColor(ToD2D(theme.textSecondary, opacity * 0.9f));
+    target->SetTransform(D2D1::Matrix3x2F::Translation(layout.next.CenterX() - 5.0f,
+                                                       layout.next.CenterY()));
+    target->FillGeometry(nextGlyph_.Get(), brush);
+    target->SetTransform(D2D1::Matrix3x2F::Identity());
+    target->FillRectangle(D2D1::RectF(layout.next.CenterX() + 3.0f,
+                                      layout.next.CenterY() - 5.0f,
+                                      layout.next.CenterX() + 5.0f,
+                                      layout.next.CenterY() + 5.0f),
+                          brush);
+
+    // Scrub bar, only when the app reports a timeline. A live stream has nothing
+    // to scrub, and showing an empty bar there would be a lie.
+    if (layout.hasSeekBar) {
+        const float radius = layout.seekTrack.Height() * 0.5f;
+        brush->SetColor(ToD2D(theme.track, opacity));
+        target->FillRoundedRectangle(Rounded(layout.seekTrack, radius), brush);
+
+        const float filled = layout.seekTrack.Width() * Clamp01(media.progress);
+        if (filled > 0.5f) {
+            Rect fill = layout.seekTrack;
+            fill.right = fill.left + filled;
+            brush->SetColor(ToD2D(theme.accent, opacity));
+            target->FillRoundedRectangle(Rounded(fill, radius), brush);
+
+            brush->SetColor(ToD2D(theme.textPrimary, opacity));
+            target->FillEllipse(D2D1::Ellipse(D2D1::Point2F(fill.right, layout.seekTrack.CenterY()),
+                                              3.5f, 3.5f),
+                                brush);
+        }
+
+        brush->SetColor(ToD2D(theme.textSecondary, opacity * 0.85f));
+        target->DrawTextW(media.elapsedText.c_str(), static_cast<UINT32>(media.elapsedText.size()),
+                          captionFormat_.Get(), ToD2D(layout.elapsed), brush);
+        target->DrawTextW(media.durationText.c_str(), static_cast<UINT32>(media.durationText.size()),
+                          captionRightFormat_.Get(), ToD2D(layout.duration), brush);
+    }
+
+    // Switcher: one chip per app, the selected one lit. This is what makes three
+    // apps at once readable instead of a jumble.
+    for (std::size_t i = 0; i < layout.chips.size() && i < media.chips.size(); ++i) {
+        const Rect& chip = layout.chips[i];
+        const SessionChip& info = media.chips[i];
+        const float radius = chip.Height() * 0.5f;
+
+        brush->SetColor(ToD2D(theme.controlFill, opacity * (info.selected ? 1.7f : 0.7f)));
+        target->FillRoundedRectangle(Rounded(chip, radius), brush);
+
+        if (info.selected) {
+            brush->SetColor(ToD2D(theme.border, opacity * 1.9f));
+            target->DrawRoundedRectangle(Rounded(chip.Inset(0.5f), radius - 0.5f), brush, 1.0f);
+        }
+
+        brush->SetColor(ToD2D(info.playing ? theme.accent : theme.textSecondary,
+                              opacity * (info.playing ? 1.0f : 0.55f)));
+        target->FillEllipse(
+            D2D1::Ellipse(D2D1::Point2F(chip.left + 11.0f, chip.CenterY()), 2.5f, 2.5f), brush);
+
+        brush->SetColor(ToD2D(info.selected ? theme.textPrimary : theme.textSecondary, opacity));
+        const Rect text{chip.left + 18.0f, chip.top + 3.0f, chip.right - 8.0f, chip.bottom - 3.0f};
+        target->DrawTextW(info.appName.c_str(), static_cast<UINT32>(info.appName.size()),
+                          chipFormat_.Get(), ToD2D(text), brush);
+    }
+
+    if (layout.moreChip.Width() > 0.0f && media.hiddenSessions > 0) {
+        const float radius = layout.moreChip.Height() * 0.5f;
+        brush->SetColor(ToD2D(theme.controlFill, opacity * 0.7f));
+        target->FillRoundedRectangle(Rounded(layout.moreChip, radius), brush);
+
+        const std::wstring more = L"+" + std::to_wstring(media.hiddenSessions);
+        brush->SetColor(ToD2D(theme.textSecondary, opacity));
+        target->DrawTextW(more.c_str(), static_cast<UINT32>(more.size()), chipFormat_.Get(),
+                          ToD2D(layout.moreChip), brush);
+    }
+}
+
 void Renderer::DrawPanelContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
                                 const Frame& frame) {
     const float opacity = frame.layout.expandedContent;
@@ -440,116 +742,43 @@ void Renderer::DrawPanelContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush*
         return;
     }
 
-    const Rect& shape = frame.layout.shape;
     const Theme& theme = frame.theme;
+    const PanelLayout layout = ComputePanelLayout(frame.layout, frame.media);
 
-    const float left = shape.left + kPanelPadding;
-    const float right = shape.right - kPanelPadding;
-    const float top = shape.top;
-
-    // --- Now playing -------------------------------------------------------
-    const Rect art{left, top + 18.0f, left + kPanelArtSize, top + 18.0f + kPanelArtSize};
-    brush->SetColor(ToD2D(theme.placeholderStrong, opacity));
-    target->FillRoundedRectangle(Rounded(art, 12.0f), brush);
-
-    brush->SetColor(ToD2D(theme.placeholder, opacity));
-    target->DrawRoundedRectangle(
-        Rounded(Rect{art.CenterX() - 8.0f, art.CenterY() - 8.0f, art.CenterX() + 8.0f,
-                     art.CenterY() + 8.0f},
-                4.0f),
-        brush, 1.5f);
-
-    const float controlsRight = right;
-    const float controlY = top + 42.0f;
-    const float nextCenter = controlsRight - kPanelControlRadius;
-    const float playCenter = nextCenter - 34.0f;
-    const float previousCenter = playCenter - 34.0f;
-
-    for (const float centerX : {previousCenter, playCenter, nextCenter}) {
-        brush->SetColor(ToD2D(theme.controlFill, opacity));
-        target->FillEllipse(
-            D2D1::Ellipse(D2D1::Point2F(centerX, controlY), kPanelControlRadius, kPanelControlRadius),
-            brush);
-    }
-
-    // Transport glyphs, each a triangle and a bar centred in its circle.
-    {
-        brush->SetColor(ToD2D(theme.textSecondary, opacity * 0.85f));
-        target->SetTransform(D2D1::Matrix3x2F::Translation(previousCenter + 5.0f, controlY));
-        target->FillGeometry(previousGlyph_.Get(), brush);
-        target->SetTransform(D2D1::Matrix3x2F::Identity());
-        target->FillRectangle(D2D1::RectF(previousCenter - 5.0f, controlY - 5.0f,
-                                          previousCenter - 3.0f, controlY + 5.0f),
-                              brush);
-
-        brush->SetColor(ToD2D(theme.textPrimary, opacity * 0.9f));
-        target->SetTransform(D2D1::Matrix3x2F::Translation(playCenter - 0.5f, controlY));
-        target->FillGeometry(playGlyph_.Get(), brush);
-        target->SetTransform(D2D1::Matrix3x2F::Identity());
-
-        brush->SetColor(ToD2D(theme.textSecondary, opacity * 0.85f));
-        target->SetTransform(D2D1::Matrix3x2F::Translation(nextCenter - 5.0f, controlY));
-        target->FillGeometry(nextGlyph_.Get(), brush);
-        target->SetTransform(D2D1::Matrix3x2F::Identity());
-        target->FillRectangle(D2D1::RectF(nextCenter + 3.0f, controlY - 5.0f, nextCenter + 5.0f,
-                                          controlY + 5.0f),
-                              brush);
-    }
-
-    const float textLeft = art.right + 14.0f;
-    const float textRight = controlsRight - 2.0f * kPanelControlRadius - 34.0f - 18.0f;
-
-    brush->SetColor(ToD2D(theme.textPrimary, opacity));
-    target->DrawTextW(frame.mediaTitle.c_str(), static_cast<UINT32>(frame.mediaTitle.size()),
-                      titleFormat_.Get(),
-                      D2D1::RectF(textLeft, top + 22.0f, textRight, top + 42.0f), brush);
-
-    brush->SetColor(ToD2D(theme.textSecondary, opacity));
-    target->DrawTextW(frame.mediaSubtitle.c_str(), static_cast<UINT32>(frame.mediaSubtitle.size()),
-                      subtitleFormat_.Get(),
-                      D2D1::RectF(textLeft, top + 43.0f, textRight, top + 60.0f), brush);
-
-    // Progress track: empty until Phase 2 supplies a real timeline.
-    const Rect track{textLeft, top + 72.0f, right, top + 75.5f};
-    brush->SetColor(ToD2D(theme.track, opacity));
-    target->FillRoundedRectangle(Rounded(track, 1.75f), brush);
+    DrawMediaBlock(target, brush, frame, layout);
 
     // --- Divider -----------------------------------------------------------
     brush->SetColor(ToD2D(theme.track, opacity * 0.75f));
-    target->FillRectangle(D2D1::RectF(left, top + 96.0f, right, top + 97.0f), brush);
+    target->FillRectangle(ToD2D(layout.divider), brush);
 
     // --- Prayer ------------------------------------------------------------
     brush->SetColor(ToD2D(theme.textSecondary, opacity));
     target->DrawTextW(frame.prayerLabel.c_str(), static_cast<UINT32>(frame.prayerLabel.size()),
-                      labelFormat_.Get(), D2D1::RectF(left, top + 110.0f, left + 170.0f, top + 124.0f),
-                      brush);
+                      labelFormat_.Get(), ToD2D(layout.prayerLabel), brush);
 
     brush->SetColor(ToD2D(theme.textPrimary, opacity));
     target->DrawTextW(frame.prayerValue.c_str(), static_cast<UINT32>(frame.prayerValue.size()),
-                      valueFormat_.Get(), D2D1::RectF(left, top + 124.0f, left + 170.0f, top + 166.0f),
-                      brush);
+                      valueFormat_.Get(), ToD2D(layout.prayerValue), brush);
 
     brush->SetColor(ToD2D(theme.textSecondary, opacity * 0.9f));
     target->DrawTextW(frame.prayerCaption.c_str(), static_cast<UINT32>(frame.prayerCaption.size()),
-                      captionFormat_.Get(),
-                      D2D1::RectF(left, top + 172.0f, left + 176.0f, top + 192.0f), brush);
+                      captionFormat_.Get(), ToD2D(layout.prayerCaption), brush);
 
     // The day's prayers as neutral rows: a name block and a time block each,
     // ready for real times in Phase 3.
-    const float chipLeft = right - kPanelChipWidth;
-    for (int i = 0; i < 5; ++i) {
-        const float chipTop = top + 110.0f + static_cast<float>(i) * kPanelChipStep;
-        const Rect chip{chipLeft, chipTop, right, chipTop + kPanelChipHeight};
-
+    for (const Rect& row : layout.prayerRows) {
         brush->SetColor(ToD2D(theme.placeholder, opacity * 0.55f));
-        target->FillRoundedRectangle(Rounded(chip, 6.0f), brush);
+        target->FillRoundedRectangle(Rounded(row, 6.0f), brush);
 
         brush->SetColor(ToD2D(theme.placeholderStrong, opacity * 0.75f));
         target->FillRoundedRectangle(
-            Rounded(Rect{chip.left + 10.0f, chipTop + 6.0f, chip.left + 56.0f, chipTop + 11.0f}, 2.5f),
+            Rounded(Rect{row.left + 10.0f, row.CenterY() - 2.5f, row.left + 56.0f,
+                         row.CenterY() + 2.5f},
+                    2.5f),
             brush);
         target->FillRoundedRectangle(
-            Rounded(Rect{chip.right - 38.0f, chipTop + 6.0f, chip.right - 10.0f, chipTop + 11.0f},
+            Rounded(Rect{row.right - 38.0f, row.CenterY() - 2.5f, row.right - 10.0f,
+                         row.CenterY() + 2.5f},
                     2.5f),
             brush);
     }

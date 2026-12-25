@@ -2,19 +2,24 @@
 
 #include <d2d1.h>
 #include <dwrite.h>
+#include <wincodec.h>
 
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <set>
 #include <string>
+#include <vector>
 
 #include "core/Com.h"
 #include "ui/Layout.h"
+#include "ui/MediaView.h"
+#include "ui/PanelLayout.h"
 #include "ui/Theme.h"
 
 namespace di::ui {
 
 // Everything one frame needs to know besides the animation position.
-//
-// The text is placeholder content for Phase 1: it says what the panel is for
-// without pretending that media sessions or prayer times are already wired up.
 struct Frame {
     IslandLayout layout;
     Theme theme;
@@ -32,10 +37,11 @@ struct Frame {
     std::wstring clock = L"10:42";
     float prayerProgress = 0.62f;  // how far through the span between prayers
 
-    // The expanded panel. Neutral placeholders: the blocks say what will live
-    // here without pretending the data already exists.
-    std::wstring mediaTitle = L"Nothing playing";
-    std::wstring mediaSubtitle = L"Media sessions arrive in Phase 2";
+    // The media half of the panel: real sessions in the application, sample
+    // sessions in the preview tool.
+    MediaView media;
+
+    // The prayer half, still a placeholder until Phase 3.
     std::wstring prayerLabel = L"NEXT PRAYER";
     std::wstring prayerValue = L"--:--";
     std::wstring prayerCaption = L"Prayer times arrive in Phase 3";
@@ -70,6 +76,12 @@ public:
     // The font family actually used, for the log.
     const std::wstring& FontFamily() const { return fontFamily_; }
 
+    // Told when artwork bytes would not decode, so the caller can stop asking for
+    // that picture again. The renderer also remembers it itself; the hook lets
+    // the artwork cache learn the same thing.
+    using ArtworkFailureHandler = std::function<void(const std::string& key)>;
+    void SetArtworkFailureHandler(ArtworkFailureHandler handler);
+
     bool Draw(ID2D1RenderTarget* target, const Frame& frame);
 
 private:
@@ -85,9 +97,22 @@ private:
     void DrawSurface(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
     void DrawPillContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
     void DrawPanelContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
+    void DrawMediaBlock(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame,
+                        const PanelLayout& layout);
+    void DrawArtwork(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame,
+                     const Rect& area);
+    void DrawTransportGlyph(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Rect& circle,
+                            bool playing);
+
+    // The decoded artwork for `key`, or nullptr. Decoding happens once per key and
+    // render target; bytes that will not decode are remembered so the island does
+    // not try them again on every frame.
+    ID2D1Bitmap* ArtworkBitmap(ID2D1RenderTarget* target, const std::string& key,
+                               const std::vector<std::uint8_t>* bytes);
 
     Com<ID2D1Factory> factory_;
     Com<IDWriteFactory> textFactory_;
+    Com<IWICImagingFactory> imaging_;
 
     Com<IDWriteTextFormat> pillFormat_;
     Com<IDWriteTextFormat> titleFormat_;
@@ -95,11 +120,21 @@ private:
     Com<IDWriteTextFormat> labelFormat_;
     Com<IDWriteTextFormat> valueFormat_;
     Com<IDWriteTextFormat> captionFormat_;
+    Com<IDWriteTextFormat> captionRightFormat_;
+    Com<IDWriteTextFormat> chipFormat_;
 
     Com<ID2D1PathGeometry> moonGlyph_;
     Com<ID2D1PathGeometry> playGlyph_;
     Com<ID2D1PathGeometry> previousGlyph_;
     Com<ID2D1PathGeometry> nextGlyph_;
+
+    struct CachedArtwork {
+        ID2D1RenderTarget* target = nullptr;
+        Com<ID2D1Bitmap> bitmap;
+    };
+    std::map<std::string, CachedArtwork> artwork_;
+    std::set<std::string> undecodable_;
+    ArtworkFailureHandler artworkFailure_;
 
     std::wstring fontFamily_ = L"Segoe UI";
 };

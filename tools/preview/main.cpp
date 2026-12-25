@@ -17,11 +17,16 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
 #include "core/Com.h"
+#include "media/FakeMediaSource.h"
+#include "media/MediaController.h"
 #include "ui/Layout.h"
+#include "ui/MediaView.h"
 #include "ui/Renderer.h"
 #include "ui/Theme.h"
 
@@ -31,14 +36,24 @@ struct PreviewCase {
     const wchar_t* name;
     float progress;  // 0 collapsed, 1 expanded
     float scale;     // 1.0 is 100% DPI, 1.5 is 150%
+    int sessions;    // media sessions to put in the panel, 0 for none
+    bool timeline;   // whether those sessions report a seekable timeline
+    bool brokenArtwork;  // hand the renderer artwork bytes that will not decode
 };
 
+// The panel is drawn with one, two and three sessions so the switcher, the
+// single-session layout and the awkward cases can be looked at side by side.
 constexpr PreviewCase kCases[] = {
-    {L"pill-100", 0.0f, 1.0f},
-    {L"panel-100", 1.0f, 1.0f},
-    {L"opening-100", 0.55f, 1.0f},
-    {L"pill-150", 0.0f, 1.5f},
-    {L"panel-150", 1.0f, 1.5f},
+    {L"pill-100", 0.0f, 1.0f, 0, false, false},
+    {L"panel-100", 1.0f, 1.0f, 1, true, false},
+    {L"opening-100", 0.55f, 1.0f, 0, false, false},
+    {L"pill-150", 0.0f, 1.5f, 0, false, false},
+    {L"panel-150", 1.0f, 1.5f, 1, true, false},
+    {L"sessions-two", 1.0f, 1.0f, 2, true, false},
+    {L"sessions-three", 1.0f, 1.0f, 3, true, false},
+    {L"sessions-three-150", 1.0f, 1.5f, 3, true, false},
+    {L"no-timeline", 1.0f, 1.0f, 1, false, false},
+    {L"artwork-broken", 1.0f, 1.0f, 1, true, true},
 };
 
 // Room around the island in the composed previews, in pixels, so the shadow is
@@ -214,6 +229,145 @@ bool WriteComposite(IWICImagingFactory* imaging, IWICBitmap* island, const std::
     return SavePng(imaging, canvas.Get(), path);
 }
 
+// --- sample media sessions -------------------------------------------------
+
+struct SampleSession {
+    const char* id;
+    const wchar_t* app;
+    const wchar_t* title;
+    const wchar_t* artist;
+    const wchar_t* album;
+    bool playing;
+    double position;
+    double duration;
+    bool hasTimeline;
+    int artworkIndex;  // 0 means the app publishes no artwork
+};
+
+constexpr SampleSession kSamples[] = {
+    {"spotify", L"Spotify", L"Lose Yourself", L"Eminem", L"8 Mile", true, 47.0, 326.0, true, 1},
+    {"msedge", L"Microsoft Edge", L"Native Windows apps, rebuilt", L"Microsoft Developer", L"",
+     false, 0.0, 0.0, false, 2},
+    {"vlc", L"VLC", L"Blade Runner 2049", L"Hans Zimmer",
+     L"Original Motion Picture Soundtrack", true, 723.0, 2671.0, true, 3},
+};
+
+// A cover the preview can really draw: a gradient with a light and a printed
+// band, encoded to PNG and then read back as bytes. Those bytes go through the
+// same decoder and the same drawing path a real album cover takes, so what the
+// preview shows is what a session with artwork produces.
+std::vector<std::uint8_t> MakeArtwork(IWICImagingFactory* imaging, const std::wstring& directory,
+                                     int index) {
+    constexpr UINT kSize = 128;
+
+    di::Com<IWICBitmap> bitmap;
+    if (FAILED(imaging->CreateBitmap(kSize, kSize, GUID_WICPixelFormat32bppPBGRA,
+                                     WICBitmapCacheOnLoad, bitmap.Put()))) {
+        return {};
+    }
+
+    WICRect area{0, 0, static_cast<int>(kSize), static_cast<int>(kSize)};
+    di::Com<IWICBitmapLock> lock;
+    if (FAILED(bitmap->Lock(&area, WICBitmapLockWrite, lock.Put()))) {
+        return {};
+    }
+
+    UINT stride = 0;
+    UINT bufferSize = 0;
+    BYTE* pixels = nullptr;
+    if (FAILED(lock->GetStride(&stride)) || FAILED(lock->GetDataPointer(&bufferSize, &pixels))) {
+        return {};
+    }
+
+    // One palette per app, so three covers are told apart at a glance.
+    const float palette[3][3] = {{0.10f, 0.58f, 0.38f}, {0.22f, 0.40f, 0.78f}, {0.66f, 0.26f, 0.52f}};
+    const int tone = std::clamp(index - 1, 0, 2);
+
+    for (UINT y = 0; y < kSize; ++y) {
+        for (UINT x = 0; x < kSize; ++x) {
+            const float u = static_cast<float>(x) / static_cast<float>(kSize - 1);
+            const float v = static_cast<float>(y) / static_cast<float>(kSize - 1);
+
+            float r = palette[tone][0] * (0.45f + 0.55f * v);
+            float g = palette[tone][1] * (0.40f + 0.60f * v);
+            float b = palette[tone][2] * (0.35f + 0.65f * v);
+
+            const float dx = u - 0.32f;
+            const float dy = v - 0.28f;
+            const float glow = std::max(0.0f, 1.0f - std::sqrt(dx * dx + dy * dy) * 2.4f);
+            r += glow * 0.42f;
+            g += glow * 0.40f;
+            b += glow * 0.34f;
+
+            // A printed band across the lower third, the way a sleeve carries its
+            // label.
+            if (v > 0.66f && v < 0.80f) {
+                r *= 0.55f;
+                g *= 0.55f;
+                b *= 0.58f;
+            }
+
+            const auto quantise = [](float value) {
+                return static_cast<BYTE>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
+            };
+
+            BYTE* pixel = pixels + static_cast<size_t>(y) * stride + static_cast<size_t>(x) * 4u;
+            pixel[0] = quantise(b);
+            pixel[1] = quantise(g);
+            pixel[2] = quantise(r);
+            pixel[3] = 255;
+        }
+    }
+    lock.Reset();
+
+    const std::wstring path = Join(directory, L"artwork-sample-" + std::to_wstring(index) + L".png");
+    if (!SavePng(imaging, bitmap.Get(), path)) {
+        return {};
+    }
+
+    std::ifstream file(path, std::ios::binary);
+    std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(file)),
+                                    std::istreambuf_iterator<char>());
+    file.close();
+    _wremove(path.c_str());
+    return bytes;
+}
+
+// Fills a fake source with the sample sessions the panel is drawn with.
+void SetupMedia(const PreviewCase& preview, IWICImagingFactory* imaging,
+                const std::wstring& directory, di::media::FakeMediaSource& source,
+                std::vector<std::vector<std::uint8_t>>& artwork) {
+    const int count = std::min(preview.sessions, static_cast<int>(std::size(kSamples)));
+    for (int i = 0; i < count; ++i) {
+        const SampleSession& sample = kSamples[i];
+
+        di::media::SessionState session;
+        session.id = sample.id;
+        session.appName = sample.app;
+        session.track.title = sample.title;
+        session.track.artist = sample.artist;
+        session.track.album = sample.album;
+        session.state = sample.playing ? di::media::PlaybackState::Playing
+                                       : di::media::PlaybackState::Paused;
+
+        if (preview.timeline && sample.hasTimeline) {
+            session.timeline.present = true;
+            session.timeline.positionSeconds = sample.position;
+            session.timeline.durationSeconds = sample.duration;
+        }
+
+        if (sample.artworkIndex > 0) {
+            session.artworkKey = "sample-" + std::to_string(sample.artworkIndex);
+            artwork.push_back(preview.brokenArtwork
+                                  ? std::vector<std::uint8_t>(64, 0x00)
+                                  : MakeArtwork(imaging, directory, sample.artworkIndex));
+            source.SetArtwork(session.id, session.artworkKey, artwork.back());
+        }
+
+        source.AddSession(std::move(session));
+    }
+}
+
 // Renders one case into a fresh bitmap and writes both the transparent image and
 // the composed one.
 bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
@@ -245,10 +399,19 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
         return false;
     }
 
+    // The panel is drawn from the same media controller the application uses,
+    // driven by a fake source instead of Windows.
+    di::media::FakeMediaSource source;
+    di::media::MediaController controller(source);
+    std::vector<std::vector<std::uint8_t>> artwork;
+    SetupMedia(preview, imaging, directory, source, artwork);
+    controller.Refresh();
+
     di::ui::Frame frame;
     frame.layout = di::ui::ComputeIslandLayout(metrics, preview.progress);
     frame.theme = theme;
     frame.hovered = preview.progress > 0.99f;
+    frame.media = di::ui::BuildMediaView(controller);
 
     target->BeginDraw();
     const bool drew = renderer.Draw(target.Get(), frame);
@@ -267,8 +430,9 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
         return false;
     }
 
-    std::wprintf(L"%ls: %dx%d pixels at %u DPI (%.0f%%)\n", preview.name, pixelWidth, pixelHeight,
-                 dpi, scale * 100.0f);
+    std::wprintf(L"%ls: %dx%d pixels at %u DPI (%.0f%%), %d session(s)%ls\n", preview.name,
+                 pixelWidth, pixelHeight, dpi, scale * 100.0f, preview.sessions,
+                 preview.brokenArtwork ? L", artwork that will not decode" : L"");
     return true;
 }
 

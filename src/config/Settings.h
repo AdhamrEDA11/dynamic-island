@@ -34,7 +34,9 @@ struct WindowSettings {
 };
 
 struct StartupSettings {
-    bool startWithWindows = false;
+    // On by default: the island is meant to be there when the machine starts, not
+    // something the user has to find in a menu first.
+    bool startWithWindows = true;
 
     bool operator==(const StartupSettings&) const = default;
 };

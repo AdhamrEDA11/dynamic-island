@@ -3,14 +3,20 @@
 #include <windows.h>
 
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "config/Settings.h"
+#include "media/MediaController.h"
+#include "media/MediaSource.h"
+#include "platform/MediaSessionsWinRt.h"
 #include "platform/Monitors.h"
 #include "platform/Tray.h"
 #include "ui/Animation.h"
 #include "ui/Layout.h"
+#include "ui/MediaView.h"
+#include "ui/PanelLayout.h"
 #include "ui/Renderer.h"
 #include "ui/Surface.h"
 
@@ -78,6 +84,14 @@ private:
     void OnClockTick();
     std::wstring CurrentClockText() const;
 
+    // Media sessions. Windows reports changes on its own threads; the notifier
+    // posts a message and the panel re-reads the sessions here, on the thread
+    // that owns the window.
+    void OnMediaChanged();
+    bool HandlePanelClick();
+    void StartMediaTimer();
+    void StopMediaTimer();
+
     ui::Frame BuildFrame() const;
     void PersistSettings();
 
@@ -99,6 +113,11 @@ private:
     int monitorIndex_ = -1;
     ui::Placement placement_;
     unsigned int dpi_ = 96;
+
+    platform::WinRtMediaSource mediaSource_;
+    std::unique_ptr<media::MediaController> mediaController_;
+    media::ChangeNotifier mediaNotifier_;
+    UINT_PTR mediaTimer_ = 0;
 
     ui::Progress progress_;
     bool hovered_ = false;

@@ -1,0 +1,147 @@
+#include "ui/PanelLayout.h"
+
+#include <algorithm>
+
+namespace di::ui {
+namespace {
+
+bool Contains(const Rect& rect, Point point) {
+    return point.x >= rect.left && point.x <= rect.right && point.y >= rect.top &&
+           point.y <= rect.bottom;
+}
+
+bool IsEmpty(const Rect& rect) { return rect.Width() <= 0.0f || rect.Height() <= 0.0f; }
+
+Rect Circle(const Point& center, float radius) {
+    return Rect{center.x - radius, center.y - radius, center.x + radius, center.y + radius};
+}
+
+}  // namespace
+
+PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& media) {
+    PanelLayout layout;
+    layout.hasSession = media.hasSession;
+
+    const Rect& shape = island.shape;
+    const float left = shape.left + panel::kPadding;
+    const float right = shape.right - panel::kPadding;
+    const float top = shape.top;
+    const float contentWidth = right - left;
+
+    // --- now playing -------------------------------------------------------
+    layout.artwork =
+        Rect{left, top + panel::kArtworkTop, left + panel::kArtworkSize,
+             top + panel::kArtworkTop + panel::kArtworkSize};
+
+    // The transport sits at the right edge, on the artwork's centre line, so the
+    // three controls and the cover read as one row.
+    const float controlCenterY = layout.artwork.CenterY();
+    const float nextCenter = right - panel::kControlRadius;
+    const float playCenter = nextCenter - panel::kControlStep;
+    const float previousCenter = playCenter - panel::kControlStep;
+
+    layout.next = Circle(Point{nextCenter, controlCenterY}, panel::kControlRadius);
+    layout.play = Circle(Point{playCenter, controlCenterY}, panel::kControlRadius);
+    layout.previous = Circle(Point{previousCenter, controlCenterY}, panel::kControlRadius);
+
+    const float textLeft = layout.artwork.right + panel::kTextGap;
+    const float textRight = layout.previous.left - panel::kTextGap;
+
+    layout.appName = Rect{textLeft, top + 12.0f, textRight, top + 24.0f};
+    layout.title = Rect{textLeft, top + 25.0f, textRight, top + 43.0f};
+    layout.subtitle = Rect{textLeft, top + 44.0f, textRight, top + 60.0f};
+
+    // --- scrub bar ---------------------------------------------------------
+    layout.hasSeekBar = media.hasSession && media.canSeek;
+    if (layout.hasSeekBar) {
+        const float trackTop = top + 68.0f;
+        layout.seekTrack = Rect{left, trackTop, right, trackTop + panel::kSeekHeight};
+        layout.elapsed = Rect{left, trackTop + 5.0f, left + 70.0f, trackTop + 17.0f};
+        layout.duration = Rect{right - 70.0f, trackTop + 5.0f, right, trackTop + 17.0f};
+    }
+
+    // --- switcher ----------------------------------------------------------
+    //
+    // With one session there is nothing to switch between, and the block is a
+    // single now-playing card. From two on, a row of chips names every app, so
+    // the panel always says which of them the controls belong to.
+    if (media.chips.size() > 1) {
+        const float rowTop = top + (layout.hasSeekBar ? 92.0f : 74.0f);
+        const float rowBottom = rowTop + panel::kChipHeight;
+
+        const std::size_t shown = media.chips.size();
+        const std::size_t total = shown + (media.hiddenSessions > 0 ? 1u : 0u);
+        const float gaps = static_cast<float>(total - 1) * panel::kChipGap;
+        const float chipWidth =
+            std::min(panel::kChipMaxWidth, (contentWidth - gaps) / static_cast<float>(total));
+
+        float x = left;
+        for (std::size_t i = 0; i < shown; ++i) {
+            layout.chips.push_back(Rect{x, rowTop, x + chipWidth, rowBottom});
+            x += chipWidth + panel::kChipGap;
+        }
+        if (media.hiddenSessions > 0) {
+            layout.moreChip = Rect{x, rowTop, x + chipWidth, rowBottom};
+        }
+    }
+
+    // --- prayer half -------------------------------------------------------
+    layout.divider = Rect{left, top + panel::kDividerY, right, top + panel::kDividerY + 1.0f};
+    layout.prayerLabel = Rect{left, top + 130.0f, left + 170.0f, top + 144.0f};
+    layout.prayerValue = Rect{left, top + 144.0f, left + 170.0f, top + 186.0f};
+    layout.prayerCaption = Rect{left, top + 190.0f, left + 176.0f, top + 210.0f};
+
+    const float prayerRowWidth = 176.0f;
+    const float prayerRowLeft = right - prayerRowWidth;
+    for (int row = 0; row < 5; ++row) {
+        const float rowTop = top + 130.0f + static_cast<float>(row) * panel::kPrayerRowStep;
+        layout.prayerRows.push_back(
+            Rect{prayerRowLeft, rowTop, right, rowTop + panel::kPrayerRowHeight});
+    }
+
+    return layout;
+}
+
+PanelHit HitTestPanel(const PanelLayout& layout, Point point) {
+    PanelHit hit;
+
+    if (layout.hasSession) {
+        if (Contains(layout.play, point)) {
+            hit.target = PanelTarget::PlayPause;
+            return hit;
+        }
+        if (Contains(layout.previous, point)) {
+            hit.target = PanelTarget::Previous;
+            return hit;
+        }
+        if (Contains(layout.next, point)) {
+            hit.target = PanelTarget::Next;
+            return hit;
+        }
+    }
+
+    if (layout.hasSeekBar && !IsEmpty(layout.seekTrack)) {
+        // A three-pixel bar is hard to hit; the target is the height of the row
+        // around it.
+        const Rect target = layout.seekTrack.Expanded(7.0f);
+        if (Contains(target, point)) {
+            hit.target = PanelTarget::Seek;
+            const float width = std::max(1.0f, layout.seekTrack.Width());
+            hit.seekFraction =
+                std::clamp((point.x - layout.seekTrack.left) / width, 0.0f, 1.0f);
+            return hit;
+        }
+    }
+
+    for (std::size_t i = 0; i < layout.chips.size(); ++i) {
+        if (Contains(layout.chips[i], point)) {
+            hit.target = PanelTarget::Chip;
+            hit.chipIndex = i;
+            return hit;
+        }
+    }
+
+    return hit;
+}
+
+}  // namespace di::ui

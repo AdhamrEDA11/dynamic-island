@@ -45,6 +45,8 @@ add_library(dynamic_island_core STATIC
     src/platform/Tray.cpp
     src/ui/Animation.cpp
     src/ui/Layout.cpp
+    src/ui/MediaView.cpp
+    src/ui/PanelLayout.cpp
     src/ui/Renderer.cpp
     src/ui/Surface.cpp
     src/ui/Theme.cpp
