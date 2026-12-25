@@ -61,6 +61,13 @@ constexpr int kTrayExit = 1004;
 
 constexpr int kDragThresholdPx = 4;
 
+// "0x00080188" for the log.
+std::string Hex(unsigned long value) {
+    char buffer[16] = {};
+    std::snprintf(buffer, sizeof(buffer), "0x%08lX", value);
+    return buffer;
+}
+
 prayer::AsrSchool AsrFromKey(const std::string& key) {
     return key == "hanafi" ? prayer::AsrSchool::Hanafi : prayer::AsrSchool::Standard;
 }
@@ -264,6 +271,12 @@ bool App::CreateIslandWindow() {
         return false;
     }
 
+    // The styles decide whether the window can take a click at all, so they are
+    // logged once at startup: a report of "it does not drag" starts here.
+    const LONG_PTR style = GetWindowLongPtrW(window_, GWL_STYLE);
+    const LONG_PTR extendedStyle = GetWindowLongPtrW(window_, GWL_EXSTYLE);
+    Log::Info("island window created: style " + Hex(static_cast<unsigned long>(style)) +
+              ", extended style " + Hex(static_cast<unsigned long>(extendedStyle)));
     return true;
 }
 
@@ -317,7 +330,11 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             return 1;
 
         case WM_MOUSEMOVE:
-            if (dragging_) {
+            // A move counts as a drag whenever this window holds the mouse, not
+            // only once a drag has been recognised: the recognition happens
+            // inside DragToCursor, so asking "am I dragging" first would mean the
+            // drag could never begin.
+            if (GetCapture() == window) {
                 DragToCursor();
             } else if (!hovered_) {
                 OnMouseEnter();
@@ -326,7 +343,9 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
 
         case WM_MOUSELEAVE:
             trackingLeave_ = false;
-            OnMouseLeave();
+            if (GetCapture() != window) {
+                OnMouseLeave();
+            }
             return 0;
 
         case WM_LBUTTONDOWN:
@@ -576,7 +595,15 @@ void App::OnMouseLeave() {
 }
 
 void App::OnLeftButtonDown() {
-    SetCapture(window_);
+    const HWND captured = SetCapture(window_);
+    // SetCapture returns the window that had the capture before, which is null
+    // when nobody did; it fails only when the window cannot take it.
+    if (GetCapture() != window_) {
+        Log::Warning("the mouse could not be captured; dragging will not work");
+    } else {
+        Log::Debug(std::string("left button down; capture taken (previous ") +
+                   (captured == nullptr ? "none" : "another window") + ")");
+    }
 
     dragStart_ = POINT{};
     GetCursorPos(&dragStart_);
@@ -588,6 +615,7 @@ void App::OnLeftButtonDown() {
     }
 
     dragMoved_ = false;
+    dragMoveCount_ = 0;
 }
 
 void App::OnLeftButtonUp() {
@@ -624,6 +652,15 @@ void App::DragToCursor() {
         dragMoved_ = true;
         dragging_ = true;
         SetCursor(LoadCursorW(nullptr, IDC_SIZEALL));
+        Log::Info("drag started at " + std::to_string(dragStart_.x) + "," +
+                  std::to_string(dragStart_.y));
+    }
+
+    // One line per thirty moves rather than one per move: enough to see that the
+    // mouse is arriving without filling the log.
+    if (dragMoved_ && (++dragMoveCount_ % 30) == 0) {
+        Log::Debug("dragging: " + std::to_string(dragMoveCount_) + " moves, offset " +
+                   std::to_string(dx) + "," + std::to_string(dy));
     }
 
     if (!dragMoved_) {
@@ -666,6 +703,7 @@ void App::DragToCursor() {
 void App::EndDrag() {
     if (dragging_ && dragMoved_) {
         SavePlacementFromWindow();
+        Log::Info("drag finished after " + std::to_string(dragMoveCount_) + " moves");
     }
     dragging_ = false;
     dragMoved_ = false;
@@ -809,16 +847,38 @@ void App::AddTrayIcon() {
     if (tray_.Add(window_, kTrayMessage, L"Dynamic Island")) {
         Log::Info("tray icon added");
     } else {
-        Log::Warning("the tray icon could not be added; the widget still runs");
+        // The usual cause is Explorer not being ready yet after a sign-in; the
+        // widget keeps running and the panel's own menu still works.
+        Log::Warning("the tray icon could not be added (Shell_NotifyIcon error " +
+                     std::to_string(GetLastError()) + "); the widget still runs");
     }
 }
 
 void App::ApplyTheme() {
+    // A skin name that is not one of ours falls back to the first; saying so in
+    // the log is the difference between "the theme does nothing" and a typo in a
+    // settings file being visible.
+    bool knownSkin = false;
+    for (const ui::Skin& skin : ui::AllSkins()) {
+        if (settings_.theme.skin == skin.key) {
+            knownSkin = true;
+            break;
+        }
+    }
+    if (!knownSkin) {
+        Log::Warning("unknown theme skin '" + settings_.theme.skin + "'; using the first one");
+    }
+
     ui::ThemeRequest request;
     request.skin = settings_.theme.skin;
     request.light = settings_.theme.light;
     request.accentHue = settings_.theme.accentHue;
     theme_ = platform::ThemeForSystem(request);
+    Log::Info("theme: skin " + settings_.theme.skin +
+              (settings_.theme.light ? ", light surface" : ", dark surface") +
+              (settings_.theme.accentHue < 0.0
+                   ? ", system accent"
+                   : ", accent hue " + std::to_string(static_cast<int>(settings_.theme.accentHue))));
 }
 
 void App::ShowTrayMenu() {

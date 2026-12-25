@@ -145,6 +145,7 @@ private:
 
     bool dragging_ = false;
     bool dragMoved_ = false;
+    int dragMoveCount_ = 0;
     POINT dragStart_{};
     POINT dragOrigin_{};
     POINT dragWindowOrigin_{};
