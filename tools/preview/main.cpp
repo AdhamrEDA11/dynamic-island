@@ -55,7 +55,10 @@ constexpr PreviewCase kCases[] = {
     {L"sessions-three", 1.0f, 1.0f, 3, true, false},
     {L"sessions-three-150", 1.0f, 1.5f, 3, true, false},
     {L"no-timeline", 1.0f, 1.0f, 1, false, false},
-    {L"artwork-broken", 1.0f, 1.0f, 1, true, true},
+    {L"artwork-broken", 1.0f, 1.0f, 1, true, true, false},
+    // The light surface, so a palette that reads badly is visible here rather
+    // than on someone's desktop.
+    {L"theme-light", 1.0f, 1.0f, 2, true, false, true},
 };
 
 // Room around the island in the composed previews, in pixels, so the shadow is
