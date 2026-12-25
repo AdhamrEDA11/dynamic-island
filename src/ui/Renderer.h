@@ -16,6 +16,7 @@
 #include "ui/MediaView.h"
 #include "ui/PrayerView.h"
 #include "ui/PanelLayout.h"
+#include "ui/SettingsView.h"
 #include "ui/Theme.h"
 
 namespace di::ui {
@@ -43,6 +44,13 @@ struct Frame {
     std::string skinKey = "midnight";
     bool lightSurface = false;
     double accentHue = -1.0;
+
+    // The settings screen, when it is open, takes the place of the pill and the
+    // panel: same window, same shape, one thing to draw.
+    bool settingsOpen = false;
+    const SettingsModel* settings = nullptr;
+    SettingsLayout settingsLayout;
+    int settingsFocus = -1;
 };
 
 // One measured line of text, ready to draw.
@@ -99,6 +107,8 @@ private:
                         const PanelLayout& layout);
     void DrawArtwork(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame,
                      const Rect& area);
+    void DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
+
     void DrawAppearanceStrip(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
                              const Frame& frame, const PanelLayout& layout);
     void DrawTransportGlyph(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Rect& circle,

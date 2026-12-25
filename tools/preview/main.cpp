@@ -28,6 +28,8 @@
 #include "ui/Layout.h"
 #include "ui/MediaView.h"
 #include "ui/Renderer.h"
+#include "ui/SettingsModel.h"
+#include "ui/SettingsView.h"
 #include "platform/SystemTheme.h"
 #include "ui/Theme.h"
 
@@ -449,6 +451,74 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     return true;
 }
 
+// The settings screen, drawn by the same renderer the application uses. A
+// preview here is the screen's real output, not a mock-up, so a spacing mistake
+// or a missing label shows up in CI before the program is run.
+bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
+                    const std::wstring& directory) {
+    constexpr float kScale = 2.0f;  // the screen at 200%, the way a modern display shows it
+    const unsigned int dpi = static_cast<unsigned int>(std::lround(96.0f * kScale));
+    const int pixelWidth = static_cast<int>(di::ui::settings::kWidth * kScale);
+    const int pixelHeight = static_cast<int>(di::ui::settings::kHeight * kScale);
+
+    di::Com<IWICBitmap> bitmap;
+    if (FAILED(imaging->CreateBitmap(static_cast<UINT>(pixelWidth), static_cast<UINT>(pixelHeight),
+                                     GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad,
+                                     bitmap.Put()))) {
+        return false;
+    }
+
+    const D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties(
+        D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+        static_cast<float>(dpi), static_cast<float>(dpi));
+
+    di::Com<ID2D1RenderTarget> target;
+    if (FAILED(renderer.Factory()->CreateWicBitmapRenderTarget(bitmap.Get(), properties,
+                                                              target.Put()))) {
+        return false;
+    }
+
+    di::ui::ThemeRequest request;
+    request.skin = "midnight";
+    request.light = false;
+    const di::ui::Theme theme = di::platform::ThemeForSystem(request);
+
+    di::ui::SettingsModel model(di::config::Defaults());
+    model.FocusFirst();
+
+    di::ui::Frame frame;
+    frame.theme = theme;
+    frame.settingsOpen = true;
+    frame.settings = &model;
+    frame.settingsFocus = model.Focus();
+    frame.layout.shape = di::ui::Rect{0.0f, 0.0f, di::ui::settings::kWidth,
+                                      di::ui::settings::kHeight};
+    frame.layout.cornerRadius = 22.0f;
+    frame.settingsLayout =
+        di::ui::ComputeSettingsLayout(model, frame.layout.shape, 0.0f);
+
+    target->BeginDraw();
+    const bool drew = renderer.Draw(target.Get(), frame);
+    const HRESULT end = target->EndDraw();
+    if (!drew || FAILED(end)) {
+        std::fwprintf(stderr, L"drawing the settings screen failed (0x%08lX)\n",
+                      static_cast<unsigned long>(end));
+        return false;
+    }
+
+    const std::wstring base = Join(directory, L"preview-settings");
+    if (!SavePng(imaging, bitmap.Get(), base + L"-alpha.png")) {
+        return false;
+    }
+    if (!WriteComposite(imaging, bitmap.Get(), base + L".png")) {
+        return false;
+    }
+
+    std::wprintf(L"settings: %dx%d pixels at %u DPI\n", pixelWidth, pixelHeight, dpi);
+    return true;
+}
+
 }  // namespace
 
 int wmain(int argumentCount, wchar_t** arguments) {
@@ -486,6 +556,9 @@ int wmain(int argumentCount, wchar_t** arguments) {
             if (!RenderCase(imaging.Get(), renderer, metrics, preview, directory)) {
                 exitCode = 1;
             }
+        }
+        if (!RenderSettings(imaging.Get(), renderer, directory)) {
+            exitCode = 1;
         }
     }
 
