@@ -460,24 +460,6 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     const unsigned int dpi = static_cast<unsigned int>(std::lround(96.0f * kScale));
     const int pixelWidth = static_cast<int>(di::ui::settings::kWidth * kScale);
 
-    di::Com<IWICBitmap> bitmap;
-    if (FAILED(imaging->CreateBitmap(static_cast<UINT>(pixelWidth), static_cast<UINT>(pixelHeight),
-                                     GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad,
-                                     bitmap.Put()))) {
-        return false;
-    }
-
-    const D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties(
-        D2D1_RENDER_TARGET_TYPE_SOFTWARE,
-        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
-        static_cast<float>(dpi), static_cast<float>(dpi));
-
-    di::Com<ID2D1RenderTarget> target;
-    if (FAILED(renderer.Factory()->CreateWicBitmapRenderTarget(bitmap.Get(), properties,
-                                                              target.Put()))) {
-        return false;
-    }
-
     di::ui::ThemeRequest request;
     request.skin = "midnight";
     request.light = false;
