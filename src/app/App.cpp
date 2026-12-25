@@ -11,6 +11,7 @@
 #include <string>
 
 #include "app/Log.h"
+#include "notify/SoundFiles.h"
 #include "platform/Autostart.h"
 #include "platform/SystemTheme.h"
 
