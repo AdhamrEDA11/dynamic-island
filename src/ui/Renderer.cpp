@@ -156,6 +156,17 @@ Color HueColor(float hue) {
     return colour;
 }
 
+// The settings screen stores its values as narrow strings because they end up in
+// the settings file; the screen itself draws them wide.
+std::wstring Widen(const std::string& text) {
+    std::wstring wide;
+    wide.reserve(text.size());
+    for (const char character : text) {
+        wide.push_back(static_cast<wchar_t>(static_cast<unsigned char>(character)));
+    }
+    return wide;
+}
+
 bool Renderer::CreateTextFormats() {
     const auto create = [this](float size, DWRITE_FONT_WEIGHT weight, DWRITE_TEXT_ALIGNMENT alignment,
                                DWRITE_PARAGRAPH_ALIGNMENT paragraph, Com<IDWriteTextFormat>& format) {
@@ -911,6 +922,7 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
 
         const Rect& valueArea = layout.values[index];
         const Rect& control = layout.controls[index];
+        const std::wstring value = Widen(row.value);
 
         switch (row.kind) {
             case RowKind::Toggle: {
@@ -941,7 +953,7 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
 
                 const Rect number{valueArea.left, line.top, minus.left - 6.0f, line.bottom};
                 brush->SetColor(ToD2D(theme.textPrimary, 0.95f));
-                target->DrawTextW(row.value.c_str(), static_cast<UINT32>(row.value.size()),
+                target->DrawTextW(value.c_str(), static_cast<UINT32>(value.size()),
                                   captionRightFormat_.Get(), ToD2D(number), brush);
                 break;
             }
@@ -974,7 +986,7 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
             case RowKind::Choice: {
                 brush->SetColor(ToD2D(theme.textPrimary, 0.95f));
                 const Rect text{valueArea.left, line.top, control.left - 6.0f, line.bottom};
-                target->DrawTextW(row.value.c_str(), static_cast<UINT32>(row.value.size()),
+                target->DrawTextW(value.c_str(), static_cast<UINT32>(value.size()),
                                   captionRightFormat_.Get(), ToD2D(text), brush);
 
                 // A chevron, two strokes, pointing the way the list moves.
@@ -991,7 +1003,7 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                 brush->SetColor(ToD2D(theme.controlFill, 0.9f));
                 target->FillRoundedRectangle(Rounded(control, 7.0f), brush);
                 brush->SetColor(ToD2D(theme.textPrimary, 0.95f));
-                target->DrawTextW(row.value.c_str(), static_cast<UINT32>(row.value.size()),
+                target->DrawTextW(value.c_str(), static_cast<UINT32>(value.size()),
                                   captionRightFormat_.Get(), ToD2D(control), brush);
                 break;
             }
