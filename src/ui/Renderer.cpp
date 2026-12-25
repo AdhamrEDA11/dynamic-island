@@ -254,8 +254,28 @@ bool Renderer::Draw(ID2D1RenderTarget* target, const Frame& frame) {
     }
 
     DrawSurface(target, brush.Get(), frame);
+
+    // Everything inside the surface is clipped to the shape, so the panel's
+    // content cannot spill past the rounded edge while the panel is still
+    // growing out of the pill.
+    Com<ID2D1Layer> layer;
+    Com<ID2D1RoundedRectangleGeometry> mask;
+    bool clipped = false;
+    if (SUCCEEDED(target->CreateLayer(layer.Put())) &&
+        SUCCEEDED(factory_->CreateRoundedRectangleGeometry(
+            Rounded(frame.layout.shape, frame.layout.cornerRadius), mask.Put()))) {
+        target->PushLayer(D2D1::LayerParameters(ToD2D(frame.layout.shape.Expanded(2.0f)),
+                                                mask.Get()),
+                          layer.Get());
+        clipped = true;
+    }
+
     DrawPillContent(target, brush.Get(), frame);
     DrawPanelContent(target, brush.Get(), frame);
+
+    if (clipped) {
+        target->PopLayer();
+    }
 
     return true;
 }
@@ -377,7 +397,9 @@ void Renderer::DrawPillContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* 
     }
     x += name.width + kPillGap;
 
-    brush->SetColor(ToD2D(theme.textSecondary, opacity));
+    // The countdown sits next to the prayer name, bright enough to read at a
+    // glance the way the reference does.
+    brush->SetColor(ToD2D(theme.textPrimary, opacity * 0.88f));
     if (countdown.layout) {
         target->DrawTextLayout(D2D1::Point2F(x, textTop), countdown.layout.Get(), brush);
     }
@@ -439,38 +461,39 @@ void Renderer::DrawPanelContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush*
 
     const float controlsRight = right;
     const float controlY = top + 42.0f;
-    for (int i = 0; i < 3; ++i) {
-        const float centerX = controlsRight - kPanelControlRadius - static_cast<float>(i) * 34.0f;
+    const float nextCenter = controlsRight - kPanelControlRadius;
+    const float playCenter = nextCenter - 34.0f;
+    const float previousCenter = playCenter - 34.0f;
+
+    for (const float centerX : {previousCenter, playCenter, nextCenter}) {
         brush->SetColor(ToD2D(theme.controlFill, opacity));
         target->FillEllipse(
             D2D1::Ellipse(D2D1::Point2F(centerX, controlY), kPanelControlRadius, kPanelControlRadius),
             brush);
     }
 
-    // Transport glyphs, drawn into the circles above.
+    // Transport glyphs, each a triangle and a bar centred in its circle.
     {
-        const float middle = controlsRight - kPanelControlRadius - 34.0f;
-        const float previous = middle - 34.0f;
-        const float next = middle + 34.0f;
-
         brush->SetColor(ToD2D(theme.textSecondary, opacity * 0.85f));
-        target->SetTransform(D2D1::Matrix3x2F::Translation(previous - 1.0f, controlY));
+        target->SetTransform(D2D1::Matrix3x2F::Translation(previousCenter + 5.0f, controlY));
         target->FillGeometry(previousGlyph_.Get(), brush);
-        target->FillRectangle(
-            D2D1::RectF(previous + 9.5f, controlY - 5.0f, previous + 11.5f, controlY + 5.0f), brush);
         target->SetTransform(D2D1::Matrix3x2F::Identity());
+        target->FillRectangle(D2D1::RectF(previousCenter - 5.0f, controlY - 5.0f,
+                                          previousCenter - 3.0f, controlY + 5.0f),
+                              brush);
 
         brush->SetColor(ToD2D(theme.textPrimary, opacity * 0.9f));
-        target->SetTransform(D2D1::Matrix3x2F::Translation(middle, controlY));
+        target->SetTransform(D2D1::Matrix3x2F::Translation(playCenter - 0.5f, controlY));
         target->FillGeometry(playGlyph_.Get(), brush);
         target->SetTransform(D2D1::Matrix3x2F::Identity());
 
         brush->SetColor(ToD2D(theme.textSecondary, opacity * 0.85f));
-        target->SetTransform(D2D1::Matrix3x2F::Translation(next + 1.0f, controlY));
+        target->SetTransform(D2D1::Matrix3x2F::Translation(nextCenter - 5.0f, controlY));
         target->FillGeometry(nextGlyph_.Get(), brush);
-        target->FillRectangle(D2D1::RectF(next - 11.5f, controlY - 5.0f, next - 9.5f, controlY + 5.0f),
-                              brush);
         target->SetTransform(D2D1::Matrix3x2F::Identity());
+        target->FillRectangle(D2D1::RectF(nextCenter + 3.0f, controlY - 5.0f, nextCenter + 5.0f,
+                                          controlY + 5.0f),
+                              brush);
     }
 
     const float textLeft = art.right + 14.0f;
