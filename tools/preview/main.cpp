@@ -459,12 +459,6 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     constexpr float kScale = 2.0f;  // the screen at 200%, the way a modern display shows it
     const unsigned int dpi = static_cast<unsigned int>(std::lround(96.0f * kScale));
     const int pixelWidth = static_cast<int>(di::ui::settings::kWidth * kScale);
-    // Every page is drawn in the size that page asks for, so the picture shows
-    // what the user will actually see.
-    const int pixelHeight = static_cast<int>(
-        (di::ui::settings::kHeaderHeight + di::ui::settings::kTabHeight +
-         12.0f * di::ui::settings::kRowHeight + 2.0f * di::ui::settings::kPadding) *
-        kScale);
 
     di::Com<IWICBitmap> bitmap;
     if (FAILED(imaging->CreateBitmap(static_cast<UINT>(pixelWidth), static_cast<UINT>(pixelHeight),
@@ -512,6 +506,28 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
         frame.settingsLayout =
             di::ui::ComputeSettingsLayout(model, frame.layout.shape, 0.0f);
 
+        // A canvas the size of the page, so the picture is the shape the user
+        // sees rather than a shape with empty space under it.
+        const int pixelHeight = static_cast<int>(pageHeight * kScale);
+        di::Com<IWICBitmap> bitmap;
+        if (FAILED(imaging->CreateBitmap(static_cast<UINT>(pixelWidth),
+                                         static_cast<UINT>(pixelHeight),
+                                         GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad,
+                                         bitmap.Put()))) {
+            return false;
+        }
+
+        const D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties(
+            D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
+            static_cast<float>(dpi), static_cast<float>(dpi));
+
+        di::Com<ID2D1RenderTarget> target;
+        if (FAILED(renderer.Factory()->CreateWicBitmapRenderTarget(bitmap.Get(), properties,
+                                                                  target.Put()))) {
+            return false;
+        }
+
         target->BeginDraw();
         const bool drew = renderer.Draw(target.Get(), frame);
         const HRESULT end = target->EndDraw();
@@ -531,8 +547,8 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
         }
     }
 
-    std::wprintf(L"settings: %d pages, %dx%d pixels at %u DPI\n", di::ui::kTabCount, pixelWidth,
-                 pixelHeight, dpi);
+    std::wprintf(L"settings: %d pages, %d pixels wide at %u DPI\n", di::ui::kTabCount, pixelWidth,
+                 dpi);
     return true;
 }
 
