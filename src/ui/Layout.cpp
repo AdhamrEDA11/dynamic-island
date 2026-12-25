@@ -48,7 +48,7 @@ IslandLayout ComputeIslandLayout(const Metrics& metrics, float progress) {
     const float pillRadius = metrics.collapsedHeight * 0.5f;
     const float panelRadius = std::min(metrics.expandedRadius, metrics.expandedHeight * 0.5f);
     layout.cornerRadius = Lerp(pillRadius, panelRadius, p);
-    layout.expandedContent = SmoothStep(0.42f, 0.95f, p);
+    layout.expandedContent = SmoothStep(0.55f, 0.98f, p);
     layout.collapsedContent = 1.0f - SmoothStep(0.02f, 0.30f, p);
     return layout;
 }
