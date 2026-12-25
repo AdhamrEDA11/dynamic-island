@@ -117,7 +117,7 @@ TEST_CASE("settings survive a save and load round-trip", "[settings]") {
     const std::filesystem::path path = directory.file("config.json");
 
     di::config::Settings written;
-    written.schemaVersion = 2;
+    written.schemaVersion = di::config::Defaults().schemaVersion;
     written.window.collapsedWidth = 232;
     written.window.collapsedHeight = 42;
     written.window.expandedWidth = 410;
