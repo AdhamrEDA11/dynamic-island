@@ -31,6 +31,12 @@ add_library(dynamic_island_core STATIC
     src/app/Log.cpp
     src/app/SingleInstance.cpp
     src/config/Settings.cpp
+    src/media/ArtworkCache.cpp
+    src/media/FakeMediaSource.cpp
+    src/media/MediaController.cpp
+    src/media/MediaSource.cpp
+    src/media/MediaTypes.cpp
+    src/media/SessionStore.cpp
     src/platform/Autostart.cpp
     src/platform/Dpi.cpp
     src/platform/Monitors.cpp

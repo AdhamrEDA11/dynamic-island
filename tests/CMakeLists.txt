@@ -2,6 +2,7 @@ add_executable(dynamic_island_tests
     main.cpp
     AnimationTests.cpp
     LayoutTests.cpp
+    MediaTests.cpp
     MonitorTests.cpp
     SettingsTests.cpp
 )
