@@ -62,6 +62,7 @@ add_library(dynamic_island_core STATIC
     src/ui/MediaView.cpp
     src/ui/PanelLayout.cpp
     src/ui/SettingsModel.cpp
+    src/ui/SettingsView.cpp
     src/ui/PrayerView.cpp
     src/ui/Renderer.cpp
     src/ui/Surface.cpp
