@@ -1780,7 +1780,7 @@ bool App::SelfTestSoundFile() {
         bytes.push_back(static_cast<unsigned char>(value & 0xFF));
         bytes.push_back(static_cast<unsigned char>((value >> 8) & 0xFF));
     };
-    const auto push32 = [&bytes](unsigned int value) {
+    const auto push32 = [&bytes, &push16](unsigned int value) {
         push16(value & 0xFFFF);
         push16((value >> 16) & 0xFFFF);
     };
