@@ -1,0 +1,217 @@
+// Tests for the adhan reminders: what fires, when, once, and quietly.
+//
+// The scheduler is driven by a plain "what time is it" number, so a laptop that
+// slept through a prayer, a clock that ticks twice and a daylight saving change
+// are all ordinary cases here rather than things to hope about on a real machine.
+
+#include <catch2/catch.hpp>
+
+#include <cmath>
+#include <string>
+#include <vector>
+
+#include "notify/Reminders.h"
+#include "notify/SoundFiles.h"
+#include "prayer/PrayerSchedule.h"
+#include "prayer/PrayerTimes.h"
+
+namespace {
+
+using di::notify::Event;
+using di::notify::Schedule;
+using di::notify::Settings;
+using di::prayer::Prayer;
+
+di::prayer::Settings Cairo(double utcOffset) {
+    di::prayer::Settings settings;
+    settings.coordinates = di::prayer::Coordinates{30.0444, 31.2357};
+    settings.utcOffsetHours = utcOffset;
+    settings.method = &di::prayer::EgyptianGeneralAuthority();
+    return settings;
+}
+
+// A schedule for Cairo on 25 December 2026: Fajr 05:16, Dhuhr 11:55, Maghrib
+// 17:02, Isha 18:25.
+Schedule CairoSchedule(const Settings& settings) {
+    const di::prayer::Settings times = Cairo(2.0);
+    Schedule schedule;
+    schedule.SetDay(20261225, di::prayer::ComputeDay(2026, 12, 25, times),
+                    di::prayer::ComputeDay(2026, 12, 26, times), settings);
+    return schedule;
+}
+
+std::size_t CountFor(const std::vector<Event>& events, Prayer prayer) {
+    std::size_t count = 0;
+    for (const Event& event : events) {
+        if (event.prayer == prayer && !event.isBefore) {
+            ++count;
+        }
+    }
+    return count;
+}
+
+}  // namespace
+
+TEST_CASE("the adhan fires once at the prayer's own minute", "[reminders]") {
+    Schedule schedule = CairoSchedule(Settings{});
+
+    // 05:16:30, half a minute after Fajr.
+    const std::vector<Event> events = schedule.Take(5.0 + 16.0 / 60.0 + 0.5 / 3600.0);
+    REQUIRE(CountFor(events, Prayer::Fajr) == 1);
+    CHECK(events.front().silent == false);
+    CHECK(events.front().minutesLate == 0);
+
+    // The timer runs again a second later and must not repeat it.
+    CHECK(CountFor(schedule.Take(5.0 + 17.0 / 60.0), Prayer::Fajr) == 0);
+    CHECK(schedule.Fired(Prayer::Fajr, false));
+}
+
+TEST_CASE("nothing fires a minute before the prayer", "[reminders]") {
+    Schedule schedule = CairoSchedule(Settings{});
+
+    const std::vector<Event> events = schedule.Take(5.0 + 15.0 / 60.0);
+    CHECK(CountFor(events, Prayer::Fajr) == 0);
+    CHECK_FALSE(schedule.Fired(Prayer::Fajr, false));
+}
+
+TEST_CASE("the early reminder fires before the prayer, once", "[reminders]") {
+    Settings settings;
+    settings.minutesBefore[static_cast<std::size_t>(Prayer::Dhuhr)] = 15;
+    Schedule schedule = CairoSchedule(settings);
+
+    // Dhuhr is 11:55, so the early reminder is 11:40.
+    const std::vector<Event> early = schedule.Take(11.0 + 40.0 / 60.0);
+    REQUIRE(early.size() == 1);
+    CHECK(early.front().prayer == Prayer::Dhuhr);
+    CHECK(early.front().isBefore);
+    CHECK(early.front().isBefore);
+
+    // The prayer itself still fires at its own time.
+    const std::vector<Event> atPrayer = schedule.Take(11.0 + 55.0 / 60.0);
+    REQUIRE(atPrayer.size() == 1);
+    CHECK(atPrayer.front().prayer == Prayer::Dhuhr);
+    CHECK_FALSE(atPrayer.front().isBefore);
+}
+
+TEST_CASE("a machine that slept through a prayer fires it late, then stops", "[reminders]") {
+    Settings settings;
+    settings.graceMinutes = 2;
+
+    Schedule prompt = CairoSchedule(settings);
+    // Asleep through Fajr, awake one minute later: still worth saying.
+    const std::vector<Event> late = prompt.Take(5.0 + 17.0 / 60.0);
+    REQUIRE(CountFor(late, Prayer::Fajr) == 1);
+    CHECK(late.front().minutesLate == 1);
+
+    Schedule stale = CairoSchedule(settings);
+    // Awake ten minutes after Fajr: the moment has gone.
+    const std::vector<Event> missed = stale.Take(5.0 + 26.0 / 60.0);
+    CHECK(CountFor(missed, Prayer::Fajr) == 0);
+}
+
+TEST_CASE("quiet hours and silent mode keep the reminder but drop the sound", "[reminders]") {
+    Settings quiet;
+    quiet.quiet.enabled = true;
+    quiet.quiet.startMinutes = 22 * 60;
+    quiet.quiet.endMinutes = 6 * 60;
+
+    // Isha at 18:25 is outside the window and sounds.
+    Schedule evening = CairoSchedule(quiet);
+    const std::vector<Event> isha = evening.Take(18.0 + 25.0 / 60.0);
+    REQUIRE(CountFor(isha, Prayer::Isha) == 1);
+    CHECK(isha.front().silent == false);
+
+    // Fajr at 05:16 is inside it and does not.
+    Schedule morning = CairoSchedule(quiet);
+    const std::vector<Event> fajr = morning.Take(5.0 + 16.0 / 60.0);
+    REQUIRE(CountFor(fajr, Prayer::Fajr) == 1);
+    CHECK(fajr.front().silent);
+
+    // Silent mode does the same at any hour.
+    Settings silent;
+    silent.silentMode = true;
+    Schedule anyTime = CairoSchedule(silent);
+    const std::vector<Event> noon = anyTime.Take(11.0 + 55.0 / 60.0);
+    REQUIRE(CountFor(noon, Prayer::Dhuhr) == 1);
+    CHECK(noon.front().silent);
+}
+
+TEST_CASE("a prayer switched off never fires", "[reminders]") {
+    Settings settings;
+    settings.perPrayer[static_cast<std::size_t>(Prayer::Fajr)] = false;
+    Schedule schedule = CairoSchedule(settings);
+
+    CHECK(CountFor(schedule.Take(5.0 + 16.0 / 60.0), Prayer::Fajr) == 0);
+    // Everything else is untouched.
+    CHECK(CountFor(schedule.Take(18.0 + 25.0 / 60.0), Prayer::Isha) == 1);
+}
+
+TEST_CASE("reminders switched off entirely do nothing", "[reminders]") {
+    Settings settings;
+    settings.enabled = false;
+    Schedule schedule = CairoSchedule(settings);
+
+    CHECK(schedule.Take(5.0 + 16.0 / 60.0).empty());
+    CHECK(schedule.Take(11.0 + 55.0 / 60.0).empty());
+    CHECK(schedule.NextDueAfter(0.0) < 0.0);
+}
+
+TEST_CASE("a new day clears yesterday's record", "[reminders]") {
+    Settings settings;
+    Schedule schedule = CairoSchedule(settings);
+    REQUIRE(CountFor(schedule.Take(5.0 + 16.0 / 60.0), Prayer::Fajr) == 1);
+
+    const di::prayer::Settings times = Cairo(2.0);
+    const di::prayer::Day second = di::prayer::ComputeDay(2026, 12, 26, times);
+    schedule.SetDay(20261226, second, di::prayer::ComputeDay(2026, 12, 27, times), settings);
+
+    CHECK_FALSE(schedule.Fired(Prayer::Fajr, false));
+    // The next day's Fajr is a minute later, and it fires on its own minute.
+    CHECK(CountFor(schedule.Take(second.fajr + 0.5 / 3600.0), Prayer::Fajr) == 1);
+}
+
+TEST_CASE("the next reminder is the soonest one left", "[reminders]") {
+    Settings settings;
+    settings.minutesBefore[static_cast<std::size_t>(Prayer::Dhuhr)] = 10;
+    Schedule schedule = CairoSchedule(settings);
+
+    // Just after Fajr, the next thing is Dhuhr's early reminder at 11:45.
+    const double next = schedule.NextDueAfter(5.0 + 20.0 / 60.0);
+    CHECK(next == Approx(11.0 + 45.0 / 60.0).margin(0.01));
+
+    // Late at night the next one is tomorrow's Fajr, a little after five.
+    const double overnight = schedule.NextDueAfter(23.5);
+    CHECK(overnight > 5.0);
+    CHECK(overnight < 5.5);
+}
+
+TEST_CASE("the sound for a prayer is picked by name, then as the only file", "[reminders]") {
+    using di::notify::ChooseSoundFile;
+    using di::notify::IsSupportedSoundFile;
+
+    const std::vector<std::wstring> many{
+        L"C:\\island\\sounds\\adhan-maghrib.mp3",
+        L"C:\\island\\sounds\\fajr.mp3",
+        L"C:\\island\\sounds\\isha.wav",
+    };
+    CHECK(ChooseSoundFile(many, Prayer::Fajr) == L"C:\\island\\sounds\\fajr.mp3");
+    CHECK(ChooseSoundFile(many, Prayer::Maghrib) == L"C:\\island\\sounds\\adhan-maghrib.mp3");
+    CHECK(ChooseSoundFile(many, Prayer::Isha) == L"C:\\island\\sounds\\isha.wav");
+    // Nothing named after Dhuhr, and more than one file: no guess.
+    CHECK(ChooseSoundFile(many, Prayer::Dhuhr).empty());
+
+    const std::vector<std::wstring> one{L"C:\\island\\sounds\\adhan.mp3"};
+    CHECK(ChooseSoundFile(one, Prayer::Dhuhr) == L"C:\\island\\sounds\\adhan.mp3");
+
+    CHECK(ChooseSoundFile({}, Prayer::Fajr).empty());
+
+    // Case does not matter.
+    const std::vector<std::wstring> mixed{L"C:\\island\\sounds\\FAJR.MP3"};
+    CHECK(ChooseSoundFile(mixed, Prayer::Fajr) == L"C:\\island\\sounds\\FAJR.MP3");
+
+    CHECK(IsSupportedSoundFile(L"a.mp3"));
+    CHECK(IsSupportedSoundFile(L"a.M4A"));
+    CHECK(IsSupportedSoundFile(L"a.flac"));
+    CHECK_FALSE(IsSupportedSoundFile(L"a.txt"));
+    CHECK_FALSE(IsSupportedSoundFile(L"a"));
+}
