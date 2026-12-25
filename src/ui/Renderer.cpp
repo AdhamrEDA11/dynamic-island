@@ -156,17 +156,6 @@ Color HueColor(float hue) {
     return colour;
 }
 
-// The settings screen stores its values as narrow strings because they end up in
-// the settings file; the screen itself draws them wide.
-std::wstring Widen(const std::string& text) {
-    std::wstring wide;
-    wide.reserve(text.size());
-    for (const char character : text) {
-        wide.push_back(static_cast<wchar_t>(static_cast<unsigned char>(character)));
-    }
-    return wide;
-}
-
 bool Renderer::CreateTextFormats() {
     const auto create = [this](float size, DWRITE_FONT_WEIGHT weight, DWRITE_TEXT_ALIGNMENT alignment,
                                DWRITE_PARAGRAPH_ALIGNMENT paragraph, Com<IDWriteTextFormat>& format) {
@@ -913,8 +902,11 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
             target->FillRoundedRectangle(Rounded(line.Inset(0.0f), 8.0f), brush);
         }
 
-        const Rect labelArea{line.left + 8.0f, line.top, layout.values[index].left,
-                             line.bottom};
+        // Text sits on the row's centre line: a rectangle the height of the type,
+        // not the height of the row, so the words line up with the controls.
+        constexpr float kTextHeight = 20.0f;
+        const Rect labelArea{line.left + 10.0f, line.CenterY() - kTextHeight * 0.5f,
+                             layout.values[index].left, line.CenterY() + kTextHeight * 0.5f};
         brush->SetColor(ToD2D(theme.textPrimary, 0.92f));
         const wchar_t* label = RowLabel(row.id);
         target->DrawTextW(label, static_cast<UINT32>(std::wcslen(label)), captionFormat_.Get(),
@@ -922,7 +914,7 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
 
         const Rect& valueArea = layout.values[index];
         const Rect& control = layout.controls[index];
-        const std::wstring value = Widen(row.value);
+        const std::wstring& value = row.display;
 
         switch (row.kind) {
             case RowKind::Toggle: {
@@ -951,7 +943,8 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                                  D2D1::Point2F(control.CenterX(), control.bottom - 7.0f), brush,
                                  1.4f);
 
-                const Rect number{valueArea.left, line.top, minus.left - 6.0f, line.bottom};
+                const Rect number{valueArea.left, line.CenterY() - kTextHeight * 0.5f,
+                                  minus.left - 6.0f, line.CenterY() + kTextHeight * 0.5f};
                 brush->SetColor(ToD2D(theme.textPrimary, 0.95f));
                 target->DrawTextW(value.c_str(), static_cast<UINT32>(value.size()),
                                   captionRightFormat_.Get(), ToD2D(number), brush);
@@ -985,7 +978,8 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
             }
             case RowKind::Choice: {
                 brush->SetColor(ToD2D(theme.textPrimary, 0.95f));
-                const Rect text{valueArea.left, line.top, control.left - 6.0f, line.bottom};
+                const Rect text{valueArea.left, line.CenterY() - kTextHeight * 0.5f,
+                                control.left - 6.0f, line.CenterY() + kTextHeight * 0.5f};
                 target->DrawTextW(value.c_str(), static_cast<UINT32>(value.size()),
                                   captionRightFormat_.Get(), ToD2D(text), brush);
 

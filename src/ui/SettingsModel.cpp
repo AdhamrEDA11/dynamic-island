@@ -4,8 +4,10 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <utility>
 
 #include "prayer/PrayerTimes.h"
+#include "ui/Theme.h"
 
 namespace di::ui {
 namespace {
@@ -42,34 +44,53 @@ SettingsModel::SettingsModel(config::Settings settings) : settings_(std::move(se
 void SettingsModel::BuildRows() {
     rows_.clear();
 
-    rows_.push_back({"appearance", RowKind::Section, false, {}, {}, 0});
-    rows_.push_back({"skin", RowKind::Choice, true, {}, {"midnight", "graphite", "ocean", "plum", "ember"}, 0});
-    rows_.push_back({"surface", RowKind::Toggle, true, {}, {}, 0});
-    rows_.push_back({"accent", RowKind::Hue, true, {}, {}, 0});
+    // A heading, and a row under it. Built through these two helpers so a new
+    // field on Row cannot quietly shift every entry by one.
+    const auto section = [this](const char* id) {
+        Row row;
+        row.id = id;
+        row.kind = RowKind::Section;
+        row.focusable = false;
+        rows_.push_back(std::move(row));
+    };
+    const auto line = [this](const char* id, RowKind kind,
+                             std::vector<std::string> options = {}) {
+        Row row;
+        row.id = id;
+        row.kind = kind;
+        row.options = std::move(options);
+        rows_.push_back(std::move(row));
+    };
 
-    rows_.push_back({"prayer", RowKind::Section, false, {}, {}, 0});
-    rows_.push_back({"method", RowKind::Choice, true, {}, MethodKeys(), 0});
-    rows_.push_back({"asr", RowKind::Choice, true, {}, {"standard", "hanafi"}, 0});
-    rows_.push_back({"highLatitude", RowKind::Choice, true, {}, {"none", "middle_of_the_night", "one_seventh", "angle_based"}, 0});
-    rows_.push_back({"latitude", RowKind::Number, true, {}, {}, 0});
-    rows_.push_back({"longitude", RowKind::Number, true, {}, {}, 0});
+    section("appearance");
+    line("skin", RowKind::Choice, {"midnight", "graphite", "ocean", "plum", "ember"});
+    line("surface", RowKind::Toggle);
+    line("accent", RowKind::Hue);
 
-    rows_.push_back({"adhan", RowKind::Section, false, {}, {}, 0});
-    rows_.push_back({"adhanEnabled", RowKind::Toggle, true, {}, {}, 0});
+    section("prayer");
+    line("method", RowKind::Choice, MethodKeys());
+    line("asr", RowKind::Choice, {"standard", "hanafi"});
+    line("highLatitude", RowKind::Choice,
+         {"none", "middle_of_the_night", "one_seventh", "angle_based"});
+    line("latitude", RowKind::Number);
+    line("longitude", RowKind::Number);
+
+    section("adhan");
+    line("adhanEnabled", RowKind::Toggle);
     for (int index = 0; index < 6; ++index) {
-        rows_.push_back({"prayer" + std::to_string(index), RowKind::Toggle, true, {}, {}, 0});
-        rows_.push_back({"before" + std::to_string(index), RowKind::Number, true, {}, {}, 0});
+        line(("prayer" + std::to_string(index)).c_str(), RowKind::Toggle);
+        line(("before" + std::to_string(index)).c_str(), RowKind::Number);
     }
-    rows_.push_back({"volume", RowKind::Number, true, {}, {}, 0});
-    rows_.push_back({"quietHours", RowKind::Toggle, true, {}, {}, 0});
-    rows_.push_back({"quietStart", RowKind::Time, true, {}, {}, 0});
-    rows_.push_back({"quietEnd", RowKind::Time, true, {}, {}, 0});
-    rows_.push_back({"testSound", RowKind::Action, true, {}, {}, 0});
+    line("volume", RowKind::Number);
+    line("quietHours", RowKind::Toggle);
+    line("quietStart", RowKind::Time);
+    line("quietEnd", RowKind::Time);
+    line("testSound", RowKind::Action);
 
-    rows_.push_back({"app", RowKind::Section, false, {}, {}, 0});
-    rows_.push_back({"startWithWindows", RowKind::Toggle, true, {}, {}, 0});
-    rows_.push_back({"alwaysOnTop", RowKind::Toggle, true, {}, {}, 0});
-    rows_.push_back({"resetPosition", RowKind::Action, true, {}, {}, 0});
+    section("app");
+    line("startWithWindows", RowKind::Toggle);
+    line("alwaysOnTop", RowKind::Toggle);
+    line("resetPosition", RowKind::Action);
 }
 
 void SettingsModel::SyncValues() {
@@ -120,7 +141,48 @@ void SettingsModel::SyncValues() {
         } else if (row.id == "alwaysOnTop") {
             row.value = settings_.window.alwaysOnTop ? "on" : "off";
         }
+        row.display = DisplayFor(row);
     }
+}
+
+std::wstring SettingsModel::DisplayFor(const Row& row) const {
+    if (row.kind == RowKind::Toggle) {
+        return row.value == "on" ? L"On" : L"Off";
+    }
+    if (row.id == "skin") {
+        return SkinForKey(row.value).name;
+    }
+    if (row.id == "method") {
+        return prayer::MethodForKey(row.value).name;
+    }
+    if (row.id == "asr") {
+        return row.value == "hanafi" ? L"Hanafi" : L"Standard";
+    }
+    if (row.id == "highLatitude") {
+        if (row.value == "middle_of_the_night") {
+            return L"Middle of the night";
+        }
+        if (row.value == "one_seventh") {
+            return L"One seventh";
+        }
+        if (row.value == "angle_based") {
+            return L"Angle based";
+        }
+        return L"None";
+    }
+    if (row.id == "resetPosition") {
+        return L"Reset";
+    }
+    if (row.id == "testSound") {
+        return L"Play";
+    }
+    if (row.id == "accent") {
+        if (settings_.theme.accentHue < 0.0) {
+            return L"Windows accent";
+        }
+        return std::to_wstring(static_cast<int>(std::lround(settings_.theme.accentHue))) + L"\u00B0";
+    }
+    return std::wstring(row.value.begin(), row.value.end());
 }
 
 void SettingsModel::Refresh(const config::Settings& settings) {

@@ -22,7 +22,8 @@ struct Row {
     std::string id;      // stable name; the renderer owns the words it shows
     RowKind kind = RowKind::Section;
     bool focusable = true;
-    std::string value;   // what the row currently reads
+    std::string value;   // the stable value, as the settings file holds it
+    std::wstring display;  // the same value in words a person reads
     std::vector<std::string> options;  // Choice rows only, in order
     int option = 0;      // Choice rows only
 };
@@ -60,6 +61,7 @@ public:
 private:
     void BuildRows();
     void SyncValues();
+    std::wstring DisplayFor(const Row& row) const;
     bool AdjustRow(Row& row, int delta);
     static bool Focusable(const Row& row) { return row.kind != RowKind::Section && row.focusable; }
 

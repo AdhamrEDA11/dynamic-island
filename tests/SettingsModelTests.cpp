@@ -232,3 +232,25 @@ TEST_CASE("buttons and headings have nothing to adjust", "[settings-screen]") {
     CHECK_FALSE(model.Adjust(-1));
     CHECK_FALSE(model.Changed());
 }
+
+TEST_CASE("every row shows words, not the key from the file", "[settings-screen]") {
+    SettingsModel model(Defaults());
+
+    // The value is the stable key the settings file holds; the display is what a
+    // person reads. They differ for every choice that has a name.
+    CHECK(model.Find("skin")->value == "midnight");
+    CHECK(model.Find("skin")->display == L"Midnight");
+    CHECK(model.Find("method")->value == "egyptian");
+    CHECK_FALSE(model.Find("method")->display.empty());
+    CHECK(model.Find("method")->display != L"egyptian");
+    CHECK(model.Find("asr")->display == L"Standard");
+    CHECK(model.Find("surface")->display == L"Off");
+    CHECK(model.Find("accent")->display == L"Windows accent");
+    CHECK(model.Find("resetPosition")->display == L"Reset");
+
+    // And the display follows the value when it changes.
+    model.FocusFirst();
+    CHECK(model.Adjust(1));
+    CHECK(model.Find("skin")->value == "graphite");
+    CHECK(model.Find("skin")->display == L"Graphite");
+}
