@@ -7,7 +7,7 @@ A lightweight desktop widget for Windows 10 and 11 that sits on the screen like 
 ![UI](https://img.shields.io/badge/UI-Win32%20%2B%20Direct2D-2F6F4E)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-> **Status: Phase 2 is in place.** The island shell and the media half of the panel are in the repository: a layered window with per-pixel alpha, a Direct2D and DirectWrite renderer, the collapse and expand animation, drag with a remembered position, per-monitor DPI and multi-monitor handling, a tray icon and start with Windows, and on top of that the Windows media sessions - discovery, live metadata, artwork, per-session transport controls, a seek bar when the app reports a timeline, and a switcher between several apps at once. CI compiles it, runs the unit tests and renders preview images of the real renderer on `windows-latest`. The window has not been launched on a physical Windows machine yet; Phase 3, prayer times, is next.
+> **Status: the planned features are in the repository.** A layered window with per-pixel alpha, a Direct2D and DirectWrite renderer, a spring for the collapse and expand animation, drag with a remembered position, per-monitor DPI and multi-monitor handling, a tray icon and start with Windows. The panel carries the Windows media sessions - discovery, live metadata, artwork, per-session transport controls, a seek bar when the app reports a timeline, and a switcher between several apps at once - and the day's prayer times with a countdown in the pill. Adhan reminders, themes and a settings screen inside the island complete it. CI compiles it on `windows-latest`, runs the unit tests, renders preview images from the real renderer, and then launches the built program with `--self-test`, which drags the window with real input, reads back the tray icon's pixels, opens the settings screen and checks that a change reached the settings file.
 
 ## Overview
 
@@ -19,11 +19,11 @@ It is built to feel like part of Windows rather than an app bolted on top of it:
 
 ## Features
 
-Planned features for the first public release. Media controls and the widget behaviour below ship today; prayer times and adhan reminders are the phases still to come, and the panel shows a neutral placeholder in their half until then.
+What the program does today.
 
 ### Media controls
 
-Shipped in Phase 2.
+Shipped.
 
 - Picks up every app that publishes a media session to Windows: browsers, Spotify, VLC, Groove, and any other player that reports through the system media transport controls. No per-app integrations, no injected code, no UI automation.
 - Shows all active sessions at once, with a compact switcher between them.
@@ -45,7 +45,7 @@ The engine is in the repository; the panel lists the day and the pill counts dow
 
 ### Adhan reminders
 
-In the repository from Phase 4.
+Shipped.
 
 - Per-prayer switches, with an optional reminder a few minutes before the adhan.
 - Adhan audio played from a `sounds` folder next to the executable. Any format Windows can decode works - mp3, wav, m4a, wma, flac - because Media Foundation decodes the file and XAudio2 plays it; no codec or library ships with the app. Name a file after a prayer (`fajr.mp3`, `adhan-maghrib.wav`) to give that prayer its own, or drop a single file in the folder to use it for all of them.
@@ -55,7 +55,7 @@ In the repository from Phase 4.
 
 ### Widget behavior
 
-Shipped in Phase 1.
+Shipped.
 
 - Always on top, frameless, rounded, drawn with per-pixel alpha so the shape sits cleanly over any wallpaper.
 - Collapses to a pill and expands into a panel on hover or click, with a short eased animation. A click pins the panel open, Escape closes it, and quitting lives in the tray menu where it cannot happen by accident.
@@ -88,7 +88,7 @@ Online sync, telemetry, user accounts, a background service, an updater, per-app
 | Prayer times | In-house C++ implementation of standard solar equations (NOAA and low-precision Meeus solar coordinates, equation of time, solar declination) | Deterministic, offline, unit-testable. Twilight angles come from the selected method, so adding a method is data, not code. |
 | Scheduling and audio | In-process scheduler on a minute timer, WAV playback through XAudio2, optional toast through WinRT notifications | Reminders fire inside the widget's own process. No service, no scheduled task, nothing left behind after exit. |
 | Settings | JSON file in `%APPDATA%\DynamicIsland\config.json`, parsed with a vendored header-only JSON library | Readable, easy to back up, easy to hand-edit. |
-| Tests | Catch2 (header-only) for the settings layer, the layout and animation maths, monitor selection, and the whole media layer | Those are the parts a quiet bug hides in and that a headless CI run can still prove. The media layer sits behind `IMediaSource`, so sessions appearing and closing, tracks changing, apps with no timeline, apps that stop answering and artwork that will not decode are all driven from a fake source in the tests. The prayer engine joins them in Phase 3 and is tested against published reference tables. |
+| Tests | Catch2 (header-only) for the settings layer, the layout and animation maths, monitor selection, and the whole media layer | Those are the parts a quiet bug hides in and that a headless CI run can still prove. The media layer sits behind `IMediaSource`, so sessions appearing and closing, tracks changing, apps with no timeline, apps that stop answering and artwork that will not decode are all driven from a fake source in the tests. The prayer engine is tested against published reference tables, and the settings screen is driven through its keyboard and pointer without a window. |
 | Build | CMake 3.24 or newer, MSVC 2022 (v143), Windows SDK 10.0.19041 or newer, x64 | Standard Windows toolchain. GitHub Actions builds every push on `windows-latest`. |
 | Packaging | Portable ZIP first, MSIX or an Inno Setup installer later | Start with the simplest distribution that works, add an installer once the app is stable. |
 
@@ -96,7 +96,7 @@ Runtime dependencies: none. The C++ runtime is linked into the executable, so th
 
 ## Repository structure
 
-The layout the implementation follows. The `prayer/` and `notify/` folders arrive with their phases; everything listed here exists today.
+The layout the implementation follows. Everything listed here exists today.
 
 ```
 dynamic-island/
@@ -150,7 +150,7 @@ Requirements:
 - Windows SDK 10.0.19041 or newer.
 - CMake 3.24 or newer.
 
-First run creates `%APPDATA%\DynamicIsland\config.json`, registers the per-user Run entry and writes its log to `%APPDATA%\DynamicIsland\dynamic-island.log`. Location and prayer-time settings join the same file in Phase 3. Adhan audio files are placed in the `sounds` folder next to the executable; the repository ships none.
+First run creates `%APPDATA%\DynamicIsland\config.json`, registers the per-user Run entry and writes its log to `%APPDATA%\DynamicIsland\dynamic-island.log`. Location, prayer, theme and adhan settings live in the same file, and the settings screen writes it as each change is made. Adhan audio files are placed in the `sounds` folder next to the executable; the repository ships none.
 
 ## Settings file
 
@@ -247,7 +247,7 @@ What the previews show: geometry, colours, typography, the Arabic shaping, the p
 | 4. Adhan | Minute scheduler, audio playback, toasts, per-prayer settings, quiet hours | Adhan fires at the correct minute through simulated clock tests, including a daylight saving change |
 | 5. Polish and release | Settings view, portable ZIP, installer, documentation, screenshots, `v1.0.0` tag | Clean install and first run on a fresh Windows 11 virtual machine |
 
-Phases 0, 1 and 2 are in the repository. Phase 3 is next.
+Phases 0 to 4 are in the repository, and so is the settings screen from phase 5. What remains is the installer, the `v1.0.0` tag and a run on a fresh Windows 11 machine.
 
 ## Design principles
 
