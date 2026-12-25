@@ -44,53 +44,43 @@ SettingsModel::SettingsModel(config::Settings settings) : settings_(std::move(se
 void SettingsModel::BuildRows() {
     rows_.clear();
 
-    // A heading, and a row under it. Built through these two helpers so a new
-    // field on Row cannot quietly shift every entry by one.
-    const auto section = [this](const char* id) {
-        Row row;
-        row.id = id;
-        row.kind = RowKind::Section;
-        row.focusable = false;
-        rows_.push_back(std::move(row));
-    };
-    const auto line = [this](const char* id, RowKind kind,
+    // A row on a page. Built through helpers so a new field on Row cannot
+    // quietly shift every entry by one.
+    const auto line = [this](const char* id, RowKind kind, Tab tab,
                              std::vector<std::string> options = {}) {
         Row row;
         row.id = id;
         row.kind = kind;
+        row.tab = static_cast<int>(tab);
         row.options = std::move(options);
         rows_.push_back(std::move(row));
     };
 
-    section("appearance");
-    line("skin", RowKind::Choice, {"midnight", "graphite", "ocean", "plum", "ember"});
-    line("surface", RowKind::Toggle);
-    line("accent", RowKind::Hue);
+    line("skin", RowKind::Choice, Tab::Appearance,
+         {"midnight", "graphite", "ocean", "plum", "ember"});
+    line("surface", RowKind::Toggle, Tab::Appearance);
+    line("accent", RowKind::Hue, Tab::Appearance);
 
-    section("prayer");
-    line("method", RowKind::Choice, MethodKeys());
-    line("asr", RowKind::Choice, {"standard", "hanafi"});
-    line("highLatitude", RowKind::Choice,
+    line("method", RowKind::Choice, Tab::Prayer, MethodKeys());
+    line("asr", RowKind::Choice, Tab::Prayer, {"standard", "hanafi"});
+    line("highLatitude", RowKind::Choice, Tab::Prayer,
          {"none", "middle_of_the_night", "one_seventh", "angle_based"});
-    line("latitude", RowKind::Number);
-    line("longitude", RowKind::Number);
+    line("latitude", RowKind::Number, Tab::Prayer);
+    line("longitude", RowKind::Number, Tab::Prayer);
 
-    section("adhan");
-    line("adhanEnabled", RowKind::Toggle);
+    line("adhanEnabled", RowKind::Toggle, Tab::Adhan);
     for (int index = 0; index < 6; ++index) {
-        line(("prayer" + std::to_string(index)).c_str(), RowKind::Toggle);
-        line(("before" + std::to_string(index)).c_str(), RowKind::Number);
+        line(("prayer" + std::to_string(index)).c_str(), RowKind::Prayer, Tab::Adhan);
     }
-    line("volume", RowKind::Number);
-    line("quietHours", RowKind::Toggle);
-    line("quietStart", RowKind::Time);
-    line("quietEnd", RowKind::Time);
-    line("testSound", RowKind::Action);
+    line("volume", RowKind::Number, Tab::Adhan);
+    line("quietHours", RowKind::Toggle, Tab::Adhan);
+    line("quietStart", RowKind::Time, Tab::Adhan);
+    line("quietEnd", RowKind::Time, Tab::Adhan);
+    line("testSound", RowKind::Action, Tab::Adhan);
 
-    section("app");
-    line("startWithWindows", RowKind::Toggle);
-    line("alwaysOnTop", RowKind::Toggle);
-    line("resetPosition", RowKind::Action);
+    line("startWithWindows", RowKind::Toggle, Tab::App);
+    line("alwaysOnTop", RowKind::Toggle, Tab::App);
+    line("resetPosition", RowKind::Action, Tab::App);
 }
 
 void SettingsModel::SyncValues() {
@@ -113,7 +103,8 @@ void SettingsModel::SyncValues() {
             row.option = it == row.options.end() ? 0 : static_cast<int>(it - row.options.begin());
             row.value = row.options[static_cast<std::size_t>(row.option)];
         } else if (row.id == "highLatitude") {
-            const auto it = std::find(row.options.begin(), row.options.end(), settings_.prayer.highLatitude);
+            const auto it =
+                std::find(row.options.begin(), row.options.end(), settings_.prayer.highLatitude);
             row.option = it == row.options.end() ? 0 : static_cast<int>(it - row.options.begin());
             row.value = row.options[static_cast<std::size_t>(row.option)];
         } else if (row.id == "latitude") {
@@ -122,12 +113,10 @@ void SettingsModel::SyncValues() {
             row.value = FormatNumber(settings_.prayer.longitude, 2);
         } else if (row.id == "adhanEnabled") {
             row.value = settings_.adhan.enabled ? "on" : "off";
-        } else if (row.id.rfind("prayer", 0) == 0 && row.id.size() == 7) {
+        } else if (row.kind == RowKind::Prayer && row.id.rfind("prayer", 0) == 0) {
             const std::size_t index = static_cast<std::size_t>(std::stoi(row.id.substr(6)));
             row.value = settings_.adhan.perPrayer[index] ? "on" : "off";
-        } else if (row.id.rfind("before", 0) == 0) {
-            const std::size_t index = static_cast<std::size_t>(std::stoi(row.id.substr(6)));
-            row.value = std::to_string(settings_.adhan.minutesBefore[index]);
+            row.number = settings_.adhan.minutesBefore[index];
         } else if (row.id == "volume") {
             row.value = std::to_string(settings_.adhan.volume);
         } else if (row.id == "quietHours") {
@@ -146,6 +135,9 @@ void SettingsModel::SyncValues() {
 }
 
 std::wstring SettingsModel::DisplayFor(const Row& row) const {
+    if (row.kind == RowKind::Prayer) {
+        return std::to_wstring(row.number) + L" min";
+    }
     if (row.kind == RowKind::Toggle) {
         return row.value == "on" ? L"On" : L"Off";
     }
@@ -190,11 +182,31 @@ void SettingsModel::Refresh(const config::Settings& settings) {
     SyncValues();
 }
 
+std::vector<int> SettingsModel::TabRows() const {
+    std::vector<int> indices;
+    for (std::size_t index = 0; index < rows_.size(); ++index) {
+        if (rows_[index].tab == static_cast<int>(tab_)) {
+            indices.push_back(static_cast<int>(index));
+        }
+    }
+    return indices;
+}
+
+bool SettingsModel::SetTab(Tab tab) {
+    if (tab == tab_) {
+        return false;
+    }
+    tab_ = tab;
+    FocusFirst();
+    return true;
+}
+
 void SettingsModel::FocusFirst() {
     focus_ = -1;
-    for (std::size_t index = 0; index < rows_.size(); ++index) {
-        if (Focusable(rows_[index])) {
-            focus_ = static_cast<int>(index);
+    const std::vector<int> indices = TabRows();
+    for (const int index : indices) {
+        if (Focusable(rows_[static_cast<std::size_t>(index)])) {
+            focus_ = index;
             return;
         }
     }
@@ -204,19 +216,44 @@ bool SettingsModel::MoveFocus(int delta) {
     if (rows_.empty() || delta == 0) {
         return false;
     }
-    int index = focus_ < 0 ? 0 : focus_;
+
+    const std::vector<int> indices = TabRows();
+    if (indices.empty()) {
+        return false;
+    }
+
+    // Where the focus sits in this page's list, or the first entry.
+    auto position = std::find(indices.begin(), indices.end(), focus_);
+    int at = position == indices.end() ? 0 : static_cast<int>(position - indices.begin());
+
     const int step = delta > 0 ? 1 : -1;
     for (int remaining = std::abs(delta); remaining > 0; --remaining) {
-        int next = index;
+        int next = at;
         do {
             next += step;
-            if (next < 0 || next >= static_cast<int>(rows_.size())) {
-                return false;  // the ends do not wrap: the screen does not jump
+            if (next < 0 || next >= static_cast<int>(indices.size())) {
+                return false;  // the ends do not wrap: the page does not jump
             }
-        } while (!Focusable(rows_[static_cast<std::size_t>(next)]));
-        index = next;
+        } while (!Focusable(rows_[static_cast<std::size_t>(indices[static_cast<std::size_t>(next)])]));
+        at = next;
     }
-    focus_ = index;
+
+    focus_ = indices[static_cast<std::size_t>(at)];
+    return true;
+}
+
+bool SettingsModel::TogglePrayer(int rowIndex) {
+    if (rowIndex < 0 || rowIndex >= static_cast<int>(rows_.size())) {
+        return false;
+    }
+    Row& row = rows_[static_cast<std::size_t>(rowIndex)];
+    if (row.kind != RowKind::Prayer) {
+        return false;
+    }
+    const std::size_t index = static_cast<std::size_t>(std::stoi(row.id.substr(6)));
+    settings_.adhan.perPrayer[index] = !settings_.adhan.perPrayer[index];
+    changed_ = true;
+    SyncValues();
     return true;
 }
 
@@ -244,6 +281,17 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
         return true;
     }
 
+    if (row.kind == RowKind::Prayer) {
+        const std::size_t index = static_cast<std::size_t>(std::stoi(row.id.substr(6)));
+        const int next = std::clamp(settings_.adhan.minutesBefore[index] + kMinutesStep * delta, 0,
+                                    kMinutesMax);
+        if (next == settings_.adhan.minutesBefore[index]) {
+            return false;
+        }
+        settings_.adhan.minutesBefore[index] = next;
+        return true;
+    }
+
     if (row.kind == RowKind::Toggle) {
         if (row.id == "surface") {
             settings_.theme.light = !settings_.theme.light;
@@ -255,9 +303,6 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
             settings_.startup.startWithWindows = !settings_.startup.startWithWindows;
         } else if (row.id == "alwaysOnTop") {
             settings_.window.alwaysOnTop = !settings_.window.alwaysOnTop;
-        } else if (row.id.rfind("prayer", 0) == 0 && row.id.size() == 7) {
-            const std::size_t index = static_cast<std::size_t>(std::stoi(row.id.substr(6)));
-            settings_.adhan.perPrayer[index] = !settings_.adhan.perPrayer[index];
         } else {
             return false;
         }
@@ -273,10 +318,6 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
                 std::clamp(settings_.prayer.longitude + kCoordinateStep * delta, -180.0, 180.0);
         } else if (row.id == "volume") {
             settings_.adhan.volume = std::clamp(settings_.adhan.volume + 5 * delta, 0, 100);
-        } else if (row.id.rfind("before", 0) == 0) {
-            const std::size_t index = static_cast<std::size_t>(std::stoi(row.id.substr(6)));
-            settings_.adhan.minutesBefore[index] =
-                std::clamp(settings_.adhan.minutesBefore[index] + kMinutesStep * delta, 0, kMinutesMax);
         } else {
             return false;
         }
@@ -284,7 +325,6 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
     }
 
     if (row.kind == RowKind::Hue) {
-        // 360 means "the Windows accent", so the wheel ends where it starts.
         int current = settings_.theme.accentHue < 0.0
                           ? 360
                           : static_cast<int>(std::lround(settings_.theme.accentHue));
@@ -326,7 +366,7 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
         return true;
     }
 
-    return false;  // Section and Action rows have no value to move
+    return false;  // Action rows have no value to move
 }
 
 bool SettingsModel::Adjust(int delta) {
@@ -345,7 +385,8 @@ bool SettingsModel::Adjust(int delta) {
 bool SettingsModel::SetAccentFraction(float fraction) {
     const float clamped = std::clamp(fraction, 0.0f, 1.0f);
     const double hue = clamped >= 0.999f ? -1.0 : static_cast<double>(clamped) * 360.0;
-    if (std::abs(settings_.theme.accentHue - hue) < 0.5 || (hue < 0.0 && settings_.theme.accentHue < 0.0)) {
+    if (std::abs(settings_.theme.accentHue - hue) < 0.5 ||
+        (hue < 0.0 && settings_.theme.accentHue < 0.0)) {
         return false;
     }
     settings_.theme.accentHue = hue;

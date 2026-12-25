@@ -852,18 +852,12 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
     const SettingsLayout& layout = frame.settingsLayout;
     const Rect& shape = frame.layout.shape;
 
-    // The title, and a hairline under it so the list starts on a clear line.
+    // The title, and the page tabs under it.
     const Rect header{shape.left + settings::kPadding, shape.top,
                       shape.right - settings::kPadding - settings::kCloseSize,
                       shape.top + settings::kHeaderHeight};
     brush->SetColor(ToD2D(theme.textPrimary, 1.0f));
     target->DrawTextW(L"SETTINGS", 8, labelFormat_.Get(), ToD2D(header), brush);
-
-    brush->SetColor(ToD2D(theme.divider, 0.55f));
-    target->FillRectangle(
-        ToD2D(Rect{shape.left + settings::kPadding, layout.viewport.top - 0.5f,
-                   shape.right - settings::kPadding, layout.viewport.top + 0.5f}),
-        brush);
 
     // The close button: a drawn cross, no font glyph, so it stays crisp.
     {
@@ -876,48 +870,72 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                          D2D1::Point2F(close.left + inset, close.bottom - inset), brush, 1.5f);
     }
 
+    const int currentTab = static_cast<int>(model->CurrentTab());
+    for (std::size_t index = 0; index < layout.tabs.size(); ++index) {
+        const Rect& tab = layout.tabs[index];
+        const bool chosen = static_cast<int>(index) == currentTab;
+        const wchar_t* title = TabTitle(static_cast<Tab>(index));
+        const Rect text{tab.left, tab.top + 6.0f, tab.right, tab.bottom - 4.0f};
+        brush->SetColor(ToD2D(chosen ? theme.textPrimary : theme.textSecondary,
+                              chosen ? 1.0f : 0.7f));
+        target->DrawTextW(title, static_cast<UINT32>(std::wcslen(title)), chipFormat_.Get(),
+                          ToD2D(text), brush);
+    }
+    brush->SetColor(ToD2D(theme.accent, 0.95f));
+    target->FillRoundedRectangle(Rounded(layout.tabIndicator, 1.0f), brush);
+
     const std::vector<Row>& rows = model->Rows();
-    for (std::size_t index = 0; index < rows.size() && index < layout.rows.size(); ++index) {
-        const Rect& line = layout.rows[index];
-        // Rows scrolled past either edge are not drawn: the window is the clip.
-        if (line.bottom < layout.viewport.top || line.top > layout.viewport.bottom) {
-            continue;
+    for (std::size_t position = 0; position < layout.rows.size(); ++position) {
+        const Rect& line = layout.rows[position];
+        const Row& row = rows[static_cast<std::size_t>(layout.rowIndices[position])];
+        const int rowIndex = layout.rowIndices[position];
+
+        // The focused row gets a plate, the way a list does when the keyboard is
+        // somewhere: a fill and a line, so it reads at a glance.
+        if (rowIndex == frame.settingsFocus) {
+            brush->SetColor(ToD2D(theme.accent, 0.12f));
+            target->FillRoundedRectangle(Rounded(line, 7.0f), brush);
+            brush->SetColor(ToD2D(theme.accent, 0.55f));
+            target->DrawRoundedRectangle(Rounded(line.Inset(0.5f), 6.5f), brush, 1.0f);
         }
 
-        const Row& row = rows[index];
-
-        if (row.kind == RowKind::Section) {
-            const Rect title{line.left, line.top + 12.0f, line.right, line.bottom};
-            brush->SetColor(ToD2D(theme.textSecondary, 0.72f));
-            target->DrawTextW(SectionTitle(row.id), static_cast<UINT32>(
-                                                        std::wcslen(SectionTitle(row.id))),
-                              labelFormat_.Get(), ToD2D(title), brush);
-            continue;
-        }
-
-        // The focused row gets a soft plate, the way a list does when the
-        // keyboard is somewhere.
-        if (static_cast<int>(index) == frame.settingsFocus) {
-            brush->SetColor(ToD2D(theme.accent, 0.13f));
-            target->FillRoundedRectangle(Rounded(line.Inset(0.0f), 8.0f), brush);
-        }
-
-        // Text sits on the row's centre line: a rectangle the height of the type,
-        // not the height of the row, so the words line up with the controls.
-        constexpr float kTextHeight = 20.0f;
+        constexpr float kTextHeight = 18.0f;
         const Rect labelArea{line.left + 10.0f, line.CenterY() - kTextHeight * 0.5f,
-                             layout.values[index].left, line.CenterY() + kTextHeight * 0.5f};
+                             layout.values[position].left, line.CenterY() + kTextHeight * 0.5f};
         brush->SetColor(ToD2D(theme.textPrimary, 0.92f));
         const wchar_t* label = RowLabel(row.id);
         target->DrawTextW(label, static_cast<UINT32>(std::wcslen(label)), captionFormat_.Get(),
                           ToD2D(labelArea), brush);
 
-        const Rect& valueArea = layout.values[index];
-        const Rect& control = layout.controls[index];
+        const Rect& valueArea = layout.values[position];
+        const Rect& control = layout.controls[position];
         const std::wstring& value = row.display;
 
         switch (row.kind) {
-            case RowKind::Toggle: {
+            case RowKind::Toggle:
+            case RowKind::Prayer: {
+                // The lead time first, then the two buttons, then the switch.
+                if (row.kind == RowKind::Prayer) {
+                    const Rect number{valueArea.left, line.CenterY() - kTextHeight * 0.5f,
+                                      layout.secondary[position].left - 6.0f,
+                                      line.CenterY() + kTextHeight * 0.5f};
+                    brush->SetColor(ToD2D(theme.textPrimary, 0.95f));
+                    target->DrawTextW(value.c_str(), static_cast<UINT32>(value.size()),
+                                      captionRightFormat_.Get(), ToD2D(number), brush);
+
+                    const Rect& minus = layout.secondary[position];
+                    const Rect& plus = layout.tertiary[position];
+                    brush->SetColor(ToD2D(theme.textSecondary, 0.8f));
+                    target->DrawLine(D2D1::Point2F(minus.left + 7.0f, minus.CenterY()),
+                                     D2D1::Point2F(minus.right - 7.0f, minus.CenterY()), brush,
+                                     1.3f);
+                    target->DrawLine(D2D1::Point2F(plus.left + 7.0f, plus.CenterY()),
+                                     D2D1::Point2F(plus.right - 7.0f, plus.CenterY()), brush, 1.3f);
+                    target->DrawLine(D2D1::Point2F(plus.CenterX(), plus.top + 7.0f),
+                                     D2D1::Point2F(plus.CenterX(), plus.bottom - 7.0f), brush,
+                                     1.3f);
+                }
+
                 const bool on = row.value == "on";
                 brush->SetColor(ToD2D(on ? theme.accent : theme.controlFill, on ? 1.0f : 0.9f));
                 target->FillRoundedRectangle(Rounded(control, control.Height() * 0.5f), brush);
@@ -932,13 +950,13 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
             }
             case RowKind::Number:
             case RowKind::Time: {
-                // A minus and a plus, drawn as strokes.
-                const Rect& minus = layout.secondary[index];
+                const Rect& minus = layout.secondary[position];
                 brush->SetColor(ToD2D(theme.textSecondary, 0.85f));
                 target->DrawLine(D2D1::Point2F(minus.left + 7.0f, minus.CenterY()),
                                  D2D1::Point2F(minus.right - 7.0f, minus.CenterY()), brush, 1.4f);
                 target->DrawLine(D2D1::Point2F(control.left + 7.0f, control.CenterY()),
-                                 D2D1::Point2F(control.right - 7.0f, control.CenterY()), brush, 1.4f);
+                                 D2D1::Point2F(control.right - 7.0f, control.CenterY()), brush,
+                                 1.4f);
                 target->DrawLine(D2D1::Point2F(control.CenterX(), control.top + 7.0f),
                                  D2D1::Point2F(control.CenterX(), control.bottom - 7.0f), brush,
                                  1.4f);
@@ -951,17 +969,15 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                 break;
             }
             case RowKind::Hue: {
-                // The wheel, drawn as segments so the choice is visible before it
-                // is made, with a knob where the current hue sits.
                 constexpr int kSegments = 36;
                 const float segment = control.Width() / static_cast<float>(kSegments);
                 for (int segmentIndex = 0; segmentIndex < kSegments; ++segmentIndex) {
-                    const float hue = 360.0f * static_cast<float>(segmentIndex) /
-                                      static_cast<float>(kSegments);
-                    const Color colour = HueColor(hue);
-                    brush->SetColor(ToD2D(colour, 1.0f));
+                    const float hue =
+                        360.0f * static_cast<float>(segmentIndex) / static_cast<float>(kSegments);
+                    brush->SetColor(ToD2D(HueColor(hue), 1.0f));
                     const Rect piece{control.left + segment * static_cast<float>(segmentIndex),
-                                     control.top, control.left + segment * (segmentIndex + 1) + 0.5f,
+                                     control.top,
+                                     control.left + segment * (segmentIndex + 1) + 0.5f,
                                      control.bottom};
                     target->FillRectangle(ToD2D(piece), brush);
                 }
@@ -985,11 +1001,11 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
 
                 // A chevron, two strokes, pointing the way the list moves.
                 brush->SetColor(ToD2D(theme.textSecondary, 0.7f));
-                target->DrawLine(D2D1::Point2F(control.left + 8.0f, control.CenterY() - 4.0f),
-                                 D2D1::Point2F(control.left + 13.0f, control.CenterY()), brush,
+                target->DrawLine(D2D1::Point2F(control.left + 6.0f, control.CenterY() - 4.0f),
+                                 D2D1::Point2F(control.left + 11.0f, control.CenterY()), brush,
                                  1.4f);
-                target->DrawLine(D2D1::Point2F(control.left + 13.0f, control.CenterY()),
-                                 D2D1::Point2F(control.left + 8.0f, control.CenterY() + 4.0f),
+                target->DrawLine(D2D1::Point2F(control.left + 11.0f, control.CenterY()),
+                                 D2D1::Point2F(control.left + 6.0f, control.CenterY() + 4.0f),
                                  brush, 1.4f);
                 break;
             }
@@ -1006,7 +1022,6 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
         }
     }
 
-    // The scrollbar: only there when there is somewhere to go.
     if (layout.showScrollbar) {
         brush->SetColor(ToD2D(theme.track, 0.7f));
         target->FillRoundedRectangle(Rounded(layout.scrollTrack, 1.5f), brush);

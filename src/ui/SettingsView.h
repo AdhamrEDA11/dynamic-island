@@ -13,29 +13,35 @@ namespace settings {
 constexpr float kWidth = 384.0f;
 constexpr float kHeight = 520.0f;
 constexpr float kPadding = 20.0f;
-constexpr float kHeaderHeight = 56.0f;
-constexpr float kSectionHeight = 32.0f;
-constexpr float kRowHeight = 44.0f;
-constexpr float kSwitchWidth = 40.0f;
-constexpr float kSwitchHeight = 22.0f;
-constexpr float kStepButton = 26.0f;
-constexpr float kActionWidth = 108.0f;
-constexpr float kActionHeight = 28.0f;
+constexpr float kHeaderHeight = 52.0f;
+constexpr float kTabHeight = 36.0f;
+constexpr float kRowHeight = 34.0f;
+constexpr float kSwitchWidth = 38.0f;
+constexpr float kSwitchHeight = 21.0f;
+constexpr float kStepButton = 24.0f;
+constexpr float kActionWidth = 96.0f;
+constexpr float kActionHeight = 26.0f;
 constexpr float kSliderWidth = 140.0f;
 constexpr float kSliderHeight = 6.0f;
-constexpr float kCloseSize = 28.0f;
+constexpr float kCloseSize = 26.0f;
 constexpr float kScrollWidth = 3.0f;
-constexpr float kScrollInset = 8.0f;  // room from the shape's edge to the track
-constexpr float kValueWidth = 184.0f;
+constexpr float kScrollInset = 8.0f;
+constexpr float kValueWidth = 172.0f;
+constexpr float kWheelStep = 48.0f;
 }  // namespace settings
 
-// Where every line of the settings screen sits for one scroll position.
+// Where everything on the settings screen sits for one page and one scroll
+// position.
 //
-// The screen scrolls inside the island's own shape rather than opening a second
-// window: one window means one place that handles input, one animation and no
-// focus games between two windows.
+// The screen lives inside the island's own shape rather than in a second
+// window: one window means one place that handles input and no focus games
+// between two windows.
 struct SettingsLayout {
     Rect close;
+
+    // The page tabs, and the bar that marks the one on screen.
+    std::vector<Rect> tabs;
+    Rect tabIndicator;
 
     // The part of the screen the rows live in, and the strip they scroll within.
     Rect viewport;
@@ -44,11 +50,13 @@ struct SettingsLayout {
     Rect scrollTrack;
     Rect scrollThumb;
 
-    // One entry per model row, in the same order, in window coordinates.
+    // One entry per row of the page on screen, in the model's order.
+    std::vector<int> rowIndices;
     std::vector<Rect> rows;
     std::vector<Rect> values;     // the value column
     std::vector<Rect> controls;   // the switch, the slider, the plus, the button
-    std::vector<Rect> secondary;  // the minus side of a number row
+    std::vector<Rect> secondary;  // the minus side of a number, or of a prayer
+    std::vector<Rect> tertiary;   // the plus side of a prayer, next to its switch
 
     float contentHeight = 0.0f;
     float maxScroll = 0.0f;
@@ -56,7 +64,7 @@ struct SettingsLayout {
 
 // `window` is the whole settings shape, `scroll` the distance the rows are
 // pushed up. The result is clamped, so the caller can keep a scroll position
-// across resizes without checking it.
+// across page changes without checking it.
 SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, float scroll);
 
 // The furthest the rows can scroll for this layout; 0 when they all fit.
@@ -65,9 +73,11 @@ float ClampScroll(float scroll, const SettingsLayout& layout);
 // What a click landed on.
 struct SettingsHit {
     bool close = false;
+    int tab = -1;          // the page tab that was clicked
     int row = -1;          // index into the model's rows, -1 for nothing
-    bool onControl = false;  // the switch, the slider, the plus, the button
-    bool onSecondary = false;  // the minus side of a number row
+    bool onControl = false;    // the switch, the slider, the plus, the button
+    bool onSecondary = false;  // the minus side of a number
+    bool onTertiary = false;   // the plus beside a prayer's switch
     float fraction = 0.0f;     // on a slider: 0 at the left end, 1 at the right
 };
 
@@ -102,14 +112,15 @@ struct SettingsStep {
 
 SettingsStep StepForKey(SettingsKey key);
 
-// A click inside the screen: focuses the row under the pointer, and presses the
-// control it landed on. Clicking a switch or the plus or minus of a number
-// adjusts it; clicking a button asks the caller to run it.
+// A click inside the screen: focuses the row under the pointer, presses the
+// control it landed on, or changes the page.
 struct SettingsClickStep {
     bool close = false;
     bool handled = false;
+    int tab = -1;        // the page to switch to
     int focus = -1;      // row to focus, -1 to leave the focus alone
     int adjust = 0;
+    bool togglePrayer = false;
     bool activate = false;
     float hue = -1.0f;   // 0..1 when the accent slider was clicked
 };
@@ -117,12 +128,9 @@ struct SettingsClickStep {
 SettingsClickStep StepForClick(const SettingsModel& model, const SettingsLayout& layout,
                                Point point);
 
-// The words each row shows. Kept next to the layout so the drawing has no text
-// of its own and the tests can check that every row has one.
+// The words each row and each page shows. Kept next to the layout so the drawing
+// has no text of its own and the tests can check that everything has a label.
 const wchar_t* RowLabel(const std::string& id);
-const wchar_t* SectionTitle(const std::string& id);
-
-// How far one wheel notch scrolls the list.
-constexpr float kWheelStep = 48.0f;
+const wchar_t* TabTitle(Tab tab);
 
 }  // namespace di::ui

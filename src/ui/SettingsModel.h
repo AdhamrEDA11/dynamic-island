@@ -7,6 +7,17 @@
 
 namespace di::ui {
 
+// The screen's four pages. Each one is short enough to read without scrolling,
+// which is the point: a settings screen is browsed, not paged through.
+enum class Tab {
+    Appearance = 0,
+    Prayer = 1,
+    Adhan = 2,
+    App = 3,
+};
+
+constexpr int kTabCount = 4;
+
 // One line in the settings screen.
 enum class RowKind {
     Section,  // a heading; never focusable
@@ -16,6 +27,7 @@ enum class RowKind {
     Hue,      // the accent, as a position on a colour wheel
     Time,     // hours and minutes
     Action,   // a button that does something once
+    Prayer,   // a prayer: a switch for the reminder and its lead time
 };
 
 struct Row {
@@ -26,6 +38,8 @@ struct Row {
     std::wstring display;  // the same value in words a person reads
     std::vector<std::string> options;  // Choice rows only, in order
     int option = 0;      // Choice rows only
+    int number = 0;      // Prayer rows: the minutes before the prayer
+    int tab = 0;         // which page the row belongs to
 };
 
 // The settings screen as data: every row, its current value, and the keyboard.
@@ -40,6 +54,11 @@ public:
     const config::Settings& Settings() const { return settings_; }
     const std::vector<Row>& Rows() const { return rows_; }
 
+    // The page on screen, and the rows that belong to it, in order.
+    Tab CurrentTab() const { return tab_; }
+    bool SetTab(Tab tab);
+    std::vector<int> TabRows() const;
+
     // The row the keyboard is on, or -1 when nothing is focusable.
     int Focus() const { return focus_; }
     bool MoveFocus(int delta);  // down is +1, up is -1; skips headings
@@ -47,6 +66,10 @@ public:
 
     // Left is -1, right is +1. Returns true when the value changed.
     bool Adjust(int delta);
+
+    // Flips the switch of a prayer row, which is a separate target from the
+    // row's lead time.
+    bool TogglePrayer(int rowIndex);
 
     // Puts the accent at a point on the wheel, 0 at the first hue and 1 at the
     // Windows accent. Used by the slider, where the click decides the place.
@@ -72,6 +95,7 @@ private:
     config::Settings settings_;
     std::vector<Row> rows_;
     int focus_ = -1;
+    Tab tab_ = Tab::Appearance;
     bool changed_ = false;
 };
 

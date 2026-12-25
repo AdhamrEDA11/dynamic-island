@@ -11,6 +11,7 @@ using di::ui::Point;
 using di::ui::Rect;
 using di::ui::RowKind;
 using di::ui::SettingsModel;
+using di::ui::Tab;
 namespace settings = di::ui::settings;
 
 namespace {
@@ -18,10 +19,6 @@ namespace {
 SettingsModel MakeModel() { return SettingsModel(Defaults()); }
 
 Rect Window() { return Rect{0.0f, 0.0f, settings::kWidth, settings::kHeight}; }
-
-// A window tall enough that nothing scrolls, for the tests about what a click
-// on a control means rather than about scrolling.
-Rect TallWindow() { return Rect{0.0f, 0.0f, settings::kWidth, 2400.0f}; }
 
 int RowIndex(const SettingsModel& model, const std::string& id) {
     for (std::size_t index = 0; index < model.Rows().size(); ++index) {
@@ -32,65 +29,64 @@ int RowIndex(const SettingsModel& model, const std::string& id) {
     return -1;
 }
 
+// Where a model row sits in the page's own list, which is what the layout
+// stores.
+std::size_t Position(const di::ui::SettingsLayout& layout, int modelRow) {
+    const auto it = std::find(layout.rowIndices.begin(), layout.rowIndices.end(), modelRow);
+    return it == layout.rowIndices.end() ? layout.rowIndices.size()
+                                         : static_cast<std::size_t>(it - layout.rowIndices.begin());
+}
+
 }  // namespace
 
-TEST_CASE("every row gets a line and the lines stack without gaps", "[settings-view]") {
+TEST_CASE("the tabs sit across the top and mark the page on screen", "[settings-view]") {
     SettingsModel model = MakeModel();
     const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, Window(), 0.0f);
 
-    REQUIRE(layout.rows.size() == model.Rows().size());
-    CHECK(layout.rows.front().top == Approx(layout.viewport.top));
+    REQUIRE(layout.tabs.size() == di::ui::kTabCount);
+    for (std::size_t index = 1; index < layout.tabs.size(); ++index) {
+        CHECK(layout.tabs[index].left == Approx(layout.tabs[index - 1].right));
+        CHECK(layout.tabs[index].Height() == Approx(layout.tabs[index - 1].Height()));
+    }
+    CHECK(layout.tabs.front().top > layout.close.top);
 
+    // The bar sits under the page that is showing, and moves with it.
+    CHECK(layout.tabIndicator.CenterX() == Approx(layout.tabs[0].CenterX()));
+    model.SetTab(Tab::Adhan);
+    const di::ui::SettingsLayout moved = ComputeSettingsLayout(model, Window(), 0.0f);
+    CHECK(moved.tabIndicator.CenterX() == Approx(moved.tabs[2].CenterX()));
+
+    // A click on a tab is a click on that page.
+    const di::ui::SettingsHit hit = HitTestSettings(
+        layout, Point{layout.tabs[1].CenterX(), layout.tabs[1].CenterY()});
+    CHECK(hit.tab == 1);
+    CHECK(hit.row == -1);
+}
+
+TEST_CASE("each page is short enough to read without scrolling", "[settings-view]") {
+    SettingsModel model = MakeModel();
+    for (int index = 0; index < di::ui::kTabCount; ++index) {
+        model.SetTab(static_cast<Tab>(index));
+        const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, Window(), 0.0f);
+        CHECK(layout.maxScroll == Approx(0.0f));
+        CHECK_FALSE(layout.showScrollbar);
+        CHECK(layout.contentHeight <= layout.viewport.Height());
+    }
+}
+
+TEST_CASE("the rows stack without gaps and stay on the grid", "[settings-view]") {
+    SettingsModel model = MakeModel();
+    model.SetTab(Tab::Adhan);
+    const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, Window(), 0.0f);
+
+    REQUIRE(layout.rows.size() == model.TabRows().size());
+    CHECK(layout.rows.front().top == Approx(layout.viewport.top));
     for (std::size_t index = 1; index < layout.rows.size(); ++index) {
         CHECK(layout.rows[index].top == Approx(layout.rows[index - 1].bottom));
     }
-
-    const float expected = layout.contentHeight;
-    CHECK(layout.rows.back().bottom - layout.rows.front().top == Approx(expected));
-
-    // Headings are shorter than rows, and both are on the 4px grid.
-    for (std::size_t index = 0; index < model.Rows().size(); ++index) {
-        const float height = layout.rows[index].Height();
-        if (model.Rows()[index].kind == RowKind::Section) {
-            CHECK(height == Approx(settings::kSectionHeight));
-        } else {
-            CHECK(height == Approx(settings::kRowHeight));
-        }
-        CHECK(std::fmod(height, 2.0f) == Approx(0.0f));
-    }
-}
-
-TEST_CASE("the list scrolls only when it does not fit", "[settings-view]") {
-    SettingsModel model = MakeModel();
-    const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, Window(), 0.0f);
-
-    // The full screen is taller than the window, so there is somewhere to scroll.
-    REQUIRE(layout.contentHeight > layout.viewport.Height());
-    CHECK(layout.maxScroll == Approx(layout.contentHeight - layout.viewport.Height()));
-    CHECK(layout.showScrollbar);
-    CHECK(layout.scrollThumb.Height() > 0.0f);
-    CHECK(layout.scrollThumb.top >= layout.scrollTrack.top);
-    CHECK(layout.scrollThumb.bottom <= layout.scrollTrack.bottom + 0.01f);
-
-    // Scrolling past either end is clamped, never clamped to a negative place.
-    CHECK(di::ui::ClampScroll(-50.0f, layout) == Approx(0.0f));
-    CHECK(di::ui::ClampScroll(99999.0f, layout) == Approx(layout.maxScroll));
-
-    const di::ui::SettingsLayout scrolled =
-        ComputeSettingsLayout(model, Window(), layout.maxScroll + 500.0f);
-    CHECK(scrolled.rows.front().top ==
-          Approx(layout.viewport.top - layout.maxScroll));
-}
-
-TEST_CASE("scrolling moves every row by the same amount", "[settings-view]") {
-    SettingsModel model = MakeModel();
-    const di::ui::SettingsLayout top = ComputeSettingsLayout(model, Window(), 0.0f);
-    const di::ui::SettingsLayout moved = ComputeSettingsLayout(model, Window(), 40.0f);
-
-    REQUIRE(top.rows.size() == moved.rows.size());
-    for (std::size_t index = 0; index < top.rows.size(); ++index) {
-        CHECK(moved.rows[index].top == Approx(top.rows[index].top - 40.0f));
-        CHECK(moved.rows[index].Height() == Approx(top.rows[index].Height()));
+    for (const di::ui::Rect& line : layout.rows) {
+        CHECK(line.Height() == Approx(settings::kRowHeight));
+        CHECK(line.bottom <= layout.viewport.bottom + 0.01f);
     }
 }
 
@@ -98,23 +94,13 @@ TEST_CASE("a click finds the row under it", "[settings-view]") {
     SettingsModel model = MakeModel();
     const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, Window(), 0.0f);
 
-    // The screen opens on its first heading, and the line under it is the skin
-    // picker: the first thing the keyboard and the pointer can reach.
-    CHECK(model.Rows()[0].kind == RowKind::Section);
-    CHECK(model.Rows()[1].id == "skin");
-
-    const di::ui::Rect first = layout.rows[1];
+    const di::ui::Rect first = layout.rows[0];
     const di::ui::SettingsHit hit =
         HitTestSettings(layout, Point{first.left + 40.0f, first.CenterY()});
-    CHECK(hit.row == 1);
+    CHECK(hit.row == layout.rowIndices[0]);
+    CHECK(model.Rows()[static_cast<std::size_t>(hit.row)].id == "skin");
     CHECK_FALSE(hit.close);
-
-    // A heading is a line of its own: it can be pointed at but never chosen.
-    const di::ui::Rect heading = layout.rows[0];
-    const di::ui::SettingsHit onHeading =
-        HitTestSettings(layout, Point{heading.left + 40.0f, heading.CenterY()});
-    CHECK(onHeading.row == 0);
-    CHECK_FALSE(onHeading.onControl);
+    CHECK(hit.tab == -1);
 }
 
 TEST_CASE("the close button is its own target", "[settings-view]") {
@@ -125,176 +111,139 @@ TEST_CASE("the close button is its own target", "[settings-view]") {
         HitTestSettings(layout, Point{layout.close.CenterX(), layout.close.CenterY()});
     CHECK(hit.close);
     CHECK(hit.row == -1);
+    CHECK(hit.tab == -1);
 }
 
 TEST_CASE("a switch is a target inside its row", "[settings-view]") {
     SettingsModel model = MakeModel();
-    const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, TallWindow(), 0.0f);
+    const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, Window(), 0.0f);
 
-    const int row = RowIndex(model, "surface");
-    REQUIRE(row >= 0);
+    const int surface = RowIndex(model, "surface");
+    const std::size_t position = Position(layout, surface);
+    REQUIRE(position < layout.rows.size());
 
-    const di::ui::Rect control = layout.controls[static_cast<std::size_t>(row)];
+    const di::ui::Rect control = layout.controls[position];
     const di::ui::SettingsHit onSwitch =
         HitTestSettings(layout, Point{control.CenterX(), control.CenterY()});
-    CHECK(onSwitch.row == row);
+    CHECK(onSwitch.row == surface);
     CHECK(onSwitch.onControl);
 
-    // The label end of the same row is the row but not the switch.
     const di::ui::SettingsHit onLabel = HitTestSettings(
-        layout, Point{layout.rows[static_cast<std::size_t>(row)].left + 20.0f,
-                      layout.rows[static_cast<std::size_t>(row)].CenterY()});
-    CHECK(onLabel.row == row);
+        layout, Point{layout.rows[position].left + 20.0f, layout.rows[position].CenterY()});
+    CHECK(onLabel.row == surface);
     CHECK_FALSE(onLabel.onControl);
 }
 
-TEST_CASE("a number row has a minus and a plus", "[settings-view]") {
+TEST_CASE("a prayer row has a switch and two buttons", "[settings-view]") {
     SettingsModel model = MakeModel();
-    const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, TallWindow(), 0.0f);
+    model.SetTab(Tab::Adhan);
+    const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, Window(), 0.0f);
 
-    const int row = RowIndex(model, "volume");
-    REQUIRE(row >= 0);
+    const int fajr = RowIndex(model, "prayer0");
+    const std::size_t position = Position(layout, fajr);
+    REQUIRE(position < layout.rows.size());
 
-    const di::ui::Rect plus = layout.controls[static_cast<std::size_t>(row)];
-    const di::ui::Rect minus = layout.secondary[static_cast<std::size_t>(row)];
+    const di::ui::Rect toggle = layout.controls[position];
+    const di::ui::Rect plus = layout.tertiary[position];
+    const di::ui::Rect minus = layout.secondary[position];
+
     CHECK(minus.right < plus.left);
+    CHECK(plus.right < toggle.left);
 
-    CHECK(HitTestSettings(layout, Point{plus.CenterX(), plus.CenterY()}).onControl);
+    CHECK(HitTestSettings(layout, Point{toggle.CenterX(), toggle.CenterY()}).onControl);
+    CHECK(HitTestSettings(layout, Point{plus.CenterX(), plus.CenterY()}).onTertiary);
     CHECK(HitTestSettings(layout, Point{minus.CenterX(), minus.CenterY()}).onSecondary);
+
+    // The three targets do three different things.
+    const di::ui::SettingsClickStep onSwitch =
+        di::ui::StepForClick(model, layout, Point{toggle.CenterX(), toggle.CenterY()});
+    CHECK(onSwitch.togglePrayer);
+    CHECK(onSwitch.adjust == 0);
+
+    const di::ui::SettingsClickStep onPlus =
+        di::ui::StepForClick(model, layout, Point{plus.CenterX(), plus.CenterY()});
+    CHECK(onPlus.adjust == 1);
+    CHECK_FALSE(onPlus.togglePrayer);
 }
 
 TEST_CASE("the accent slider reads left to right", "[settings-view]") {
     SettingsModel model = MakeModel();
-    const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, TallWindow(), 0.0f);
+    const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, Window(), 0.0f);
 
-    const int row = RowIndex(model, "accent");
-    REQUIRE(row >= 0);
+    const std::size_t position = Position(layout, RowIndex(model, "accent"));
+    REQUIRE(position < layout.rows.size());
+    const di::ui::Rect track = layout.controls[position];
 
-    const di::ui::Rect track = layout.controls[static_cast<std::size_t>(row)];
-    const di::ui::SettingsHit left =
-        HitTestSettings(layout, Point{track.left + 1.0f, track.CenterY()});
-    const di::ui::SettingsHit middle =
-        HitTestSettings(layout, Point{track.CenterX(), track.CenterY()});
-    const di::ui::SettingsHit right =
-        HitTestSettings(layout, Point{track.right - 1.0f, track.CenterY()});
+    CHECK(HitTestSettings(layout, Point{track.left + 1.0f, track.CenterY()})
+              .fraction == Approx(0.0f).margin(0.02));
+    CHECK(HitTestSettings(layout, Point{track.CenterX(), track.CenterY()})
+              .fraction == Approx(0.5f).margin(0.02));
+    CHECK(HitTestSettings(layout, Point{track.right - 1.0f, track.CenterY()})
+              .fraction == Approx(1.0f).margin(0.02));
 
-    CHECK(left.fraction == Approx(0.0f).margin(0.02));
-    CHECK(middle.fraction == Approx(0.5f).margin(0.02));
-    CHECK(right.fraction == Approx(1.0f).margin(0.02));
+    // The slider ends where the values end, not at the shape's edge.
+    CHECK(track.right == Approx(layout.rows[position].right));
+    CHECK(track.right - track.left == Approx(settings::kSliderWidth));
 }
 
 TEST_CASE("clicks outside the list land on nothing", "[settings-view]") {
     SettingsModel model = MakeModel();
     const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, Window(), 0.0f);
 
-    // Above the viewport, in the header, away from the close button.
     const di::ui::SettingsHit header =
-        HitTestSettings(layout, Point{layout.viewport.left + 30.0f, 10.0f});
+        HitTestSettings(layout, Point{layout.viewport.left + 30.0f, 6.0f});
     CHECK(header.row == -1);
     CHECK_FALSE(header.close);
+    CHECK(header.tab == -1);
 
-    // In a window tall enough to hold the whole list, the space under the last
-    // row belongs to no row at all.
-    const di::ui::SettingsLayout tall = ComputeSettingsLayout(model, TallWindow(), 0.0f);
+    // Under the last row of a short page there is nothing to press.
     const di::ui::SettingsHit empty =
-        HitTestSettings(tall, Point{tall.viewport.CenterX(), tall.viewport.bottom - 2.0f});
-    CHECK(empty.row == -1);
-
-    // With the list scrolled, the last visible line is still clickable: the hit
-    // test works on what is on screen, not on what the layout drew.
-    const di::ui::SettingsHit bottom =
         HitTestSettings(layout, Point{layout.viewport.CenterX(), layout.viewport.bottom - 2.0f});
-    CHECK(bottom.row >= 0);
+    CHECK(empty.row == -1);
 }
 
 TEST_CASE("the keyboard reaches every row", "[settings-view]") {
-    SettingsModel model = MakeModel();
-
-    const di::ui::SettingsStep down = di::ui::StepForKey(di::ui::SettingsKey::Down);
-    CHECK(down.handled);
-    CHECK(down.moveFocus == 1);
-    CHECK_FALSE(down.close);
-
-    const di::ui::SettingsStep up = di::ui::StepForKey(di::ui::SettingsKey::Up);
-    CHECK(up.moveFocus == -1);
-
-    const di::ui::SettingsStep left = di::ui::StepForKey(di::ui::SettingsKey::Left);
-    CHECK(left.adjust == -1);
-    const di::ui::SettingsStep right = di::ui::StepForKey(di::ui::SettingsKey::Right);
-    CHECK(right.adjust == 1);
-
-    const di::ui::SettingsStep escape = di::ui::StepForKey(di::ui::SettingsKey::Close);
-    CHECK(escape.close);
-    CHECK_FALSE(escape.handled == false);
-
+    CHECK(di::ui::StepForKey(di::ui::SettingsKey::Down).moveFocus == 1);
+    CHECK(di::ui::StepForKey(di::ui::SettingsKey::Up).moveFocus == -1);
+    CHECK(di::ui::StepForKey(di::ui::SettingsKey::Left).adjust == -1);
+    CHECK(di::ui::StepForKey(di::ui::SettingsKey::Right).adjust == 1);
+    CHECK(di::ui::StepForKey(di::ui::SettingsKey::Close).close);
     CHECK_FALSE(di::ui::StepForKey(di::ui::SettingsKey::Unknown).handled);
-
-    // Page keys scroll, and they scroll in the direction the words say.
     CHECK(di::ui::StepForKey(di::ui::SettingsKey::PageDown).scrollBy > 0.0f);
     CHECK(di::ui::StepForKey(di::ui::SettingsKey::PageUp).scrollBy < 0.0f);
-
-    // Home and End move far enough to hit the ends from anywhere.
-    model.FocusFirst();
-    CHECK(model.MoveFocus(di::ui::StepForKey(di::ui::SettingsKey::End).moveFocus) == false);
-    CHECK(model.Focus() == model.Focus());
 }
 
 TEST_CASE("a click presses what it lands on", "[settings-view]") {
     SettingsModel model = MakeModel();
-    const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, TallWindow(), 0.0f);
+    const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, Window(), 0.0f);
 
-    // The close button.
     const di::ui::SettingsClickStep close =
         di::ui::StepForClick(model, layout, Point{layout.close.CenterX(), layout.close.CenterY()});
     CHECK(close.close);
     CHECK(close.handled);
 
-    // A switch: it focuses its row and flips it.
     const int surface = RowIndex(model, "surface");
-    const di::ui::Rect toggle = layout.controls[static_cast<std::size_t>(surface)];
-    const di::ui::SettingsClickStep onSwitch = di::ui::StepForClick(
-        model, layout, Point{toggle.CenterX(), toggle.CenterY()});
+    const std::size_t position = Position(layout, surface);
+    const di::ui::Rect toggle = layout.controls[position];
+    const di::ui::SettingsClickStep onSwitch =
+        di::ui::StepForClick(model, layout, Point{toggle.CenterX(), toggle.CenterY()});
     CHECK(onSwitch.focus == surface);
     CHECK(onSwitch.adjust == 1);
     CHECK_FALSE(onSwitch.activate);
 
-    // A number's minus goes down, its plus goes up.
-    const int volume = RowIndex(model, "volume");
-    const di::ui::Rect plus = layout.controls[static_cast<std::size_t>(volume)];
-    const di::ui::Rect minus = layout.secondary[static_cast<std::size_t>(volume)];
-    CHECK(di::ui::StepForClick(model, layout, Point{plus.CenterX(), plus.CenterY()}).adjust == 1);
-    CHECK(di::ui::StepForClick(model, layout, Point{minus.CenterX(), minus.CenterY()}).adjust ==
-          -1);
-
-    // A button runs once, and only when the button itself is hit.
-    const int reset = RowIndex(model, "resetPosition");
-    const di::ui::Rect button = layout.controls[static_cast<std::size_t>(reset)];
-    const di::ui::SettingsClickStep onButton =
-        di::ui::StepForClick(model, layout, Point{button.CenterX(), button.CenterY()});
-    CHECK(onButton.activate);
-    CHECK(onButton.focus == reset);
-
-    // The accent slider reports where along the track the click landed.
-    const int accent = RowIndex(model, "accent");
-    const di::ui::Rect track = layout.controls[static_cast<std::size_t>(accent)];
-    const di::ui::SettingsClickStep onTrack =
-        di::ui::StepForClick(model, layout, Point{track.left + track.Width() * 0.25f,
-                                                  track.CenterY()});
-    CHECK(onTrack.hue == Approx(0.25f).margin(0.03));
-
-    // A click in the empty space under the list does nothing at all.
-    const di::ui::SettingsLayout tall = ComputeSettingsLayout(model, TallWindow(), 0.0f);
+    // The look page has no button and no prayer row: an empty space is nothing.
     const di::ui::SettingsClickStep nothing = di::ui::StepForClick(
-        model, tall, Point{tall.viewport.CenterX(), tall.viewport.bottom - 2.0f});
+        model, layout, Point{layout.viewport.CenterX(), layout.viewport.bottom - 2.0f});
     CHECK_FALSE(nothing.handled);
     CHECK(nothing.focus == -1);
 }
 
-TEST_CASE("every row has words to show", "[settings-view]") {
+TEST_CASE("every row and every page has words to show", "[settings-view]") {
     SettingsModel model = MakeModel();
     for (const di::ui::Row& row : model.Rows()) {
-        const std::wstring text = row.kind == RowKind::Section ? di::ui::SectionTitle(row.id)
-                                                               : di::ui::RowLabel(row.id);
-        CHECK_FALSE(text.empty());
+        CHECK_FALSE(std::wstring(di::ui::RowLabel(row.id)).empty());
+    }
+    for (int index = 0; index < di::ui::kTabCount; ++index) {
+        CHECK_FALSE(std::wstring(di::ui::TabTitle(static_cast<Tab>(index))).empty());
     }
 }

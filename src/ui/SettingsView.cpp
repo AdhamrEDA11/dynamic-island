@@ -11,10 +11,6 @@ bool Contains(const Rect& rect, Point point) {
            point.y < rect.bottom;
 }
 
-float RowHeight(RowKind kind) {
-    return kind == RowKind::Section ? settings::kSectionHeight : settings::kRowHeight;
-}
-
 }  // namespace
 
 SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, float scroll) {
@@ -25,97 +21,107 @@ SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, fl
                         window.right - settings::kPadding,
                         window.top + (settings::kHeaderHeight + settings::kCloseSize) * 0.5f};
 
+    // The four pages, evenly spread across the width, with a bar under the one
+    // that is showing.
+    const float tabWidth = (window.Width() - 2.0f * settings::kPadding) / kTabCount;
+    const float tabTop = window.top + settings::kHeaderHeight;
+    for (int index = 0; index < kTabCount; ++index) {
+        layout.tabs.push_back(Rect{window.left + settings::kPadding + tabWidth * index, tabTop,
+                                   window.left + settings::kPadding + tabWidth * (index + 1),
+                                   tabTop + settings::kTabHeight});
+    }
+    const int currentTab = static_cast<int>(model.CurrentTab());
+    if (currentTab >= 0 && currentTab < static_cast<int>(layout.tabs.size())) {
+        const Rect& tab = layout.tabs[static_cast<std::size_t>(currentTab)];
+        layout.tabIndicator = Rect{tab.left + 6.0f, tab.bottom - 2.0f, tab.right - 6.0f,
+                                   tab.bottom};
+    }
+
     layout.viewport = Rect{window.left + settings::kPadding,
-                           window.top + settings::kHeaderHeight,
+                           tabTop + settings::kTabHeight,
                            window.right - settings::kPadding,
                            window.bottom - settings::kPadding};
 
-    float content = 0.0f;
-    for (const Row& row : model.Rows()) {
-        content += RowHeight(row.kind);
-    }
-    layout.contentHeight = content;
-    layout.maxScroll = std::max(0.0f, content - layout.viewport.Height());
+    layout.rowIndices = model.TabRows();
+    layout.contentHeight = settings::kRowHeight * static_cast<float>(layout.rowIndices.size());
+    layout.maxScroll = std::max(0.0f, layout.contentHeight - layout.viewport.Height());
 
     const float offset = std::clamp(scroll, 0.0f, layout.maxScroll);
 
-    layout.rows.reserve(model.Rows().size());
-    layout.values.resize(model.Rows().size());
-    layout.controls.resize(model.Rows().size());
-    layout.secondary.resize(model.Rows().size());
+    layout.rows.reserve(layout.rowIndices.size());
+    layout.values.resize(layout.rowIndices.size());
+    layout.controls.resize(layout.rowIndices.size());
+    layout.secondary.resize(layout.rowIndices.size());
+    layout.tertiary.resize(layout.rowIndices.size());
 
     float y = layout.viewport.top - offset;
-    for (std::size_t index = 0; index < model.Rows().size(); ++index) {
-        const Row& row = model.Rows()[index];
-        const float height = RowHeight(row.kind);
-        const Rect line{layout.viewport.left, y, layout.viewport.right, y + height};
+    for (std::size_t position = 0; position < layout.rowIndices.size(); ++position) {
+        const Row& row = model.Rows()[static_cast<std::size_t>(layout.rowIndices[position])];
+        const Rect line{layout.viewport.left, y, layout.viewport.right, y + settings::kRowHeight};
         layout.rows.push_back(line);
-        y += height;
-
-        if (row.kind == RowKind::Section) {
-            continue;
-        }
+        y += settings::kRowHeight;
 
         const float middle = line.CenterY();
-        layout.values[index] = Rect{line.right - settings::kValueWidth, line.top,
-                                    line.right - settings::kPadding, line.bottom};
+        layout.values[position] = Rect{line.right - settings::kValueWidth, line.top,
+                                       line.right - settings::kPadding, line.bottom};
 
         switch (row.kind) {
-            case RowKind::Toggle: {
-                layout.controls[index] = Rect{
+            case RowKind::Toggle:
+                layout.controls[position] = Rect{
                     line.right - settings::kSwitchWidth, middle - settings::kSwitchHeight * 0.5f,
                     line.right, middle + settings::kSwitchHeight * 0.5f};
                 break;
-            }
-            case RowKind::Number: {
-                layout.controls[index] = Rect{line.right - settings::kStepButton,
-                                              middle - settings::kStepButton * 0.5f, line.right,
-                                              middle + settings::kStepButton * 0.5f};
-                layout.secondary[index] =
+            case RowKind::Prayer:
+                // The switch at the end, then the lead time and its two buttons
+                // before it, so the row reads left to right as name, time, on.
+                layout.controls[position] = Rect{
+                    line.right - settings::kSwitchWidth, middle - settings::kSwitchHeight * 0.5f,
+                    line.right, middle + settings::kSwitchHeight * 0.5f};
+                layout.tertiary[position] = Rect{
+                    layout.controls[position].left - 6.0f - settings::kStepButton,
+                    middle - settings::kStepButton * 0.5f,
+                    layout.controls[position].left - 6.0f,
+                    middle + settings::kStepButton * 0.5f};
+                layout.secondary[position] = Rect{
+                    layout.tertiary[position].left - 6.0f - settings::kStepButton,
+                    middle - settings::kStepButton * 0.5f, layout.tertiary[position].left - 6.0f,
+                    middle + settings::kStepButton * 0.5f};
+                break;
+            case RowKind::Number:
+            case RowKind::Time:
+                layout.controls[position] = Rect{line.right - settings::kStepButton,
+                                                 middle - settings::kStepButton * 0.5f, line.right,
+                                                 middle + settings::kStepButton * 0.5f};
+                layout.secondary[position] =
                     Rect{line.right - settings::kStepButton * 2.0f - 6.0f,
                          middle - settings::kStepButton * 0.5f,
                          line.right - settings::kStepButton - 6.0f,
                          middle + settings::kStepButton * 0.5f};
                 break;
-            }
-            case RowKind::Hue: {
-                layout.controls[index] = Rect{
+            case RowKind::Hue:
+                layout.controls[position] = Rect{
                     line.right - settings::kSliderWidth, middle - settings::kSliderHeight * 0.5f,
                     line.right, middle + settings::kSliderHeight * 0.5f};
                 break;
-            }
-            case RowKind::Choice: {
-                layout.controls[index] = Rect{line.right - 24.0f, middle - 12.0f, line.right,
-                                              middle + 12.0f};
+            case RowKind::Choice:
+                layout.controls[position] =
+                    Rect{line.right - 20.0f, middle - 10.0f, line.right, middle + 10.0f};
                 break;
-            }
-            case RowKind::Action: {
-                layout.controls[index] = Rect{line.right - settings::kActionWidth,
-                                              middle - settings::kActionHeight * 0.5f, line.right,
-                                              middle + settings::kActionHeight * 0.5f};
+            case RowKind::Action:
+                layout.controls[position] = Rect{line.right - settings::kActionWidth,
+                                                 middle - settings::kActionHeight * 0.5f,
+                                                 line.right,
+                                                 middle + settings::kActionHeight * 0.5f};
                 break;
-            }
-            case RowKind::Time: {
-                layout.controls[index] = Rect{line.right - settings::kStepButton,
-                                              middle - settings::kStepButton * 0.5f, line.right,
-                                              middle + settings::kStepButton * 0.5f};
-                layout.secondary[index] =
-                    Rect{line.right - settings::kStepButton * 2.0f - 6.0f,
-                         middle - settings::kStepButton * 0.5f,
-                         line.right - settings::kStepButton - 6.0f,
-                         middle + settings::kStepButton * 0.5f};
-                break;
-            }
             case RowKind::Section:
                 break;
         }
     }
 
-    // A thumb that shows how much of the list is on screen, and where.
+    // A thumb that shows how much of the page is on screen, and where.
     layout.showScrollbar = layout.maxScroll > 0.0f;
     if (layout.showScrollbar) {
-        layout.scrollTrack = Rect{window.right - settings::kScrollInset,
-                                  layout.viewport.top,
+        layout.scrollTrack = Rect{window.right - settings::kScrollInset, layout.viewport.top,
                                   window.right - settings::kScrollInset + settings::kScrollWidth,
                                   layout.viewport.bottom};
         const float visible = layout.viewport.Height();
@@ -124,8 +130,8 @@ SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, fl
         const float travel = layout.scrollTrack.Height() - thumbHeight;
         const float position = layout.maxScroll > 0.0f ? offset / layout.maxScroll : 0.0f;
         const float top = layout.scrollTrack.top + travel * position;
-        layout.scrollThumb = Rect{layout.scrollTrack.left, top, layout.scrollTrack.right,
-                                  top + thumbHeight};
+        layout.scrollThumb =
+            Rect{layout.scrollTrack.left, top, layout.scrollTrack.right, top + thumbHeight};
     }
 
     return layout;
@@ -142,90 +148,71 @@ SettingsHit HitTestSettings(const SettingsLayout& layout, Point point) {
         return hit;
     }
 
+    for (std::size_t index = 0; index < layout.tabs.size(); ++index) {
+        if (Contains(layout.tabs[index], point)) {
+            hit.tab = static_cast<int>(index);
+            return hit;
+        }
+    }
+
     // Rows are clipped to the viewport: a row scrolled past the edge is not there
     // to click, even though its rectangle still exists.
     if (!Contains(layout.viewport, point)) {
         return hit;
     }
 
-    for (std::size_t index = 0; index < layout.rows.size(); ++index) {
-        if (!Contains(layout.rows[index], point)) {
+    for (std::size_t position = 0; position < layout.rows.size(); ++position) {
+        if (!Contains(layout.rows[position], point)) {
             continue;
         }
-        hit.row = static_cast<int>(index);
-        hit.onControl = index < layout.controls.size() && Contains(layout.controls[index], point);
+        hit.row = layout.rowIndices[position];
+        hit.onControl =
+            position < layout.controls.size() && Contains(layout.controls[position], point);
         hit.onSecondary =
-            index < layout.secondary.size() && Contains(layout.secondary[index], point);
-        if (hit.onControl && index < layout.controls.size() &&
-            layout.controls[index].Width() > settings::kSliderWidth - 0.5f) {
-            const Rect& track = layout.controls[index];
-            hit.fraction = std::clamp((point.x - track.left) / std::max(1.0f, track.Width()), 0.0f,
-                                      1.0f);
+            position < layout.secondary.size() && Contains(layout.secondary[position], point);
+        hit.onTertiary =
+            position < layout.tertiary.size() && Contains(layout.tertiary[position], point);
+        if (hit.onControl && position < layout.controls.size() &&
+            layout.controls[position].Width() > settings::kSliderWidth - 0.5f) {
+            const Rect& track = layout.controls[position];
+            hit.fraction =
+                std::clamp((point.x - track.left) / std::max(1.0f, track.Width()), 0.0f, 1.0f);
         }
         return hit;
     }
     return hit;
 }
 
-}  // namespace di::ui
-
-namespace di::ui {
-namespace {
-
-// Every row's words, in the order the model builds them. The ids are stable so
-// a settings file never depends on this table.
-struct LabelEntry {
-    const char* id;
-    const wchar_t* label;
-};
-
-constexpr LabelEntry kLabels[] = {
-    {"skin", L"SURFACE"},
-    {"surface", L"LIGHT SURFACE"},
-    {"accent", L"ACCENT"},
-    {"method", L"CALCULATION"},
-    {"asr", L"ASR SCHOOL"},
-    {"highLatitude", L"HIGH LATITUDE"},
-    {"latitude", L"LATITUDE"},
-    {"longitude", L"LONGITUDE"},
-    {"adhanEnabled", L"REMINDERS"},
-    {"prayer0", L"FAJR"},
-    {"prayer1", L"SUNRISE"},
-    {"prayer2", L"DHUHR"},
-    {"prayer3", L"ASR"},
-    {"prayer4", L"MAGHRIB"},
-    {"prayer5", L"ISHA"},
-    {"before0", L"FAJR, MINUTES BEFORE"},
-    {"before1", L"SUNRISE, MINUTES BEFORE"},
-    {"before2", L"DHUHR, MINUTES BEFORE"},
-    {"before3", L"ASR, MINUTES BEFORE"},
-    {"before4", L"MAGHRIB, MINUTES BEFORE"},
-    {"before5", L"ISHA, MINUTES BEFORE"},
-    {"volume", L"VOLUME"},
-    {"quietHours", L"QUIET HOURS"},
-    {"quietStart", L"QUIET FROM"},
-    {"quietEnd", L"QUIET UNTIL"},
-    {"testSound", L"TEST THE ADHAN"},
-    {"startWithWindows", L"START WITH WINDOWS"},
-    {"alwaysOnTop", L"ALWAYS ON TOP"},
-    {"resetPosition", L"RESET POSITION"},
-};
-
-struct SectionEntry {
-    const char* id;
-    const wchar_t* title;
-};
-
-constexpr SectionEntry kSections[] = {
-    {"appearance", L"APPEARANCE"},
-    {"prayer", L"PRAYER TIMES"},
-    {"adhan", L"ADHAN"},
-    {"app", L"THIS ISLAND"},
-};
-
-}  // namespace
-
 const wchar_t* RowLabel(const std::string& id) {
+    struct LabelEntry {
+        const char* id;
+        const wchar_t* label;
+    };
+    static constexpr LabelEntry kLabels[] = {
+        {"skin", L"SURFACE"},
+        {"surface", L"LIGHT SURFACE"},
+        {"accent", L"ACCENT"},
+        {"method", L"CALCULATION"},
+        {"asr", L"ASR SCHOOL"},
+        {"highLatitude", L"HIGH LATITUDE"},
+        {"latitude", L"LATITUDE"},
+        {"longitude", L"LONGITUDE"},
+        {"adhanEnabled", L"REMINDERS"},
+        {"prayer0", L"FAJR"},
+        {"prayer1", L"SUNRISE"},
+        {"prayer2", L"DHUHR"},
+        {"prayer3", L"ASR"},
+        {"prayer4", L"MAGHRIB"},
+        {"prayer5", L"ISHA"},
+        {"volume", L"VOLUME"},
+        {"quietHours", L"QUIET HOURS"},
+        {"quietStart", L"QUIET FROM"},
+        {"quietEnd", L"QUIET UNTIL"},
+        {"testSound", L"TEST THE ADHAN"},
+        {"startWithWindows", L"START WITH WINDOWS"},
+        {"alwaysOnTop", L"ALWAYS ON TOP"},
+        {"resetPosition", L"RESET POSITION"},
+    };
     for (const LabelEntry& entry : kLabels) {
         if (id == entry.id) {
             return entry.label;
@@ -234,11 +221,16 @@ const wchar_t* RowLabel(const std::string& id) {
     return L"";
 }
 
-const wchar_t* SectionTitle(const std::string& id) {
-    for (const SectionEntry& entry : kSections) {
-        if (id == entry.id) {
-            return entry.title;
-        }
+const wchar_t* TabTitle(Tab tab) {
+    switch (tab) {
+        case Tab::Appearance:
+            return L"Look";
+        case Tab::Prayer:
+            return L"Prayer";
+        case Tab::Adhan:
+            return L"Adhan";
+        case Tab::App:
+            return L"App";
     }
     return L"";
 }
@@ -260,10 +252,10 @@ SettingsStep StepForKey(SettingsKey key) {
             step.adjust = 1;
             break;
         case SettingsKey::PageUp:
-            step.scrollBy = -kWheelStep * 3.0f;
+            step.scrollBy = -settings::kWheelStep * 3.0f;
             break;
         case SettingsKey::PageDown:
-            step.scrollBy = kWheelStep * 3.0f;
+            step.scrollBy = settings::kWheelStep * 3.0f;
             break;
         case SettingsKey::Home:
             step.moveFocus = -1000;  // clamped by the model to the first row
@@ -293,6 +285,11 @@ SettingsClickStep StepForClick(const SettingsModel& model, const SettingsLayout&
         step.handled = true;
         return step;
     }
+    if (hit.tab >= 0) {
+        step.tab = hit.tab;
+        step.handled = true;
+        return step;
+    }
     if (hit.row < 0) {
         return step;
     }
@@ -304,6 +301,15 @@ SettingsClickStep StepForClick(const SettingsModel& model, const SettingsLayout&
     switch (row.kind) {
         case RowKind::Toggle:
             step.adjust = 1;
+            break;
+        case RowKind::Prayer:
+            if (hit.onControl) {
+                step.togglePrayer = true;
+            } else if (hit.onSecondary) {
+                step.adjust = -1;
+            } else if (hit.onTertiary) {
+                step.adjust = 1;
+            }
             break;
         case RowKind::Number:
         case RowKind::Time:

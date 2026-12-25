@@ -968,8 +968,19 @@ bool App::HandleSettingsClick(float x, float y) {
         return false;
     }
 
+    if (step.tab >= 0) {
+        settingsModel_.SetTab(static_cast<ui::Tab>(step.tab));
+        settingsFocus_ = settingsModel_.Focus();
+        settingsScroll_ = 0.0f;
+        RenderFrame();
+        return true;
+    }
+
     if (step.focus >= 0) {
         settingsFocus_ = step.focus;
+    }
+    if (step.togglePrayer) {
+        settingsModel_.TogglePrayer(step.focus);
     }
     if (step.adjust != 0) {
         settingsModel_.Adjust(step.adjust);
@@ -1049,6 +1060,8 @@ bool App::HandleSettingsKey(unsigned int key) {
         const ui::Row& row = settingsModel_.Rows()[static_cast<std::size_t>(settingsFocus_)];
         if (row.kind == ui::RowKind::Toggle || row.kind == ui::RowKind::Choice) {
             settingsModel_.Adjust(1);
+        } else if (row.kind == ui::RowKind::Prayer) {
+            settingsModel_.TogglePrayer(settingsFocus_);
         } else if (row.id == "testSound") {
             PlayTestAdhan();
         } else if (row.id == "resetPosition") {
