@@ -43,6 +43,8 @@ add_library(dynamic_island_core STATIC
     src/platform/MediaSessionsWinRt.cpp
     src/platform/Monitors.cpp
     src/platform/Tray.cpp
+    src/prayer/PrayerTimes.cpp
+    src/prayer/Solar.cpp
     src/ui/Animation.cpp
     src/ui/Layout.cpp
     src/ui/MediaView.cpp
