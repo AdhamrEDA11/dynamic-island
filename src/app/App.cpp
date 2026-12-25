@@ -2032,7 +2032,9 @@ int App::RunSelfTest() {
         }
     }
     const std::string volumeText = settingsModel_.Find("volume")->value;
-    settingsModel_.Adjust(1);
+    // Down rather than up: the volume starts at its maximum, where going up
+    // changes nothing and would look like a failure of the saving.
+    settingsModel_.Adjust(-1);
     ApplySettingsChange();
     PumpFor(120);
     const config::LoadOutcome afterVolume = config::Load(configPath_);
