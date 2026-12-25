@@ -36,8 +36,10 @@ jobs:
         shell: pwsh
         run: |
           $exe = "build\bin\Release\DynamicIsland.exe"
-          & $exe --self-test
-          $code = $LASTEXITCODE
+          # The program is a window application, so PowerShell's & returns
+          # before it exits. Start-Process waits and keeps its exit code.
+          $process = Start-Process -FilePath $exe -ArgumentList "--self-test" -PassThru -Wait
+          $code = $process.ExitCode
           $log = Join-Path $env:APPDATA "DynamicIsland\dynamic-island.log"
           if (Test-Path $log) {
             Write-Host "---- dynamic-island.log ----"
