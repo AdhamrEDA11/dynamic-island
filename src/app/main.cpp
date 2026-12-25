@@ -20,7 +20,7 @@ namespace {
 // per user" means here.
 constexpr wchar_t kInstanceMutex[] = L"Local\\DynamicIsland.SingleInstance";
 
-const wchar_t* DescribeLoadStatus(di::config::LoadStatus status) {
+const char* DescribeLoadStatus(di::config::LoadStatus status) {
     switch (status) {
         case di::config::LoadStatus::Loaded:
             return "loaded settings from";
