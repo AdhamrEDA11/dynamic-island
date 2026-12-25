@@ -27,6 +27,32 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure -V
 
+      # The unit tests never touch Windows, so this step runs the built program
+      # itself and asks it to prove the parts that only exist on a desktop:
+      # the window, dragging with real input, the tray icon's pixels, the menu
+      # and the theme reaching the screen. Exit code 8 means the runner has no
+      # interactive desktop, which is reported rather than hidden.
+      - name: Self test on a real desktop
+        shell: pwsh
+        run: |
+          $exe = "build\bin\Release\DynamicIsland.exe"
+          & $exe --self-test
+          $code = $LASTEXITCODE
+          $log = Join-Path $env:APPDATA "DynamicIsland\dynamic-island.log"
+          if (Test-Path $log) {
+            Write-Host "---- dynamic-island.log ----"
+            Get-Content $log -Tail 80
+          }
+          if ($code -eq 8) {
+            Write-Warning "The runner has no interactive desktop; dragging could not be checked here."
+            exit 0
+          }
+          if ($code -ne 0) {
+            Write-Error "The self test failed with exit code $code."
+            exit $code
+          }
+          Write-Host "The self test passed."
+
       - name: Render the preview images
         run: |
           New-Item -ItemType Directory -Force -Path build\previews | Out-Null

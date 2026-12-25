@@ -37,6 +37,32 @@ void LayeredSurface::ReleaseSurface() {
     dpi_ = 0;
 }
 
+bool LayeredSurface::ReadPixel(int x, int y, unsigned long* argb) const {
+    if (bitmap_.Get() == nullptr || argb == nullptr || x < 0 || y < 0 || x >= width_ || y >= height_) {
+        return false;
+    }
+
+    WICRect area{x, y, 1, 1};
+    Com<IWICBitmapLock> lock;
+    if (FAILED(bitmap_->Lock(&area, WICBitmapLockRead, lock.Put()))) {
+        return false;
+    }
+
+    UINT size = 0;
+    BYTE* data = nullptr;
+    if (FAILED(lock->GetDataPointer(&size, &data)) || data == nullptr || size < 4) {
+        return false;
+    }
+
+    // WIC gives BGRA in memory; report it as ARGB.
+    const auto blue = static_cast<unsigned long>(data[0]);
+    const auto green = static_cast<unsigned long>(data[1]);
+    const auto red = static_cast<unsigned long>(data[2]);
+    const auto alpha = static_cast<unsigned long>(data[3]);
+    *argb = (alpha << 24) | (red << 16) | (green << 8) | blue;
+    return true;
+}
+
 void LayeredSurface::Release() {
     ReleaseSurface();
     imaging_ = nullptr;

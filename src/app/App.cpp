@@ -5,6 +5,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <set>
+#include <vector>
 #include <cstdio>
 #include <cwchar>
 #include <iterator>
@@ -89,8 +92,10 @@ std::string Narrow(const std::wstring& text) {
 
 }  // namespace
 
-App::App(config::Settings settings, std::filesystem::path configPath)
-    : settings_(std::move(settings)), configPath_(std::move(configPath)) {}
+App::App(config::Settings settings, std::filesystem::path configPath, bool selfTest)
+    : settings_(std::move(settings)),
+      configPath_(std::move(configPath)),
+      selfTest_(selfTest) {}
 
 App::~App() {
     // Stop listening before anything it could report into goes away.
@@ -198,8 +203,9 @@ bool App::Create() {
     mediaController_->Refresh();
 
     // The settings file is the source of truth for autostart; the registry is
-    // brought in line with it, which also repairs a moved executable.
-    if (settings_.startup.startWithWindows != platform::IsStartWithWindowsEnabled()) {
+    // brought in line with it, which also repairs a moved executable. A self test
+    // never touches the machine.
+    if (!selfTest_ && settings_.startup.startWithWindows != platform::IsStartWithWindowsEnabled()) {
         SetStartWithWindows(settings_.startup.startWithWindows);
     }
 
@@ -878,10 +884,10 @@ void App::ApplyTheme() {
                    : ", accent hue " + std::to_string(static_cast<int>(settings_.theme.accentHue))));
 }
 
-void App::ShowTrayMenu() {
+HMENU App::BuildMenu() {
     HMENU menu = CreatePopupMenu();
     if (menu == nullptr) {
-        return;
+        return nullptr;
     }
 
     const bool visible = IsWindowVisible(window_) != FALSE;
@@ -928,6 +934,15 @@ void App::ShowTrayMenu() {
     AppendMenuW(menu, MF_STRING, kTrayTestAdhan, L"Test the adhan");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kTrayExit, L"Exit");
+
+    return menu;
+}
+
+void App::ShowTrayMenu() {
+    HMENU menu = BuildMenu();
+    if (menu == nullptr) {
+        return;
+    }
 
     POINT cursor{};
     GetCursorPos(&cursor);
@@ -1377,6 +1392,201 @@ void App::OnResume() {
     RefreshPrayerTimes();
     CheckReminders();
     RenderFrame();
+}
+
+void App::PumpFor(int milliseconds) {
+    const DWORD end = GetTickCount() + static_cast<DWORD>(milliseconds);
+    MSG message{};
+    while (GetTickCount() < end) {
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE) != FALSE) {
+            TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+        Sleep(5);
+    }
+}
+
+bool App::SelfTestDrag(const RECT& before) {
+    const int centerX = (before.left + before.right) / 2;
+    const int centerY = (before.top + before.bottom) / 2;
+
+    if (SetCursorPos(centerX, centerY) == FALSE) {
+        Log::Warning("self-test: the pointer cannot be moved; there is no interactive desktop");
+        return false;
+    }
+
+    POINT cursor{};
+    GetCursorPos(&cursor);
+    if (cursor.x != centerX || cursor.y != centerY) {
+        Log::Warning("self-test: the pointer did not move; the desktop is not interactive");
+        return false;
+    }
+
+    INPUT press{};
+    press.type = INPUT_MOUSE;
+    press.mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
+    SendInput(1, &press, sizeof(INPUT));
+    PumpFor(80);
+
+    for (int step = 0; step < 12; ++step) {
+        INPUT move{};
+        move.type = INPUT_MOUSE;
+        move.mi.dx = 5;
+        move.mi.dy = 0;
+        move.mi.dwFlags = MOUSEEVENTF_MOVE;
+        SendInput(1, &move, sizeof(INPUT));
+        PumpFor(30);
+    }
+
+    INPUT release{};
+    release.type = INPUT_MOUSE;
+    release.mi.dwFlags = MOUSEEVENTF_LEFTUP;
+    SendInput(1, &release, sizeof(INPUT));
+    PumpFor(150);
+    return true;
+}
+
+int App::RunSelfTest() {
+    Log::Info("self-test: starting");
+
+    RECT before{};
+    if (window_ == nullptr || GetWindowRect(window_, &before) == FALSE) {
+        Log::Error("self-test: there is no window");
+        return 2;
+    }
+    Log::Info("self-test: window " + std::to_string(before.left) + "," + std::to_string(before.top) +
+              " " + std::to_string(before.right - before.left) + "x" +
+              std::to_string(before.bottom - before.top) + ", visible " +
+              (IsWindowVisible(window_) != FALSE ? "yes" : "no"));
+    if (IsWindowVisible(window_) == FALSE) {
+        Log::Error("self-test: the window is not visible");
+        return 2;
+    }
+
+    // 1. Dragging with real input.
+    if (!SelfTestDrag(before)) {
+        return 8;  // no interactive desktop: not a failure of the widget
+    }
+    RECT after{};
+    GetWindowRect(window_, &after);
+    const int movedX = after.left - before.left;
+    Log::Info("self-test: the window moved " + std::to_string(movedX) + " px");
+    if (movedX <= 0) {
+        Log::Error("self-test: dragging did not move the window");
+        return 3;
+    }
+
+    // 2. The tray icon.
+    if (!tray_.IsAdded()) {
+        Log::Error("self-test: the tray icon was not added");
+        return 4;
+    }
+    const HICON icon = static_cast<HICON>(tray_.IconHandle());
+    ICONINFO iconInfo{};
+    if (icon == nullptr || GetIconInfo(icon, &iconInfo) == FALSE) {
+        Log::Error("self-test: the tray icon has no image");
+        return 5;
+    }
+
+    BITMAP bitmap{};
+    if (GetObjectW(iconInfo.hbmColor, sizeof(bitmap), &bitmap) == 0 || bitmap.bmWidth <= 0) {
+        if (iconInfo.hbmColor != nullptr) {
+            DeleteObject(iconInfo.hbmColor);
+        }
+        if (iconInfo.hbmMask != nullptr) {
+            DeleteObject(iconInfo.hbmMask);
+        }
+        Log::Error("self-test: the tray icon's colour bitmap cannot be read");
+        return 5;
+    }
+
+    BITMAPINFO info{};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = bitmap.bmWidth;
+    info.bmiHeader.biHeight = -bitmap.bmHeight;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+
+    std::vector<std::uint32_t> pixels(static_cast<std::size_t>(bitmap.bmWidth) *
+                                      static_cast<std::size_t>(bitmap.bmHeight));
+    HDC screen = GetDC(nullptr);
+    const int rows = GetDIBits(screen, iconInfo.hbmColor, 0, static_cast<UINT>(bitmap.bmHeight),
+                               pixels.data(), &info, DIB_RGB_COLORS);
+    ReleaseDC(nullptr, screen);
+
+    if (iconInfo.hbmColor != nullptr) {
+        DeleteObject(iconInfo.hbmColor);
+    }
+    if (iconInfo.hbmMask != nullptr) {
+        DeleteObject(iconInfo.hbmMask);
+    }
+    if (rows == 0) {
+        Log::Error("self-test: the tray icon's pixels cannot be read");
+        return 5;
+    }
+
+    std::size_t visible = 0;
+    std::set<std::uint32_t> colours;
+    for (const std::uint32_t pixel : pixels) {
+        const std::uint32_t alpha = (pixel >> 24) & 0xFFu;
+        if (alpha > 8) {
+            ++visible;
+            colours.insert(pixel & 0x00FFFFFFu);
+        }
+    }
+    Log::Info("self-test: tray icon " + std::to_string(bitmap.bmWidth) + "px, " +
+              std::to_string(visible) + " visible pixels, " + std::to_string(colours.size()) +
+              " colours");
+    if (visible == 0) {
+        Log::Error("self-test: the tray icon is fully transparent");
+        return 5;
+    }
+    if (colours.size() < 2) {
+        Log::Error("self-test: the tray icon is one flat colour");
+        return 5;
+    }
+
+    // 3. The menu the right click opens.
+    HMENU menu = BuildMenu();
+    if (menu == nullptr) {
+        Log::Error("self-test: the menu could not be built");
+        return 6;
+    }
+    const int items = GetMenuItemCount(menu);
+    DestroyMenu(menu);
+    Log::Info("self-test: the menu has " + std::to_string(items) + " items");
+    if (items < 4) {
+        Log::Error("self-test: the menu is empty");
+        return 6;
+    }
+
+    // 4. The theme reaches the pixels.
+    unsigned long darkPixel = 0;
+    if (!surface_.ReadPixel(surface_.Width() / 2, surface_.Height() / 2, &darkPixel)) {
+        Log::Error("self-test: the drawn frame cannot be read back");
+        return 7;
+    }
+
+    settings_.theme.light = !settings_.theme.light;
+    ApplyTheme();
+    RenderFrame();
+    unsigned long lightPixel = 0;
+    if (!surface_.ReadPixel(surface_.Width() / 2, surface_.Height() / 2, &lightPixel)) {
+        Log::Error("self-test: the drawn frame cannot be read back");
+        return 7;
+    }
+    Log::Info("self-test: surface pixel " + Hex(darkPixel) + " became " + Hex(lightPixel));
+    settings_.theme.light = !settings_.theme.light;
+    ApplyTheme();
+    RenderFrame();
+    if (darkPixel == lightPixel) {
+        Log::Error("self-test: changing the theme did not change the drawing");
+        return 7;
+    }
+
+    Log::Info("self-test: everything held");
+    return 0;
 }
 
 void App::PersistSettings() {

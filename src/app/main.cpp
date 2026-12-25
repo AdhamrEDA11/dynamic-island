@@ -22,6 +22,17 @@ namespace {
 // per user" means here.
 constexpr wchar_t kInstanceMutex[] = L"Local\\DynamicIsland.SingleInstance";
 
+// --self-test drives the widget on this desktop, proves what it can and exits
+// with a code per check. It never touches the settings file or the Run key.
+constexpr wchar_t kSelfTestFlag[] = L"--self-test";
+
+bool HasSelfTestFlag(PWSTR commandLine) {
+    if (commandLine == nullptr) {
+        return false;
+    }
+    return std::wstring(commandLine).find(kSelfTestFlag) != std::wstring::npos;
+}
+
 const char* DescribeLoadStatus(di::config::LoadStatus status) {
     switch (status) {
         case di::config::LoadStatus::Loaded:
@@ -39,8 +50,9 @@ const char* DescribeLoadStatus(di::config::LoadStatus status) {
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previousInstance, PWSTR commandLine, int showCommand) {
     UNREFERENCED_PARAMETER(instance);
     UNREFERENCED_PARAMETER(previousInstance);
-    UNREFERENCED_PARAMETER(commandLine);
     UNREFERENCED_PARAMETER(showCommand);
+
+    const bool selfTest = HasSelfTestFlag(commandLine);
 
     const bool dpiAware = di::platform::EnablePerMonitorDpiAwareness();
 
@@ -71,7 +83,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previousInstance, PWSTR comman
     }
 
     di::SingleInstance singleInstance;
-    if (!singleInstance.Acquire(kInstanceMutex)) {
+    if (!selfTest && !singleInstance.Acquire(kInstanceMutex)) {
         di::Log::Info("another instance is already running; activating it and exiting");
         di::SingleInstance::ActivateExistingWindow(di::App::kWindowClass);
         di::Log::Shutdown();
@@ -83,7 +95,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previousInstance, PWSTR comman
 
     di::Log::Info("starting DynamicIsland");
 
-    di::App app(outcome.settings, configPath);
+    // A self test runs against defaults and leaves the user's files alone.
+    di::App app(outcome.settings, selfTest ? std::filesystem::path{} : configPath, selfTest);
     if (!app.Create()) {
         di::Log::Error("the island could not be created; exiting");
         di::Log::Shutdown();
@@ -93,7 +106,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previousInstance, PWSTR comman
         return 1;
     }
 
-    const int exitCode = app.Run();
+    const int exitCode = selfTest ? app.RunSelfTest() : app.Run();
 
     di::Log::Info("exiting with code " + std::to_string(exitCode));
     di::Log::Shutdown();

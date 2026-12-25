@@ -37,7 +37,9 @@ public:
     static constexpr wchar_t kWindowClass[] = L"DynamicIsland.Window";
     static constexpr wchar_t kWindowTitle[] = L"Dynamic Island";
 
-    App(config::Settings settings, std::filesystem::path configPath);
+    // `selfTest` runs the widget without touching the machine: no Run key, no
+    // settings file, and the checks in RunSelfTest() instead of the message loop.
+    App(config::Settings settings, std::filesystem::path configPath, bool selfTest = false);
     ~App();
 
     App(const App&) = delete;
@@ -48,6 +50,18 @@ public:
 
     // Runs the message loop until the island exits. Returns the process exit code.
     int Run();
+
+    // Drives the island on a real desktop and reports what actually happened:
+    // the window, a drag with real input, the tray icon's pixels, the menu and
+    // the theme reaching the screen. Returns 0 when everything held, and a
+    // distinct code per failure so CI says which one broke.
+    int RunSelfTest();
+
+    // Drains the message queue for a while, so posted input is actually handled
+    // while the self test waits.
+    void PumpFor(int milliseconds);
+    // Moves the real pointer and presses the real button over the island.
+    bool SelfTestDrag(const RECT& before);
 
 private:
     static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
@@ -82,6 +96,9 @@ private:
 
     void AddTrayIcon();
     void ShowTrayMenu();
+    // Builds the island's menu. Separated from showing it so the self test can
+    // check what it contains without opening a modal popup.
+    HMENU BuildMenu();
     void HandleTrayCommand(int command);
     void ToggleVisibility();
     void OpenSettingsFile();
@@ -169,6 +186,7 @@ private:
 
     bool presentFailed_ = false;
     bool settingsPersisted_ = false;
+    bool selfTest_ = false;
 };
 
 }  // namespace di

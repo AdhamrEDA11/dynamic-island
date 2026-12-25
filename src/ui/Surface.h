@@ -36,6 +36,10 @@ public:
 
     void Release();
 
+    // Reads one pixel of the last drawn frame as 0xAARRGGBB. Used by the self
+    // test to prove that a change of theme actually reaches the pixels.
+    bool ReadPixel(int x, int y, unsigned long* argb) const;
+
     int Width() const { return width_; }
     int Height() const { return height_; }
 

@@ -31,6 +31,9 @@ public:
 
     bool IsAdded() const { return added_; }
 
+    // The icon Windows was given, for the self test to inspect.
+    void* IconHandle() const { return icon_; }
+
 private:
     void* icon_ = nullptr;
     void* owner_ = nullptr;
