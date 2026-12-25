@@ -38,6 +38,11 @@ struct Frame {
     // The prayer half: the next prayer, the day's six times and the countdown the
     // pill shows. Sample times by default so a frame always has something to draw.
     PrayerView prayer = SamplePrayerView();
+
+    // What the appearance strip shows as chosen.
+    std::string skinKey = "midnight";
+    bool lightSurface = false;
+    double accentHue = -1.0;
 };
 
 // One measured line of text, ready to draw.
@@ -94,6 +99,8 @@ private:
                         const PanelLayout& layout);
     void DrawArtwork(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame,
                      const Rect& area);
+    void DrawAppearanceStrip(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
+                             const Frame& frame, const PanelLayout& layout);
     void DrawTransportGlyph(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Rect& circle,
                             bool playing);
 

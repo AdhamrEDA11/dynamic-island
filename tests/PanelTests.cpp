@@ -297,3 +297,46 @@ TEST_CASE("themes differ in surface, mode and accent", "[theme]") {
     }
     CHECK(di::ui::AllSkins().size() >= 5);
 }
+
+TEST_CASE("the panel carries its own appearance strip", "[panel]") {
+    const IslandLayout island = OpenPanel();
+    const PanelLayout layout = di::ui::ComputePanelLayout(island, SingleSession(true));
+
+    CHECK(layout.skinSwatches.size() == di::ui::AllSkins().size());
+    CHECK(layout.accentSwatches.size() == di::ui::AllAccents().size());
+    CHECK(layout.lightToggle.Width() > 0.0f);
+
+    // Below the day's times, inside the panel, and the three groups in order.
+    for (const Rect& swatch : layout.skinSwatches) {
+        CHECK(Inside(island.shape, swatch));
+        CHECK(swatch.top > layout.prayerRows.back().bottom);
+    }
+    for (const Rect& dot : layout.accentSwatches) {
+        CHECK(Inside(island.shape, dot));
+    }
+    CHECK(layout.skinSwatches.back().right < layout.lightToggle.left);
+    CHECK(layout.lightToggle.right < layout.accentSwatches.front().left);
+}
+
+TEST_CASE("each swatch is hit as itself", "[panel]") {
+    const IslandLayout island = OpenPanel();
+    const PanelLayout layout = di::ui::ComputePanelLayout(island, SingleSession(true));
+
+    for (std::size_t i = 0; i < layout.skinSwatches.size(); ++i) {
+        const PanelHit hit = di::ui::HitTestPanel(
+            layout, Point{layout.skinSwatches[i].CenterX(), layout.skinSwatches[i].CenterY()});
+        CHECK(hit.target == PanelTarget::SkinSwatch);
+        CHECK(hit.chipIndex == i);
+    }
+
+    const PanelHit toggle = di::ui::HitTestPanel(
+        layout, Point{layout.lightToggle.CenterX(), layout.lightToggle.CenterY()});
+    CHECK(toggle.target == PanelTarget::LightToggle);
+
+    for (std::size_t i = 0; i < layout.accentSwatches.size(); ++i) {
+        const PanelHit hit = di::ui::HitTestPanel(
+            layout, Point{layout.accentSwatches[i].CenterX(), layout.accentSwatches[i].CenterY()});
+        CHECK(hit.target == PanelTarget::AccentSwatch);
+        CHECK(hit.chipIndex == i);
+    }
+}

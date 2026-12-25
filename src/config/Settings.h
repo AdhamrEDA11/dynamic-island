@@ -27,7 +27,7 @@ struct WindowSettings {
     int collapsedWidth = 224;
     int collapsedHeight = 40;
     int expandedWidth = 392;
-    int expandedHeight = 236;
+    int expandedHeight = 272;
     bool alwaysOnTop = true;
     WindowPosition position{};
 
@@ -92,7 +92,7 @@ struct LoggingSettings {
 
 // Everything the application persists between runs.
 struct Settings {
-    int schemaVersion = 3;
+    int schemaVersion = 4;
     WindowSettings window{};
     StartupSettings startup{};
     PrayerSettings prayer{};

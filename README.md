@@ -70,7 +70,7 @@ Shipped in Phase 1.
 
 ### Look
 
-- Five surface palettes - midnight, graphite, ocean, plum and ember - each in a dark glass version and a light paper one, chosen from the tray menu and remembered.
+- Five surface palettes - midnight, graphite, ocean, plum and ember - each in a dark glass version and a light paper one. They are picked from a strip at the bottom of the panel itself: a swatch per skin, a sun or crescent for the light surface, and a dot per accent. The tray menu and a right click on the island offer the same choices, so the tray icon is never the only way in.
 - A free accent colour: follow Windows, or pick a hue, which the island uses for the progress line, the playing marker and the next prayer. Everything else stays neutral so the accent is the only colour on screen.
 - The theme is applied the moment it is picked, and the whole island is re-rendered from the same code the previews come from.
 
@@ -158,12 +158,12 @@ Everything the island remembers lives in one readable JSON file. Sizes are in DI
 
 ```json
 {
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "window": {
     "collapsedWidth": 224,
     "collapsedHeight": 40,
     "expandedWidth": 392,
-    "expandedHeight": 236,
+    "expandedHeight": 272,
     "alwaysOnTop": true,
     "position": {
       "saved": false,

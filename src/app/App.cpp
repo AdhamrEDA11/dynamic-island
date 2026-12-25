@@ -39,19 +39,7 @@ constexpr int kTraySkinBase = 1100;
 constexpr int kTrayLightSurface = 1200;
 constexpr int kTrayAccentBase = 1300;
 
-struct AccentChoice {
-    const wchar_t* name;
-    double hue;  // negative means the Windows accent
-};
 
-constexpr AccentChoice kAccents[] = {
-    {L"System accent", -1.0},
-    {L"Blue", 218.0},
-    {L"Teal", 185.0},
-    {L"Green", 140.0},
-    {L"Amber", 40.0},
-    {L"Rose", 335.0},
-};
 constexpr int kTraySettings = 1002;
 constexpr int kTrayStartWithWindows = 1003;
 constexpr int kTrayAdhanSound = 1005;
@@ -356,6 +344,12 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             OnLeftButtonUp();
             return 0;
 
+        case WM_RBUTTONUP:
+            // The same menu the tray icon opens, on the island itself: the tray
+            // icon is not always there to click.
+            ShowTrayMenu();
+            return 0;
+
         case WM_CAPTURECHANGED:
             if (dragging_) {
                 EndDrag();
@@ -466,6 +460,9 @@ ui::Frame App::BuildFrame() const {
     frame.layout = ui::ComputeIslandLayout(metrics_, progress_.Value());
     frame.theme = theme_;
     frame.hovered = hovered_;
+    frame.skinKey = settings_.theme.skin;
+    frame.lightSurface = settings_.theme.light;
+    frame.accentHue = settings_.theme.accentHue;
     if (!clockText_.empty()) {
         frame.clock = clockText_;
     }
@@ -908,12 +905,13 @@ void App::ShowTrayMenu() {
 
         HMENU accentMenu = CreatePopupMenu();
         if (accentMenu != nullptr) {
-            for (std::size_t i = 0; i < std::size(kAccents); ++i) {
-                const bool chosen = (settings_.theme.accentHue < 0.0) == (kAccents[i].hue < 0.0) &&
-                                    (kAccents[i].hue < 0.0 ||
-                                     std::abs(settings_.theme.accentHue - kAccents[i].hue) < 1.0);
+            const std::vector<ui::AccentChoice>& accents = ui::AllAccents();
+            for (std::size_t i = 0; i < accents.size(); ++i) {
+                const bool chosen = (settings_.theme.accentHue < 0.0) == (accents[i].hue < 0.0) &&
+                                    (accents[i].hue < 0.0 ||
+                                     std::abs(settings_.theme.accentHue - accents[i].hue) < 1.0);
                 AppendMenuW(accentMenu, MF_STRING | (chosen ? MF_CHECKED : 0),
-                            static_cast<UINT_PTR>(kTrayAccentBase) + i, kAccents[i].name);
+                            static_cast<UINT_PTR>(kTrayAccentBase) + i, accents[i].name);
             }
             AppendMenuW(themeMenu, MF_POPUP, reinterpret_cast<UINT_PTR>(accentMenu), L"Accent colour");
         }
@@ -1002,9 +1000,9 @@ void App::HandleTrayCommand(int command) {
                 break;
             }
             if (command >= kTrayAccentBase &&
-                command < kTrayAccentBase + static_cast<int>(std::size(kAccents))) {
+                command < kTrayAccentBase + static_cast<int>(ui::AllAccents().size())) {
                 settings_.theme.accentHue =
-                    kAccents[static_cast<std::size_t>(command - kTrayAccentBase)].hue;
+                    ui::AllAccents()[static_cast<std::size_t>(command - kTrayAccentBase)].hue;
                 ApplyTheme();
                 PersistSettings();
                 RenderFrame();
@@ -1154,6 +1152,33 @@ bool App::HandlePanelClick() {
             const std::vector<media::SessionState>& sessions = mediaController_->Sessions();
             if (hit.chipIndex < sessions.size()) {
                 mediaController_->SelectSession(sessions[hit.chipIndex].id);
+            }
+            break;
+        }
+        case ui::PanelTarget::SkinSwatch: {
+            const std::vector<ui::Skin>& skins = ui::AllSkins();
+            if (hit.chipIndex < skins.size()) {
+                settings_.theme.skin = skins[hit.chipIndex].key;
+                ApplyTheme();
+                PersistSettings();
+                Log::Info("theme skin is now " + settings_.theme.skin);
+            }
+            break;
+        }
+        case ui::PanelTarget::LightToggle:
+            settings_.theme.light = !settings_.theme.light;
+            ApplyTheme();
+            PersistSettings();
+            Log::Info(std::string("theme is now ") + (settings_.theme.light ? "light" : "dark"));
+            break;
+        case ui::PanelTarget::AccentSwatch: {
+            const std::vector<ui::AccentChoice>& accents = ui::AllAccents();
+            if (hit.chipIndex < accents.size()) {
+                settings_.theme.accentHue = accents[hit.chipIndex].hue;
+                ApplyTheme();
+                PersistSettings();
+                Log::Info("theme accent hue is now " +
+                          std::to_string(settings_.theme.accentHue));
             }
             break;
         }

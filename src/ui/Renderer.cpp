@@ -575,12 +575,25 @@ void Renderer::DrawArtwork(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brus
     }
 
     // No artwork, or artwork that would not decode: a quiet placeholder that still
-    // holds the layout, rather than a hole.
+    // holds the layout, with a note drawn in it so the empty state reads as
+    // deliberate rather than as a missing picture.
     brush->SetColor(ToD2D(frame.theme.placeholderStrong, opacity));
     target->FillRoundedRectangle(Rounded(area, panel::kArtworkRadius), brush);
     brush->SetColor(ToD2D(frame.theme.placeholder, opacity));
     target->DrawRoundedRectangle(Rounded(area.Inset(0.75f), panel::kArtworkRadius - 0.75f), brush,
                                  1.0f);
+
+    const float centerX = area.CenterX();
+    const float centerY = area.CenterY();
+    brush->SetColor(ToD2D(frame.theme.textSecondary, opacity * 0.45f));
+    target->FillEllipse(D2D1::Ellipse(D2D1::Point2F(centerX - 4.0f, centerY + 4.0f), 4.0f, 3.2f),
+                        brush);
+    target->FillRectangle(D2D1::RectF(centerX, centerY + 4.0f - 14.0f, centerX + 2.0f,
+                                      centerY + 4.0f),
+                          brush);
+    target->FillRectangle(D2D1::RectF(centerX + 1.0f, centerY - 10.0f, centerX + 9.0f,
+                                      centerY - 7.0f),
+                          brush);
 }
 
 void Renderer::DrawTransportGlyph(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
@@ -793,6 +806,83 @@ void Renderer::DrawPanelContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush*
                               opacity * (entry.isNext ? 1.0f : 0.7f * textAlpha + 0.2f)));
         target->DrawTextW(entry.time.c_str(), static_cast<UINT32>(entry.time.size()),
                           captionRightFormat_.Get(), ToD2D(textArea), brush);
+    }
+
+    DrawAppearanceStrip(target, brush, frame, layout);
+}
+
+void Renderer::DrawAppearanceStrip(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
+                                   const Frame& frame, const PanelLayout& layout) {
+    const float opacity = frame.layout.expandedContent;
+    const Theme& theme = frame.theme;
+
+    // One swatch per skin, filled with that skin's own surface so the choice is
+    // visible before it is made.
+    const std::vector<Skin>& skins = AllSkins();
+    for (std::size_t i = 0; i < layout.skinSwatches.size() && i < skins.size(); ++i) {
+        const Rect& swatch = layout.skinSwatches[i];
+        ThemeRequest request;
+        request.skin = skins[i].key;
+        request.light = frame.lightSurface;
+        request.accentHue = frame.accentHue;
+        const Theme preview = ThemeFor(request);
+
+        brush->SetColor(ToD2D(preview.surfaceTop, opacity));
+        target->FillRoundedRectangle(Rounded(swatch, 5.0f), brush);
+
+        const bool chosen = frame.skinKey == skins[i].key;
+        brush->SetColor(ToD2D(chosen ? theme.accent : theme.border, opacity * (chosen ? 1.0f : 1.3f)));
+        target->DrawRoundedRectangle(Rounded(swatch.Inset(0.5f), 4.5f), brush,
+                                     chosen ? 1.6f : 1.0f);
+    }
+
+    // The light switch: a sun when the light surface is on, a crescent when it is
+    // not, so the state is legible without a label.
+    if (layout.lightToggle.Width() > 0.0f) {
+        brush->SetColor(ToD2D(frame.lightSurface ? theme.accent : theme.controlFill, opacity));
+        target->FillRoundedRectangle(Rounded(layout.lightToggle, layout.lightToggle.Height() * 0.5f),
+                                     brush);
+
+        const float centerX = layout.lightToggle.CenterX();
+        const float centerY = layout.lightToggle.CenterY();
+        if (frame.lightSurface) {
+            brush->SetColor(ToD2D(theme.surfaceBottom, opacity));
+            target->FillEllipse(D2D1::Ellipse(D2D1::Point2F(centerX, centerY), 3.6f, 3.6f), brush);
+        } else {
+            brush->SetColor(ToD2D(theme.textSecondary, opacity * 0.9f));
+            target->SetTransform(D2D1::Matrix3x2F::Translation(centerX + 1.0f, centerY) *
+                                 D2D1::Matrix3x2F::Scale(0.62f, 0.62f));
+            target->FillGeometry(moonGlyph_.Get(), brush);
+            target->SetTransform(D2D1::Matrix3x2F::Identity());
+        }
+    }
+
+    // The accent dots, in the colours they would produce.
+    const std::vector<AccentChoice>& accents = AllAccents();
+    for (std::size_t i = 0; i < layout.accentSwatches.size() && i < accents.size(); ++i) {
+        const Rect& dot = layout.accentSwatches[i];
+        ThemeRequest request;
+        request.skin = frame.skinKey;
+        request.light = frame.lightSurface;
+        request.accentHue = accents[i].hue;
+        const Color colour = accents[i].hue < 0.0 ? theme.accent : ThemeFor(request).accent;
+
+        brush->SetColor(ToD2D(colour, opacity));
+        target->FillEllipse(
+            D2D1::Ellipse(D2D1::Point2F(dot.CenterX(), dot.CenterY()), dot.Width() * 0.5f,
+                          dot.Height() * 0.5f),
+            brush);
+
+        const bool chosen = (frame.accentHue < 0.0) == (accents[i].hue < 0.0) &&
+                            (accents[i].hue < 0.0 ||
+                             std::abs(frame.accentHue - accents[i].hue) < 1.0);
+        if (chosen) {
+            brush->SetColor(ToD2D(theme.textPrimary, opacity * 0.9f));
+            target->DrawEllipse(
+                D2D1::Ellipse(D2D1::Point2F(dot.CenterX(), dot.CenterY()),
+                              dot.Width() * 0.5f + 2.0f, dot.Height() * 0.5f + 2.0f),
+                brush, 1.2f);
+        }
     }
 }
 

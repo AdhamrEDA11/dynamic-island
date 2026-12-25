@@ -55,7 +55,7 @@ void WriteAll(const std::filesystem::path& path, const std::string& text) {
 TEST_CASE("defaults describe a visible island at the top of the screen", "[settings]") {
     const di::config::Settings defaults = di::config::Defaults();
 
-    CHECK(defaults.schemaVersion == 3);
+    CHECK(defaults.schemaVersion == 4);
     CHECK(defaults.window.collapsedWidth > 0);
     CHECK(defaults.window.collapsedHeight > 0);
     CHECK(defaults.window.expandedWidth > defaults.window.collapsedWidth);
@@ -104,6 +104,10 @@ TEST_CASE("the prayer block survives a round-trip and a bad value", "[settings]"
 })");
     const di::config::LoadOutcome patched = di::config::Load(path);
     CHECK(patched.settings.prayer.method == "karachi");
+    // A file from before version 4 takes the taller panel, so the appearance strip
+    // is not clipped, and is upgraded in memory.
+    CHECK(patched.settings.window.expandedHeight == di::config::Defaults().window.expandedHeight);
+    CHECK(patched.settings.schemaVersion == 4);
     CHECK(patched.settings.prayer.longitude == Approx(31.5));
     CHECK(patched.settings.prayer.latitude == Approx(di::config::Defaults().prayer.latitude));
 }

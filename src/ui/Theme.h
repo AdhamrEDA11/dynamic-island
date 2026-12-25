@@ -48,6 +48,15 @@ const std::vector<Skin>& AllSkins();
 // The skin for a key, or the first one when the key is unknown.
 const Skin& SkinForKey(const std::string& key);
 
+// The accent colours offered in the panel and the menu. The first one follows
+// Windows; the rest are fixed hues.
+struct AccentChoice {
+    const wchar_t* name;
+    double hue;  // negative means the Windows accent
+};
+
+const std::vector<AccentChoice>& AllAccents();
+
 // What the user asked for.
 struct ThemeRequest {
     std::string skin = "midnight";

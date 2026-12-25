@@ -14,7 +14,7 @@ struct Metrics {
     float collapsedWidth = 224.0f;
     float collapsedHeight = 40.0f;
     float expandedWidth = 392.0f;
-    float expandedHeight = 236.0f;
+    float expandedHeight = 272.0f;
     float expandedRadius = 22.0f;
     float shadowPadding = 22.0f;  // transparent room around the shape for the shadow
     float topMargin = 10.0f;      // default distance from the top of the work area

@@ -11,7 +11,7 @@
 namespace di::config {
 namespace {
 
-constexpr int kSchemaVersion = 3;
+constexpr int kSchemaVersion = 4;
 
 std::filesystem::path RoamingAppDataPath() {
     PWSTR rawPath = nullptr;
@@ -208,6 +208,16 @@ LoadOutcome Load(const std::filesystem::path& path) {
     }
 
     outcome.settings = FromJson(root);
+
+    // Version 4 made the panel taller to carry the appearance strip. A file from
+    // an older version keeps its place, its theme and its prayer settings, but
+    // takes the new size: the old height would clip the strip.
+    if (outcome.settings.schemaVersion < 4) {
+        outcome.settings.window.expandedHeight = Defaults().window.expandedHeight;
+        outcome.settings.window.expandedWidth = Defaults().window.expandedWidth;
+        outcome.settings.schemaVersion = kSchemaVersion;
+    }
+
     outcome.status = LoadStatus::Loaded;
     return outcome;
 }

@@ -1,5 +1,7 @@
 #include "ui/PanelLayout.h"
 
+#include "ui/Theme.h"
+
 #include <algorithm>
 
 namespace di::ui {
@@ -100,6 +102,30 @@ PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& medi
             Rect{prayerRowLeft, rowTop, right, rowTop + panel::kPrayerRowHeight});
     }
 
+    // --- appearance strip --------------------------------------------------
+    //
+    // Below the day's times, along the bottom edge: the skins on the left, the
+    // light switch in the middle, the accents on the right.
+    const float stripTop = shape.bottom - panel::kStripHeight;
+    const std::size_t skinCount = AllSkins().size();
+    for (std::size_t i = 0; i < skinCount; ++i) {
+        const float x = left + static_cast<float>(i) * panel::kSwatchStep;
+        layout.skinSwatches.push_back(
+            Rect{x, stripTop + 6.0f, x + panel::kSwatchSize, stripTop + 6.0f + panel::kSwatchSize});
+    }
+
+    layout.lightToggle = Rect{shape.CenterX() - 16.0f, stripTop + 6.0f, shape.CenterX() + 16.0f,
+                              stripTop + 6.0f + panel::kSwatchSize};
+
+    const std::size_t accentCount = AllAccents().size();
+    const float accentsWidth =
+        static_cast<float>(accentCount) * panel::kAccentStep - (panel::kAccentStep - panel::kAccentSize);
+    for (std::size_t i = 0; i < accentCount; ++i) {
+        const float x = right - accentsWidth + static_cast<float>(i) * panel::kAccentStep;
+        layout.accentSwatches.push_back(
+            Rect{x, stripTop + 8.0f, x + panel::kAccentSize, stripTop + 8.0f + panel::kAccentSize});
+    }
+
     return layout;
 }
 
@@ -137,6 +163,27 @@ PanelHit HitTestPanel(const PanelLayout& layout, Point point) {
     for (std::size_t i = 0; i < layout.chips.size(); ++i) {
         if (Contains(layout.chips[i], point)) {
             hit.target = PanelTarget::Chip;
+            hit.chipIndex = i;
+            return hit;
+        }
+    }
+
+    for (std::size_t i = 0; i < layout.skinSwatches.size(); ++i) {
+        if (Contains(layout.skinSwatches[i].Expanded(3.0f), point)) {
+            hit.target = PanelTarget::SkinSwatch;
+            hit.chipIndex = i;
+            return hit;
+        }
+    }
+
+    if (!IsEmpty(layout.lightToggle) && Contains(layout.lightToggle, point)) {
+        hit.target = PanelTarget::LightToggle;
+        return hit;
+    }
+
+    for (std::size_t i = 0; i < layout.accentSwatches.size(); ++i) {
+        if (Contains(layout.accentSwatches[i].Expanded(3.0f), point)) {
+            hit.target = PanelTarget::AccentSwatch;
             hit.chipIndex = i;
             return hit;
         }

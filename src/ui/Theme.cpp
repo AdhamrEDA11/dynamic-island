@@ -71,6 +71,14 @@ const Skin& SkinForKey(const std::string& key) {
     return AllSkins().front();
 }
 
+const std::vector<AccentChoice>& AllAccents() {
+    static const std::vector<AccentChoice> accents{
+        {L"System accent", -1.0}, {L"Blue", 218.0}, {L"Teal", 185.0},
+        {L"Green", 140.0},        {L"Amber", 40.0}, {L"Rose", 335.0},
+    };
+    return accents;
+}
+
 Theme ThemeFor(const ThemeRequest& request) {
     const Skin& skin = SkinForKey(request.skin);
     Theme theme{};
