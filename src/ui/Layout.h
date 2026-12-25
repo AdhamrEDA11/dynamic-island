@@ -10,11 +10,12 @@ namespace di::ui {
 // The sizes are authored once at 96 DPI and scaled by the monitor's DPI, so the
 // pill is the same physical size on a 100% and a 150% display.
 struct Metrics {
-    // The pill is the shape in the owner's reference: a wide, short capsule.
-    float collapsedWidth = 224.0f;
-    float collapsedHeight = 40.0f;
-    float expandedWidth = 392.0f;
-    float expandedHeight = 272.0f;
+    // The sizes come from the settings defaults, so there is one place to change
+    // the island's size and the tests cannot drift from the program.
+    float collapsedWidth = static_cast<float>(config::Settings{}.window.collapsedWidth);
+    float collapsedHeight = static_cast<float>(config::Settings{}.window.collapsedHeight);
+    float expandedWidth = static_cast<float>(config::Settings{}.window.expandedWidth);
+    float expandedHeight = static_cast<float>(config::Settings{}.window.expandedHeight);
     float expandedRadius = 22.0f;
     float shadowPadding = 22.0f;  // transparent room around the shape for the shadow
     float topMargin = 10.0f;      // default distance from the top of the work area

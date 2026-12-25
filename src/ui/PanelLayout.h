@@ -45,6 +45,7 @@ struct PanelLayout {
     // switch, and one dot per accent. The panel carries its own picker so the
     // tray icon is not the only way in.
     std::vector<Rect> skinSwatches;
+    Rect swatchDivider;  // the hairline between the surfaces and the accents
     Rect lightToggle;
     std::vector<Rect> accentSwatches;
 
@@ -70,13 +71,23 @@ constexpr float kChipHeight = 20.0f;
 constexpr float kChipGap = 8.0f;
 constexpr float kChipMaxWidth = 132.0f;
 constexpr float kDividerY = 120.0f;
+// Where the prayer block starts, and how the day's six rows are stepped.
+constexpr float kPrayerTop = 128.0f;
+constexpr float kPrayerGap = 8.0f;
 constexpr float kSwatchSize = 16.0f;
 constexpr float kSwatchStep = 24.0f;
 constexpr float kAccentSize = 12.0f;
 constexpr float kAccentStep = 20.0f;
-constexpr float kStripHeight = 30.0f;
-constexpr float kPrayerRowStep = 18.0f;
-constexpr float kPrayerRowHeight = 15.0f;
+constexpr float kStripHeight = 34.0f;
+constexpr float kSwatchGap = 10.0f;
+constexpr float kPrayerRowStep = 28.0f;
+constexpr float kPrayerRowHeight = 24.0f;
+
+// The height the panel needs for everything it draws. The default shape is at
+// least this tall, and the test that checks the content fits reads this rather
+// than repeating the numbers.
+constexpr float kContentBottom = kPrayerTop + 6.0f * kPrayerRowStep;
+constexpr float kRequiredHeight = kContentBottom + kStripHeight + 6.0f;
 }  // namespace panel
 
 PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& media);

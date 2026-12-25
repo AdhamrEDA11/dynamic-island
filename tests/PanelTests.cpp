@@ -315,8 +315,13 @@ TEST_CASE("the panel carries its own appearance strip", "[panel]") {
     for (const Rect& dot : layout.accentSwatches) {
         CHECK(Inside(island.shape, dot));
     }
-    CHECK(layout.skinSwatches.back().right < layout.lightToggle.left);
-    CHECK(layout.lightToggle.right < layout.accentSwatches.front().left);
+    // One row: surfaces, a hairline, the accents, then the light switch.
+    CHECK(layout.skinSwatches.back().right < layout.swatchDivider.left);
+    CHECK(layout.swatchDivider.right < layout.accentSwatches.front().left);
+    CHECK(layout.accentSwatches.back().right < layout.lightToggle.left);
+    for (const Rect& swatch : layout.skinSwatches) {
+        CHECK(swatch.Height() == Approx(layout.accentSwatches.front().Height()));
+    }
 }
 
 TEST_CASE("each swatch is hit as itself", "[panel]") {
@@ -381,4 +386,32 @@ TEST_CASE("the tray icon is a pill, not an empty square", "[icon]") {
         CHECK(red < 255u);
         CHECK(red > 150u);
     }
+}
+
+TEST_CASE("the default panel is tall enough for everything it draws", "[panel]") {
+    // The numbers come from the layout's own constants, so a taller row or a
+    // bigger countdown cannot make the content overflow the shape again without
+    // this failing.
+    const di::ui::Metrics metrics;
+    CHECK(metrics.expandedHeight >= di::ui::panel::kRequiredHeight);
+
+    const IslandLayout island = OpenPanel();
+    const PanelLayout layout = di::ui::ComputePanelLayout(island, WithSessions(3));
+
+    for (const Rect& row : layout.prayerRows) {
+        CHECK(Inside(island.shape, row));
+    }
+    for (const Rect& swatch : layout.skinSwatches) {
+        CHECK(Inside(island.shape, swatch));
+        CHECK(swatch.top > layout.prayerRows.back().bottom);
+    }
+    for (const Rect& dot : layout.accentSwatches) {
+        CHECK(Inside(island.shape, dot));
+        CHECK(dot.top > layout.prayerRows.back().bottom);
+    }
+    CHECK(Inside(island.shape, layout.lightToggle));
+
+    // And the prayer block clears the divider above it.
+    CHECK(layout.prayerLabel.top > layout.divider.bottom);
+    CHECK(layout.prayerRows.front().top >= layout.prayerLabel.top);
 }

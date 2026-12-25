@@ -120,6 +120,7 @@ void Renderer::Release() {
 
     chipFormat_.Reset();
     actionFormat_.Reset();
+    countdownFormat_.Reset();
     captionRightFormat_.Reset();
     captionFormat_.Reset();
     valueFormat_.Reset();
@@ -410,14 +411,17 @@ void Renderer::DrawSurface(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brus
     // draws its own: a short stack of rounded rectangles with falling alpha. At
     // this size it reads as a soft blur and costs nothing to draw.
     {
-        constexpr int kSteps = 8;
-        constexpr float kSpread = 13.0f;
-        constexpr float kDrop = 5.0f;
+        // Many fainter layers with the alpha falling off as the distance grows:
+        // the edge fades out instead of ending on a visible ring, which is what
+        // made the bottom of the panel look hard.
+        constexpr int kSteps = 14;
+        constexpr float kSpread = 16.0f;
+        constexpr float kDrop = 4.0f;
         for (int i = kSteps; i >= 1; --i) {
             const float t = static_cast<float>(i) / static_cast<float>(kSteps);
             const float grow = kSpread * t;
-            const Rect ring = shape.Expanded(grow).Offset(0.0f, kDrop * (0.35f + 0.65f * t));
-            brush->SetColor(ToD2D(theme.shadow, 0.045f));
+            const Rect ring = shape.Expanded(grow).Offset(0.0f, kDrop * (0.25f + 0.75f * t));
+            brush->SetColor(ToD2D(theme.shadow, 0.028f * (1.0f - t) + 0.008f));
             target->FillRoundedRectangle(Rounded(ring, radius + grow), brush);
         }
     }
@@ -868,7 +872,7 @@ void Renderer::DrawPanelContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush*
     // The next prayer's time, in the size a clock would use.
     brush->SetColor(ToD2D(theme.textPrimary, opacity));
     target->DrawTextW(prayer.nextTime.c_str(), static_cast<UINT32>(prayer.nextTime.size()),
-                      valueFormat_.Get(), ToD2D(layout.prayerValue), brush);
+                      countdownFormat_.Get(), ToD2D(layout.prayerValue), brush);
 
     // What produced the times, so a number can be traced to a method.
     brush->SetColor(ToD2D(theme.textSecondary, opacity * 0.85f));
@@ -1143,12 +1147,23 @@ void Renderer::DrawAppearanceStrip(ID2D1RenderTarget* target, ID2D1SolidColorBru
         const Theme preview = ThemeFor(request);
 
         brush->SetColor(ToD2D(preview.surfaceTop, opacity));
-        target->FillRoundedRectangle(Rounded(swatch, 5.0f), brush);
+        target->FillEllipse(
+            D2D1::Ellipse(D2D1::Point2F(swatch.CenterX(), swatch.CenterY()),
+                          swatch.Width() * 0.5f, swatch.Height() * 0.5f),
+            brush);
 
         const bool chosen = frame.skinKey == skins[i].key;
         brush->SetColor(ToD2D(chosen ? theme.accent : theme.border, opacity * (chosen ? 1.0f : 1.3f)));
-        target->DrawRoundedRectangle(Rounded(swatch.Inset(0.5f), 4.5f), brush,
-                                     chosen ? 1.6f : 1.0f);
+        target->DrawEllipse(
+            D2D1::Ellipse(D2D1::Point2F(swatch.CenterX(), swatch.CenterY()),
+                          swatch.Width() * 0.5f - 0.5f, swatch.Height() * 0.5f - 0.5f),
+            brush, chosen ? 1.6f : 1.0f);
+    }
+
+    // The hairline between the surfaces and the accents.
+    if (layout.swatchDivider.Width() > 0.0f) {
+        brush->SetColor(ToD2D(theme.divider, opacity * 0.9f));
+        target->FillRectangle(ToD2D(layout.swatchDivider), brush);
     }
 
     // The light switch: a sun when the light surface is on, a crescent when it is

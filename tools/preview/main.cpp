@@ -43,6 +43,7 @@ struct PreviewCase {
     bool timeline;   // whether those sessions report a seekable timeline
     bool brokenArtwork;  // hand the renderer artwork bytes that will not decode
     bool lightTheme;     // the light surface instead of the dark one
+    const char* skin = nullptr;  // a named surface, or the default one
 };
 
 // The panel is drawn with one, two and three sessions so the switcher, the
@@ -61,6 +62,10 @@ constexpr PreviewCase kCases[] = {
     // The light surface, so a palette that reads badly is visible here rather
     // than on someone's desktop.
     {L"theme-light", 1.0f, 1.0f, 2, true, false, true},
+    // The same two shapes on a second surface, so the palettes can be compared
+    // side by side rather than one at a time.
+    {L"pill-graphite", 0.0f, 1.0f, 0, false, false, false, "graphite"},
+    {L"panel-graphite", 1.0f, 1.0f, 1, true, false, false, "graphite"},
 };
 
 // Room around the island in the composed previews, in pixels, so the shadow is
@@ -385,7 +390,8 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
                 const std::wstring& directory) {
     // Each case picks its own look, so a palette that reads badly shows up here.
     di::ui::ThemeRequest themeRequest;
-    themeRequest.skin = preview.lightTheme ? "graphite" : "midnight";
+    themeRequest.skin =
+        preview.skin != nullptr ? preview.skin : (preview.lightTheme ? "graphite" : "midnight");
     themeRequest.light = preview.lightTheme;
     // The accent the program ships with, so the pictures are what a fresh
     // install looks like rather than the Windows blue.
