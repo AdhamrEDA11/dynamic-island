@@ -89,7 +89,7 @@ Online sync, telemetry, user accounts, a background service, an updater, per-app
 | Build | CMake 3.24 or newer, MSVC 2022 (v143), Windows SDK 10.0.19041 or newer, x64 | Standard Windows toolchain. GitHub Actions builds every push on `windows-latest`. |
 | Packaging | Portable ZIP first, MSIX or an Inno Setup installer later | Start with the simplest distribution that works, add an installer once the app is stable. |
 
-Runtime dependencies: none beyond the Windows runtime and the Visual C++ runtime that ships with the app. The only libraries in the build are header-only and vendored.
+Runtime dependencies: none. The C++ runtime is linked into the executable, so the portable build runs on a clean Windows 10 or 11 machine with nothing installed. The only libraries in the build are header-only and vendored.
 
 ## Repository structure
 

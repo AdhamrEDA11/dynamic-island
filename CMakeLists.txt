@@ -13,6 +13,12 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# The portable build carries the C++ runtime inside the executable, so the ZIP
+# runs on a machine with nothing installed: no redistributable, no installer.
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 option(DYNAMIC_ISLAND_BUILD_TESTS "Build the DynamicIsland unit tests" ON)
 option(DYNAMIC_ISLAND_BUILD_PREVIEW "Build the off-screen preview renderer" ON)
 
