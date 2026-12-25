@@ -1,11 +1,14 @@
 #include "platform/Tray.h"
 
+#include "ui/IconArt.h"
+
 #include <windows.h>
 #include <shellapi.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <iterator>
 #include <vector>
 
@@ -52,7 +55,10 @@ bool TrayIcon::Add(void* owner, unsigned int callbackMessage, const std::wstring
         return false;
     }
 
-    icon_ = CreateIslandIcon(32);
+    // The size the notification area asks for; a 32-pixel icon squeezed into a
+    // 16-pixel slot is half the reason a tray icon looks wrong.
+    const int iconSize = std::max(16, GetSystemMetrics(SM_CXSMICON));
+    icon_ = CreateIslandIcon(iconSize);
     if (icon_ == nullptr) {
         return false;
     }
@@ -116,12 +122,13 @@ void TrayIcon::SetTooltip(const std::wstring& tooltip) {
 }
 
 void* CreateIslandIcon(int size) {
-    const int extent = std::max(size, 8);
+    const di::ui::IconImage image = di::ui::RenderIslandIcon(size);
+    const int extent = image.width;
 
     BITMAPINFO info{};
     info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     info.bmiHeader.biWidth = extent;
-    info.bmiHeader.biHeight = -extent;  // top-down
+    info.bmiHeader.biHeight = -extent;  // top-down, so rows are in image order
     info.bmiHeader.biPlanes = 1;
     info.bmiHeader.biBitCount = 32;
     info.bmiHeader.biCompression = BI_RGB;
@@ -135,36 +142,32 @@ void* CreateIslandIcon(int size) {
         return nullptr;
     }
 
-    // The pill's silhouette, drawn from the same shape the window paints.
-    const float left = static_cast<float>(extent) * 0.06f;
-    const float right = static_cast<float>(extent) * 0.94f;
-    const float top = static_cast<float>(extent) * 0.27f;
-    const float bottom = static_cast<float>(extent) * 0.73f;
+    // The colour bitmap is 32-bit BGRA with a straight alpha channel; the mask
+    // has to agree with it or Windows draws the icon as an opaque square, which
+    // is exactly the empty white box a broken icon shows up as.
+    std::memcpy(bits, image.pixels.data(), image.pixels.size() * sizeof(std::uint32_t));
 
-    auto* pixels = static_cast<std::uint32_t*>(bits);
-    for (int y = 0; y < extent; ++y) {
-        for (int x = 0; x < extent; ++x) {
-            const float distance =
-                DistanceToCapsule(static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f, left,
-                                  top, right, bottom);
-            // One pixel of antialiasing at the edge.
-            const float coverage = std::clamp(0.5f - distance, 0.0f, 1.0f);
-            const auto level = static_cast<std::uint32_t>(std::lround(240.0f * coverage));
-            const auto alpha = static_cast<std::uint32_t>(std::lround(255.0f * coverage));
-            pixels[y * extent + x] = (alpha << 24) | (level << 16) | (level << 8) | level;
-        }
-    }
-
-    // The mask is unused for a 32-bit icon, but CreateIconIndirect still wants a
-    // valid monochrome bitmap next to the colour one.
     HBITMAP mask = CreateBitmap(extent, extent, 1, 1, nullptr);
     if (mask == nullptr) {
         DeleteObject(colour);
         return nullptr;
     }
+
+    // One bit per pixel, set where the pixel is fully transparent. Rows are
+    // padded to a 16-bit boundary.
     const int maskStride = ((extent + 15) / 16) * 2;
-    const std::vector<BYTE> emptyMask(static_cast<size_t>(maskStride) * static_cast<size_t>(extent), 0);
-    SetBitmapBits(mask, static_cast<DWORD>(emptyMask.size()), emptyMask.data());
+    std::vector<BYTE> maskBits(static_cast<size_t>(maskStride) * static_cast<size_t>(extent), 0);
+    for (int y = 0; y < extent; ++y) {
+        for (int x = 0; x < extent; ++x) {
+            if (image.AlphaAt(x, y) != 0) {
+                continue;
+            }
+            const int byteIndex = y * maskStride + x / 8;
+            maskBits[static_cast<size_t>(byteIndex)] |=
+                static_cast<BYTE>(0x80u >> (x % 8));
+        }
+    }
+    SetBitmapBits(mask, static_cast<DWORD>(maskBits.size()), maskBits.data());
 
     ICONINFO iconInfo{};
     iconInfo.fIcon = TRUE;

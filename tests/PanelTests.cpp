@@ -11,6 +11,7 @@
 #include "media/AppNames.h"
 #include "ui/Layout.h"
 #include "ui/MediaView.h"
+#include "ui/IconArt.h"
 #include "ui/PanelLayout.h"
 #include "ui/Theme.h"
 
@@ -338,5 +339,46 @@ TEST_CASE("each swatch is hit as itself", "[panel]") {
             layout, Point{layout.accentSwatches[i].CenterX(), layout.accentSwatches[i].CenterY()});
         CHECK(hit.target == PanelTarget::AccentSwatch);
         CHECK(hit.chipIndex == i);
+    }
+}
+
+TEST_CASE("the tray icon is a pill, not an empty square", "[icon]") {
+    // A broken mask shows up as a solid white box in the notification area, so
+    // these are the properties that catch it: some pixels are transparent, some
+    // are opaque, and the middle is the body colour rather than white.
+    for (const int extent : {16, 20, 24, 32}) {
+        const di::ui::IconImage icon = di::ui::RenderIslandIcon(extent);
+        REQUIRE(icon.width == extent);
+        REQUIRE(icon.height == extent);
+        REQUIRE(icon.pixels.size() == static_cast<std::size_t>(extent) * static_cast<std::size_t>(extent));
+
+        // The corners are outside the capsule and must be fully transparent.
+        CHECK(icon.AlphaAt(0, 0) == 0);
+        CHECK(icon.AlphaAt(extent - 1, extent - 1) == 0);
+
+        // The middle of the pill is fully opaque.
+        CHECK(icon.AlphaAt(extent / 2, extent / 2) == 255);
+
+        // Count what is what: a real icon has both transparent and opaque pixels.
+        int transparent = 0;
+        int opaque = 0;
+        for (int y = 0; y < extent; ++y) {
+            for (int x = 0; x < extent; ++x) {
+                const std::uint8_t alpha = icon.AlphaAt(x, y);
+                transparent += (alpha == 0) ? 1 : 0;
+                opaque += (alpha == 255) ? 1 : 0;
+            }
+        }
+        CHECK(transparent > extent);          // the corners at least
+        CHECK(opaque > extent);               // a real body, not a hairline
+
+        // And the body is not pure white: it carries a dark rim, so it reads on a
+        // light taskbar too.
+        const std::uint32_t centre = icon.pixels[static_cast<std::size_t>(extent / 2) *
+                                                     static_cast<std::size_t>(extent) +
+                                                 static_cast<std::size_t>(extent / 2)];
+        const std::uint32_t red = (centre >> 16) & 0xFFu;
+        CHECK(red < 255u);
+        CHECK(red > 150u);
     }
 }

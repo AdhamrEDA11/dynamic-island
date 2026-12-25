@@ -261,10 +261,10 @@ bool App::CreateIslandWindow() {
 
     // The styles decide whether the window can take a click at all, so they are
     // logged once at startup: a report of "it does not drag" starts here.
-    const LONG_PTR style = GetWindowLongPtrW(window_, GWL_STYLE);
-    const LONG_PTR extendedStyle = GetWindowLongPtrW(window_, GWL_EXSTYLE);
-    Log::Info("island window created: style " + Hex(static_cast<unsigned long>(style)) +
-              ", extended style " + Hex(static_cast<unsigned long>(extendedStyle)));
+    const LONG_PTR actualStyle = GetWindowLongPtrW(window_, GWL_STYLE);
+    const LONG_PTR actualExtendedStyle = GetWindowLongPtrW(window_, GWL_EXSTYLE);
+    Log::Info("island window created: style " + Hex(static_cast<unsigned long>(actualStyle)) +
+              ", extended style " + Hex(static_cast<unsigned long>(actualExtendedStyle)));
     return true;
 }
 

@@ -57,6 +57,7 @@ add_library(dynamic_island_core STATIC
     src/prayer/PrayerTimes.cpp
     src/prayer/Solar.cpp
     src/ui/Animation.cpp
+    src/ui/IconArt.cpp
     src/ui/Layout.cpp
     src/ui/MediaView.cpp
     src/ui/PanelLayout.cpp
