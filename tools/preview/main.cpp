@@ -387,6 +387,9 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     di::ui::ThemeRequest themeRequest;
     themeRequest.skin = preview.lightTheme ? "graphite" : "midnight";
     themeRequest.light = preview.lightTheme;
+    // The accent the program ships with, so the pictures are what a fresh
+    // install looks like rather than the Windows blue.
+    themeRequest.accentHue = di::config::Defaults().theme.accentHue;
     const di::ui::Theme theme = di::platform::ThemeForSystem(themeRequest);
     const float scale = preview.scale;
     const unsigned int dpi = static_cast<unsigned int>(std::lround(96.0f * scale));
