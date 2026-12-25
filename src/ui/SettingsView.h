@@ -25,7 +25,8 @@ constexpr float kSliderWidth = 140.0f;
 constexpr float kSliderHeight = 6.0f;
 constexpr float kCloseSize = 28.0f;
 constexpr float kScrollWidth = 3.0f;
-constexpr float kValueWidth = 120.0f;
+constexpr float kScrollInset = 8.0f;  // room from the shape's edge to the track
+constexpr float kValueWidth = 184.0f;
 }  // namespace settings
 
 // Where every line of the settings screen sits for one scroll position.

@@ -114,9 +114,10 @@ SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, fl
     // A thumb that shows how much of the list is on screen, and where.
     layout.showScrollbar = layout.maxScroll > 0.0f;
     if (layout.showScrollbar) {
-        layout.scrollTrack =
-            Rect{window.right - 6.0f, layout.viewport.top, window.right - 3.0f,
-                 layout.viewport.bottom};
+        layout.scrollTrack = Rect{window.right - settings::kScrollInset,
+                                  layout.viewport.top,
+                                  window.right - settings::kScrollInset + settings::kScrollWidth,
+                                  layout.viewport.bottom};
         const float visible = layout.viewport.Height();
         const float thumbHeight =
             std::max(28.0f, visible * (visible / std::max(visible, layout.contentHeight)));
