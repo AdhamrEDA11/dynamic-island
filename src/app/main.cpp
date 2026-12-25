@@ -95,8 +95,18 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previousInstance, PWSTR comman
 
     di::Log::Info("starting DynamicIsland");
 
-    // A self test runs against defaults and leaves the user's files alone.
-    di::App app(outcome.settings, selfTest ? std::filesystem::path{} : configPath, selfTest);
+    // A self test runs against defaults and its own throwaway settings file, so
+    // it exercises saving without touching the user's settings.
+    std::filesystem::path selfTestConfig;
+    if (selfTest) {
+        selfTestConfig = std::filesystem::temp_directory_path() / "DynamicIsland-self-test" /
+                         "config.json";
+        std::error_code ignored;
+        std::filesystem::remove(selfTestConfig, ignored);
+    }
+
+    di::App app(selfTest ? di::config::Defaults() : outcome.settings,
+                selfTest ? selfTestConfig : configPath, selfTest);
     if (!app.Create()) {
         di::Log::Error("the island could not be created; exiting");
         di::Log::Shutdown();

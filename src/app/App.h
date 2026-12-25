@@ -199,7 +199,6 @@ private:
     bool missingSoundLogged_ = false;
 
     bool presentFailed_ = false;
-    bool settingsPersisted_ = false;
     bool selfTest_ = false;
 
     // The settings screen's own state. The model is built from the settings and

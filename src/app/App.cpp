@@ -1854,16 +1854,48 @@ int App::RunSelfTest() {
         return 7;
     }
 
+    // 5. The settings screen: it opens, it is bigger than the pill, a row
+    //    changes, and the change reaches the file.
+    OpenSettings();
+    PumpFor(200);
+    RECT openRect{};
+    GetWindowRect(window_, &openRect);
+    Log::Info("self-test: the settings screen is " +
+              std::to_string(openRect.right - openRect.left) + "x" +
+              std::to_string(openRect.bottom - openRect.top));
+    if (openRect.bottom - openRect.top <= before.bottom - before.top) {
+        Log::Error("self-test: the settings screen did not open");
+        return 9;
+    }
+
+    const std::string skinBefore = settingsModel_.Find("skin")->value;
+    if (!settingsModel_.Adjust(1)) {
+        Log::Error("self-test: the first settings row did not change");
+        return 10;
+    }
+    ApplySettingsChange();
+    PumpFor(120);
+
+    const config::LoadOutcome reloaded = config::Load(configPath_);
+    Log::Info("self-test: surface " + skinBefore + " became " + reloaded.settings.theme.skin);
+    if (reloaded.settings.theme.skin == skinBefore) {
+        Log::Error("self-test: the change did not reach the settings file");
+        return 11;
+    }
+
+    CloseSettings();
+    PumpFor(150);
     Log::Info("self-test: everything held");
     return 0;
 }
 
 void App::PersistSettings() {
-    if (settingsPersisted_ || configPath_.empty()) {
-        return;
+    if (configPath_.empty()) {
+        return;  // the self test runs without a file of its own
     }
-    settingsPersisted_ = true;
 
+    // Every change is written as it happens: the settings screen has no OK
+    // button, so the file has to keep up with the screen.
     std::string error;
     if (config::Save(settings_, configPath_, &error)) {
         Log::Info("settings saved to " + configPath_.string());

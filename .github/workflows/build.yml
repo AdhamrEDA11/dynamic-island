@@ -45,6 +45,13 @@ jobs:
             Write-Host "---- dynamic-island.log ----"
             Get-Content $log -Tail 80
           }
+          if ($code -ne 0 -and $code -ne 8) {
+            $selftest = Join-Path $env:TEMP "DynamicIsland-self-test\config.json"
+            if (Test-Path $selftest) {
+              Write-Host "---- the self test's settings file ----"
+              Get-Content $selftest
+            }
+          }
           if ($code -eq 8) {
             Write-Warning "The runner has no interactive desktop; dragging could not be checked here."
             exit 0
