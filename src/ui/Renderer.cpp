@@ -389,9 +389,10 @@ void Renderer::DrawPillContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* 
     // space above it rather than in the whole pill.
     const float centerY = shape.top + (shape.Height() - kPillProgressInset) * 0.5f;
 
-    const TextRun name = BuildRun(frame.prayerName, pillFormat_.Get(),
+    const std::wstring countdownText = frame.prayer.countdown + L" \u0633";
+    const TextRun name = BuildRun(frame.prayer.arabicName, pillFormat_.Get(),
                                  DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
-    const TextRun countdown = BuildRun(frame.prayerCountdown, pillFormat_.Get(),
+    const TextRun countdown = BuildRun(countdownText, pillFormat_.Get(),
                                        DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
     const TextRun clock = BuildRun(frame.clock, pillFormat_.Get(),
                                    DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
@@ -454,7 +455,7 @@ void Renderer::DrawPillContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* 
     brush->SetColor(ToD2D(theme.track, opacity));
     target->FillRoundedRectangle(Rounded(track, kPillProgressHeight * 0.5f), brush);
 
-    const float filled = track.Width() * Clamp01(frame.prayerProgress);
+    const float filled = track.Width() * Clamp01(frame.prayer.progress);
     if (filled > kPillProgressHeight) {
         const Rect fill{track.left, track.top, track.left + filled, track.bottom};
         brush->SetColor(ToD2D(theme.accent, opacity));
@@ -755,35 +756,43 @@ void Renderer::DrawPanelContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush*
     target->FillRectangle(ToD2D(layout.divider), brush);
 
     // --- Prayer ------------------------------------------------------------
-    brush->SetColor(ToD2D(theme.textSecondary, opacity));
-    target->DrawTextW(frame.prayerLabel.c_str(), static_cast<UINT32>(frame.prayerLabel.size()),
-                      labelFormat_.Get(), ToD2D(layout.prayerLabel), brush);
+    const PrayerView& prayer = frame.prayer;
 
+    brush->SetColor(ToD2D(theme.textSecondary, opacity));
+    target->DrawTextW(L"NEXT PRAYER", 11, labelFormat_.Get(), ToD2D(layout.prayerLabel), brush);
+
+    // The next prayer's time, in the size a clock would use.
     brush->SetColor(ToD2D(theme.textPrimary, opacity));
-    target->DrawTextW(frame.prayerValue.c_str(), static_cast<UINT32>(frame.prayerValue.size()),
+    target->DrawTextW(prayer.nextTime.c_str(), static_cast<UINT32>(prayer.nextTime.size()),
                       valueFormat_.Get(), ToD2D(layout.prayerValue), brush);
 
-    brush->SetColor(ToD2D(theme.textSecondary, opacity * 0.9f));
-    target->DrawTextW(frame.prayerCaption.c_str(), static_cast<UINT32>(frame.prayerCaption.size()),
+    // What produced the times, so a number can be traced to a method.
+    brush->SetColor(ToD2D(theme.textSecondary, opacity * 0.85f));
+    target->DrawTextW(prayer.caption.c_str(), static_cast<UINT32>(prayer.caption.size()),
                       captionFormat_.Get(), ToD2D(layout.prayerCaption), brush);
 
-    // The day's prayers as neutral rows: a name block and a time block each,
-    // ready for real times in Phase 3.
-    for (const Rect& row : layout.prayerRows) {
-        brush->SetColor(ToD2D(theme.placeholder, opacity * 0.55f));
-        target->FillRoundedRectangle(Rounded(row, 6.0f), brush);
+    // The day's six times, with the next one lit and the ones already past
+    // stepped back.
+    for (std::size_t i = 0; i < layout.prayerRows.size() && i < prayer.rows.size(); ++i) {
+        const Rect& row = layout.prayerRows[i];
+        const PrayerRow& entry = prayer.rows[i];
 
-        brush->SetColor(ToD2D(theme.placeholderStrong, opacity * 0.75f));
-        target->FillRoundedRectangle(
-            Rounded(Rect{row.left + 10.0f, row.CenterY() - 2.5f, row.left + 56.0f,
-                         row.CenterY() + 2.5f},
-                    2.5f),
-            brush);
-        target->FillRoundedRectangle(
-            Rounded(Rect{row.right - 38.0f, row.CenterY() - 2.5f, row.right - 10.0f,
-                         row.CenterY() + 2.5f},
-                    2.5f),
-            brush);
+        brush->SetColor(ToD2D(entry.isNext ? theme.accent : theme.placeholder,
+                              opacity * (entry.isNext ? 0.18f : 0.42f)));
+        target->FillRoundedRectangle(Rounded(row, 5.0f), brush);
+
+        const float textAlpha = entry.isNext ? 1.0f : (entry.isPast ? 0.5f : 0.8f);
+        const Rect textArea{row.left + 9.0f, row.top + 1.0f, row.right - 9.0f, row.bottom - 1.0f};
+
+        brush->SetColor(ToD2D(entry.isNext ? theme.textPrimary : theme.textSecondary,
+                              opacity * textAlpha));
+        target->DrawTextW(entry.name.c_str(), static_cast<UINT32>(entry.name.size()),
+                          captionFormat_.Get(), ToD2D(textArea), brush);
+
+        brush->SetColor(ToD2D(entry.isNext ? theme.textPrimary : theme.textSecondary,
+                              opacity * (entry.isNext ? 1.0f : 0.7f * textAlpha + 0.2f)));
+        target->DrawTextW(entry.time.c_str(), static_cast<UINT32>(entry.time.size()),
+                          captionRightFormat_.Get(), ToD2D(textArea), brush);
     }
 }
 

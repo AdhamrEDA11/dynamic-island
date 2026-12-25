@@ -55,7 +55,7 @@ void WriteAll(const std::filesystem::path& path, const std::string& text) {
 TEST_CASE("defaults describe a visible island at the top of the screen", "[settings]") {
     const di::config::Settings defaults = di::config::Defaults();
 
-    CHECK(defaults.schemaVersion == 2);
+    CHECK(defaults.schemaVersion == 3);
     CHECK(defaults.window.collapsedWidth > 0);
     CHECK(defaults.window.collapsedHeight > 0);
     CHECK(defaults.window.expandedWidth > defaults.window.collapsedWidth);
@@ -71,6 +71,41 @@ TEST_CASE("defaults describe a visible island at the top of the screen", "[setti
     // settings file can both turn that off.
     CHECK(defaults.startup.startWithWindows);
     CHECK(defaults.logging.level == "info");
+
+    // Prayer times start in Cairo with the Egyptian method, which is the sensible
+    // default for this project's owner and a working one for anyone else.
+    CHECK(defaults.prayer.method == "egyptian");
+    CHECK(defaults.prayer.asr == "standard");
+    CHECK(defaults.prayer.highLatitude == "angle_based");
+    CHECK(defaults.prayer.latitude == Approx(30.0444));
+    CHECK(defaults.prayer.longitude == Approx(31.2357));
+}
+
+TEST_CASE("the prayer block survives a round-trip and a bad value", "[settings]") {
+    TempDir directory;
+    const std::filesystem::path path = directory.file("config.json");
+
+    di::config::Settings written = di::config::Defaults();
+    written.prayer.method = "mwl";
+    written.prayer.asr = "hanafi";
+    written.prayer.highLatitude = "one_seventh";
+    written.prayer.latitude = 51.5074;
+    written.prayer.longitude = -0.1278;
+
+    CHECK(di::config::Save(written, path));
+    const di::config::LoadOutcome loaded = di::config::Load(path);
+    CHECK(loaded.settings.prayer == written.prayer);
+
+    // A coordinate that is not a number keeps the default instead of resetting the
+    // rest of the file.
+    WriteAll(path, R"({
+  "schemaVersion": 3,
+  "prayer": { "method": "karachi", "latitude": "north", "longitude": 31.5 }
+})");
+    const di::config::LoadOutcome patched = di::config::Load(path);
+    CHECK(patched.settings.prayer.method == "karachi");
+    CHECK(patched.settings.prayer.longitude == Approx(31.5));
+    CHECK(patched.settings.prayer.latitude == Approx(di::config::Defaults().prayer.latitude));
 }
 
 TEST_CASE("settings survive a save and load round-trip", "[settings]") {

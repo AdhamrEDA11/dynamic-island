@@ -38,6 +38,23 @@ constexpr int kTrayExit = 1004;
 
 constexpr int kDragThresholdPx = 4;
 
+prayer::AsrSchool AsrFromKey(const std::string& key) {
+    return key == "hanafi" ? prayer::AsrSchool::Hanafi : prayer::AsrSchool::Standard;
+}
+
+prayer::HighLatitudeRule HighLatitudeFromKey(const std::string& key) {
+    if (key == "none") {
+        return prayer::HighLatitudeRule::None;
+    }
+    if (key == "middle_of_the_night") {
+        return prayer::HighLatitudeRule::MiddleOfTheNight;
+    }
+    if (key == "one_seventh") {
+        return prayer::HighLatitudeRule::OneSeventh;
+    }
+    return prayer::HighLatitudeRule::AngleBased;
+}
+
 std::string Narrow(const std::wstring& text) {
     if (text.empty()) {
         return {};
@@ -167,6 +184,14 @@ bool App::Create() {
     if (settings_.startup.startWithWindows != platform::IsStartWithWindowsEnabled()) {
         SetStartWithWindows(settings_.startup.startWithWindows);
     }
+
+    // The place and the calculation come from the settings file, so a user who
+    // wants another method edits one line and restarts.
+    prayerSettings_.coordinates =
+        prayer::Coordinates{settings_.prayer.latitude, settings_.prayer.longitude};
+    prayerSettings_.method = &prayer::MethodForKey(settings_.prayer.method);
+    prayerSettings_.asr = AsrFromKey(settings_.prayer.asr);
+    prayerSettings_.highLatitude = HighLatitudeFromKey(settings_.prayer.highLatitude);
 
     RefreshPrayerTimes();
     clockText_ = CurrentClockText();
@@ -398,17 +423,9 @@ ui::Frame App::BuildFrame() const {
         frame.media = ui::BuildMediaView(*mediaController_);
     }
 
-    // The pill counts down to the next prayer, and the panel names it.
-    const prayer::Moment moment = prayer::At(prayerToday_, prayerTomorrow_, LocalHours());
-    frame.prayerName = prayer::ArabicName(moment.next);
-    frame.prayerCountdown = prayer::FormatCountdown(moment.minutesToNext) + L" \u0633";
-    frame.prayerProgress = moment.progress;
-
-    frame.prayerValue =
-        prayer::FormatTime(prayer::TimeOf(moment.nextIsTomorrow ? prayerTomorrow_ : prayerToday_,
-                                         moment.next));
-    frame.prayerLabel = L"NEXT PRAYER";
-    frame.prayerCaption = prayerSettings_.method->name;
+    // The pill counts down to the next prayer, and the panel lists the day.
+    frame.prayer =
+        ui::BuildPrayerView(prayerToday_, prayerTomorrow_, prayerSettings_, LocalHours());
     return frame;
 }
 

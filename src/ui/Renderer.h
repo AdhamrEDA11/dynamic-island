@@ -14,6 +14,7 @@
 #include "core/Com.h"
 #include "ui/Layout.h"
 #include "ui/MediaView.h"
+#include "ui/PrayerView.h"
 #include "ui/PanelLayout.h"
 #include "ui/Theme.h"
 
@@ -27,24 +28,16 @@ struct Frame {
 
     // The collapsed pill, laid out the way the owner's reference does it: icon,
     // divider, prayer name, countdown, divider, clock, with a progress line
-    // underneath.
-    //
-    // Written as escapes so the sources stay plain ASCII; the comment names what
-    // each one is. The prayer fields are placeholders until the prayer engine
-    // lands in Phase 3; the clock is the real local time.
-    std::wstring prayerName = L"\u0627\u0644\u0638\u0647\u0631";  // al-zuhr, the Dhuhr prayer
-    std::wstring prayerCountdown = L"1:13 \u0633";                    // 1:13 and the Arabic hour marker
+    // underneath. The clock is the real local time.
     std::wstring clock = L"10:42";
-    float prayerProgress = 0.62f;  // how far through the span between prayers
 
     // The media half of the panel: real sessions in the application, sample
     // sessions in the preview tool.
     MediaView media;
 
-    // The prayer half, still a placeholder until Phase 3.
-    std::wstring prayerLabel = L"NEXT PRAYER";
-    std::wstring prayerValue = L"--:--";
-    std::wstring prayerCaption = L"Prayer times arrive in Phase 3";
+    // The prayer half: the next prayer, the day's six times and the countdown the
+    // pill shows. Sample times by default so a frame always has something to draw.
+    PrayerView prayer = SamplePrayerView();
 };
 
 // One measured line of text, ready to draw.

@@ -34,6 +34,8 @@ Shipped in Phase 2.
 
 ### Prayer times
 
+The engine is in the repository; the panel lists the day and the pill counts down to the next prayer.
+
 - Local calculation of Fajr, Sunrise, Dhuhr, Asr, Maghrib and Isha from coordinates and date. No API key, no paid service, no account, no network.
 - Calculation method presets, including Egyptian General Authority of Survey, Muslim World League, Umm al-Qura, ISNA, Karachi, Tehran and Jafari, plus custom twilight angles and Asr shadow factor.
 - High-latitude adjustment rules for places where the sun does not reach the standard twilight angle.
@@ -55,7 +57,7 @@ Shipped in Phase 1.
 - Always on top, frameless, rounded, drawn with per-pixel alpha so the shape sits cleanly over any wallpaper.
 - Collapses to a pill and expands into a panel on hover or click, with a short eased animation. A click pins the panel open, Escape closes it, and quitting lives in the tray menu where it cannot happen by accident.
 - The pill follows the reference layout: prayer icon, divider, the prayer name in Arabic, the countdown to it, divider, then the clock, with a thin progress line along the bottom. DirectWrite shapes the Arabic and keeps the mixed Arabic and Latin runs in their intended order, at 100% and at 150% scaling alike.
-- The clock is the real local time. The prayer name, the countdown and the progress line are placeholders until the prayer engine lands in Phase 3.
+- The clock is the real local time, and the prayer name, the countdown to it and the progress line along the bottom are computed from the day's times.
 - Drag to move, with the position and the monitor remembered between runs. The position is stored as an offset from that monitor's work area in logical units, so it survives a resolution change, a scaling change or a rearranged desk.
 - Multi-monitor aware and per-monitor DPI aware: every size is authored at 96 DPI and scaled by the display the island is on, and the island re-lays out when it crosses to a display with different scaling.
 - Hidden from the taskbar and Alt-Tab, with a tray icon for show, hide, settings and exit.
@@ -146,7 +148,7 @@ Everything the island remembers lives in one readable JSON file. Sizes are in DI
 
 ```json
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "window": {
     "collapsedWidth": 224,
     "collapsedHeight": 40,
@@ -161,6 +163,13 @@ Everything the island remembers lives in one readable JSON file. Sizes are in DI
     }
   },
   "startup": { "startWithWindows": true },
+  "prayer": {
+    "method": "egyptian",
+    "asr": "standard",
+    "highLatitude": "angle_based",
+    "latitude": 30.0444,
+    "longitude": 31.2357
+  },
   "logging": { "level": "info" }
 }
 ```
@@ -175,6 +184,10 @@ Everything the island remembers lives in one readable JSON file. Sizes are in DI
 | `window.position.top` | DIPs from the top edge of the work area to the top of the island. |
 | `window.position.monitor` | Display device name, for example `\\.\DISPLAY1`. Empty means the primary display. |
 | `startup.startWithWindows` | Mirrors the per-user Run entry; the file wins at startup. On by default, so a fresh install starts with the machine. |
+| `prayer.method` | Calculation method: `egyptian`, `mwl`, `umm_al_qura`, `isna`, `karachi`, `tehran` or `jafari`. |
+| `prayer.asr` | `standard` (shadow equal to the object) or `hanafi` (twice the object). |
+| `prayer.highLatitude` | What to do when the sun never reaches the twilight angle: `none`, `middle_of_the_night`, `one_seventh` or `angle_based`. |
+| `prayer.latitude`, `prayer.longitude` | Where the times are for, in degrees; east and north are positive. |
 | `logging.level` | `debug`, `info`, `warning` or `error`. |
 
 A damaged file is never overwritten: the island falls back to the defaults, leaves the file alone and logs the reason. A single bad value only costs that one setting.

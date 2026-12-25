@@ -11,7 +11,7 @@
 namespace di::config {
 namespace {
 
-constexpr int kSchemaVersion = 2;
+constexpr int kSchemaVersion = 3;
 
 std::filesystem::path RoamingAppDataPath() {
     PWSTR rawPath = nullptr;
@@ -46,6 +46,14 @@ nlohmann::json ToJson(const Settings& settings) {
               }},
          }},
         {"startup", {{"startWithWindows", settings.startup.startWithWindows}}},
+        {"prayer",
+         {
+             {"method", settings.prayer.method},
+             {"asr", settings.prayer.asr},
+             {"highLatitude", settings.prayer.highLatitude},
+             {"latitude", settings.prayer.latitude},
+             {"longitude", settings.prayer.longitude},
+         }},
         {"logging", {{"level", settings.logging.level}}},
     };
 }
@@ -90,6 +98,15 @@ Settings FromJson(const nlohmann::json& root) {
     const auto startup = root.find("startup");
     if (startup != root.end() && startup->is_object()) {
         ReadIfPresent(*startup, "startWithWindows", settings.startup.startWithWindows);
+    }
+
+    const auto prayer = root.find("prayer");
+    if (prayer != root.end() && prayer->is_object()) {
+        ReadIfPresent(*prayer, "method", settings.prayer.method);
+        ReadIfPresent(*prayer, "asr", settings.prayer.asr);
+        ReadIfPresent(*prayer, "highLatitude", settings.prayer.highLatitude);
+        ReadIfPresent(*prayer, "latitude", settings.prayer.latitude);
+        ReadIfPresent(*prayer, "longitude", settings.prayer.longitude);
     }
 
     const auto logging = root.find("logging");

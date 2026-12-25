@@ -41,6 +41,21 @@ struct StartupSettings {
     bool operator==(const StartupSettings&) const = default;
 };
 
+// Where the island is and how it calculates prayer times.
+//
+// The strings are the stable keys the prayer engine already uses, so a settings
+// file can be hand-edited to any method without the application knowing them.
+struct PrayerSettings {
+    std::string method = "egyptian";            // key from prayer::AllMethods()
+    std::string asr = "standard";               // "standard" or "hanafi"
+    std::string highLatitude = "angle_based";   // "none", "middle_of_the_night",
+                                                // "one_seventh", "angle_based"
+    double latitude = 30.0444;                  // Cairo, until the user says otherwise
+    double longitude = 31.2357;
+
+    bool operator==(const PrayerSettings&) const = default;
+};
+
 struct LoggingSettings {
     std::string level = "info";
 
@@ -49,9 +64,10 @@ struct LoggingSettings {
 
 // Everything the application persists between runs.
 struct Settings {
-    int schemaVersion = 2;
+    int schemaVersion = 3;
     WindowSettings window{};
     StartupSettings startup{};
+    PrayerSettings prayer{};
     LoggingSettings logging{};
 
     bool operator==(const Settings&) const = default;

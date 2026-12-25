@@ -87,14 +87,15 @@ PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& medi
 
     // --- prayer half -------------------------------------------------------
     layout.divider = Rect{left, top + panel::kDividerY, right, top + panel::kDividerY + 1.0f};
-    layout.prayerLabel = Rect{left, top + 130.0f, left + 170.0f, top + 144.0f};
-    layout.prayerValue = Rect{left, top + 144.0f, left + 170.0f, top + 186.0f};
-    layout.prayerCaption = Rect{left, top + 190.0f, left + 176.0f, top + 210.0f};
+    layout.prayerLabel = Rect{left, top + 126.0f, left + 150.0f, top + 138.0f};
+    layout.prayerValue = Rect{left, top + 138.0f, left + 150.0f, top + 180.0f};
+    layout.prayerCaption = Rect{left, top + 184.0f, left + 156.0f, top + 202.0f};
 
+    // The day's six times, one row each: Fajr through Isha.
     const float prayerRowWidth = 176.0f;
     const float prayerRowLeft = right - prayerRowWidth;
-    for (int row = 0; row < 5; ++row) {
-        const float rowTop = top + 130.0f + static_cast<float>(row) * panel::kPrayerRowStep;
+    for (int row = 0; row < 6; ++row) {
+        const float rowTop = top + 126.0f + static_cast<float>(row) * panel::kPrayerRowStep;
         layout.prayerRows.push_back(
             Rect{prayerRowLeft, rowTop, right, rowTop + panel::kPrayerRowHeight});
     }

@@ -6,6 +6,7 @@
 #include <string>
 
 #include "prayer/PrayerSchedule.h"
+#include "ui/PrayerView.h"
 #include "prayer/PrayerTimes.h"
 
 namespace {
@@ -86,4 +87,48 @@ TEST_CASE("prayers have names in both languages", "[schedule]") {
         CHECK(std::wstring(di::prayer::Name(prayer)).empty() == false);
         CHECK(std::wstring(di::prayer::ArabicName(prayer)).empty() == false);
     }
+}
+
+TEST_CASE("the panel lists all six times with the next one marked", "[schedule]") {
+    const di::prayer::Settings settings = Cairo(2.0);
+    const di::prayer::Day today = di::prayer::ComputeDay(2026, 12, 25, settings);
+    const di::prayer::Day tomorrow = di::prayer::ComputeDay(2026, 12, 26, settings);
+
+    const di::ui::PrayerView view = di::ui::BuildPrayerView(today, tomorrow, settings, 12.0);
+
+    REQUIRE(view.rows.size() == 6);
+    CHECK(view.rows[0].name == L"Fajr");
+    CHECK(view.rows[0].time == L"05:16");
+    CHECK(view.rows[5].name == L"Isha");
+
+    // At noon Dhuhr has already passed, so Asr is the one ahead.
+    CHECK(view.nextName == L"Asr");
+    CHECK(view.nextTime == L"14:43");
+    CHECK(view.rows[0].isPast);
+    CHECK(view.rows[1].isPast);
+    CHECK(view.rows[2].isPast);
+    CHECK(view.rows[3].isNext);
+    CHECK_FALSE(view.rows[4].isNext);
+
+    // The countdown in the pill belongs to the same prayer.
+    CHECK(view.countdown == di::prayer::FormatCountdown(
+                                di::prayer::At(today, tomorrow, 12.0).minutesToNext));
+    CHECK(view.arabicName == L"\u0627\u0644\u0639\u0635\u0631");
+    CHECK(view.caption == std::wstring(settings.method->name));
+}
+
+TEST_CASE("a day whose twilight never comes still fills the list", "[schedule]") {
+    di::prayer::Settings settings;
+    settings.coordinates = di::prayer::Coordinates{69.6492, 18.9553};
+    settings.utcOffsetHours = 1.0;
+    settings.method = &di::prayer::MuslimWorldLeague();
+
+    const di::prayer::Day today = di::prayer::ComputeDay(2026, 6, 21, settings);
+    const di::prayer::Day tomorrow = di::prayer::ComputeDay(2026, 6, 22, settings);
+    const di::ui::PrayerView view = di::ui::BuildPrayerView(today, tomorrow, settings, 10.0);
+
+    REQUIRE(view.rows.size() == 6);
+    // The sun never rises, so that row says so instead of showing a made-up time.
+    CHECK(view.rows[1].time == L"--:--");
+    CHECK(view.rows[0].time != L"--:--");
 }

@@ -63,8 +63,8 @@ constexpr float kChipHeight = 20.0f;
 constexpr float kChipGap = 8.0f;
 constexpr float kChipMaxWidth = 132.0f;
 constexpr float kDividerY = 120.0f;
-constexpr float kPrayerRowStep = 22.0f;
-constexpr float kPrayerRowHeight = 17.0f;
+constexpr float kPrayerRowStep = 18.0f;
+constexpr float kPrayerRowHeight = 15.0f;
 }  // namespace panel
 
 PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& media);
