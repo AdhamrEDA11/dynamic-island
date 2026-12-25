@@ -67,7 +67,9 @@ TEST_CASE("defaults describe a visible island at the top of the screen", "[setti
     CHECK_FALSE(defaults.window.position.saved);
     CHECK(defaults.window.position.monitor.empty());
 
-    CHECK_FALSE(defaults.startup.startWithWindows);
+    // The island starts with the machine from the first run; the tray menu and the
+    // settings file can both turn that off.
+    CHECK(defaults.startup.startWithWindows);
     CHECK(defaults.logging.level == "info");
 }
 
