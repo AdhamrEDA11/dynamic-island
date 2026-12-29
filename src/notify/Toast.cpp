@@ -85,6 +85,36 @@ std::wstring ToastXml(const std::wstring& title, const std::wstring& body) {
            L"</binding></visual></toast>";
 }
 
+std::string NotificationSettingName(int setting) {
+    // The values are Windows.UI.Notifications.NotificationSetting, spelled out
+    // here so the mapping can be tested without the Windows Runtime.
+    switch (setting) {
+        case 0:
+            return "enabled";
+        case 1:
+            return "disabled for this application";
+        case 2:
+            return "disabled for this user";
+        case 3:
+            return "disabled by group policy";
+        case 4:
+            return "disabled by the manifest";
+        default:
+            return "unknown (" + std::to_string(setting) + ")";
+    }
+}
+
+std::string ToastSettingName() {
+    try {
+        const notifications::ToastNotifier notifier =
+            notifications::ToastNotificationManager::CreateToastNotifier(kAppUserModelId);
+        return NotificationSettingName(static_cast<int>(notifier.Setting()));
+    } catch (const winrt::hresult_error& error) {
+        return "the notification system refused the identity (0x" +
+               std::to_string(static_cast<unsigned long>(error.code().value)) + ")";
+    }
+}
+
 bool ToastAvailable() {
     try {
         const notifications::ToastNotifier notifier =

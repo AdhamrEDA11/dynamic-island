@@ -952,8 +952,9 @@ void App::Notify(const std::wstring& title, const std::wstring& text) {
     if (!toastChecked_) {
         toastChecked_ = true;
         toastUsable_ = notify::ToastAvailable();
-        Log::Info(toastUsable_ ? "notifications go through Windows toasts"
-                               : "this system will not take a toast; notifications use the tray balloon");
+        Log::Info(std::string("notifications: Windows says ") + notify::ToastSettingName() +
+                  (toastUsable_ ? "; reminders go through Windows toasts"
+                                : "; reminders use the tray balloon"));
     }
 
     if (toastUsable_ && notify::ShowToast(title, text)) {
@@ -2138,10 +2139,12 @@ int App::RunSelfTest() {
                 PumpFor(100);
             }
         }
-        Log::Info(std::string("self-test: the toast was shown: ") + (shown ? "yes" : "no") +
+        Log::Info(std::string("self-test: notifications are ") + notify::ToastSettingName() +
+                  "; the toast was shown: " + (shown ? "yes" : "no") +
                   ", and Windows filed it: " + (filed ? "yes" : "no"));
     } else {
-        Log::Info("self-test: this system will not take a toast; reminders use the tray balloon");
+        Log::Info(std::string("self-test: notifications are ") + notify::ToastSettingName() +
+                  "; reminders use the tray balloon");
     }
 
     // 9. Close with the cross, then open it again from the menu.

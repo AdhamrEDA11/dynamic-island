@@ -32,6 +32,19 @@ TEST_CASE("a title with markup in it is escaped, never parsed", "[toast]") {
     CHECK(xml.find(L"<Dhuhr>") == std::wstring::npos);
 }
 
+TEST_CASE("the log says why Windows will or will not take a toast", "[toast]") {
+    using di::notify::NotificationSettingName;
+
+    // The numbers are Windows.UI.Notifications.NotificationSetting.
+    CHECK(NotificationSettingName(0) == "enabled");
+    CHECK(NotificationSettingName(1) == "disabled for this application");
+    CHECK(NotificationSettingName(2) == "disabled for this user");
+    CHECK(NotificationSettingName(3) == "disabled by group policy");
+    CHECK(NotificationSettingName(4) == "disabled by the manifest");
+    // A value from a newer Windows is reported as itself, not guessed at.
+    CHECK(NotificationSettingName(9) == "unknown (9)");
+}
+
 TEST_CASE("the notification identity is the one the installer writes", "[toast]") {
     CHECK(std::wstring(di::notify::kAppUserModelId) == L"AdhamReda.DynamicIsland");
     CHECK(di::notify::IdentityKeyPath() ==
