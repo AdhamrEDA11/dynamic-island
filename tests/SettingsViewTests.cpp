@@ -219,7 +219,7 @@ TEST_CASE("a sound row offers Auto once it holds a file", "[settings-view]") {
     REQUIRE(emptyPosition < plainLayout.rows.size());
     // Nothing chosen, so the slot beside Choose is held but empty: the file name
     // column then keeps the same width on every row of the page.
-    CHECK(plainLayout.secondary[emptyPosition].Width() == Approx(di::ui::kResetWidth));
+    CHECK(plainLayout.secondary[emptyPosition].Width() == Approx(di::ui::settings::kResetWidth));
 
     // Pressing the empty slot changes nothing.
     const di::ui::SettingsClickStep emptyStep =
