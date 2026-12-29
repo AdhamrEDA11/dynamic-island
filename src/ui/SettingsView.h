@@ -126,6 +126,8 @@ struct SettingsClickStep {
     int adjust = 0;
     bool togglePrayer = false;
     bool activate = false;
+    // A sound row's Auto button: put the row back to the sounds folder.
+    bool reset = false;
     float hue = -1.0f;   // 0..1 when the accent slider was clicked
 };
 

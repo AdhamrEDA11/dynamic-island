@@ -211,6 +211,37 @@ TEST_CASE("clicks outside the list land on nothing", "[settings-view]") {
     CHECK(empty.row == -1);
 }
 
+TEST_CASE("a sound row offers Auto only once it holds a file", "[settings-view]") {
+    SettingsModel plain = MakeModel();
+    plain.SetTab(Tab::Sound);
+    const di::ui::SettingsLayout plainLayout = ComputeSettingsLayout(plain, Window(), 0.0f);
+    const std::size_t emptyPosition = Position(plainLayout, RowIndex(plain, "adhanSound"));
+    REQUIRE(emptyPosition < plainLayout.rows.size());
+    // Nothing chosen, so there is nothing to undo and no button for it.
+    CHECK(plainLayout.secondary[emptyPosition].Width() == Approx(0.0f));
+
+    di::config::Settings chosen = Defaults();
+    chosen.adhan.soundFile = "C:\\Users\\adhas\\Music\\adhan.mp3";
+    SettingsModel withFile(chosen);
+    withFile.SetTab(Tab::Sound);
+    const di::ui::SettingsLayout layout = ComputeSettingsLayout(withFile, Window(), 0.0f);
+    const std::size_t position = Position(layout, RowIndex(withFile, "adhanSound"));
+    REQUIRE(position < layout.rows.size());
+    REQUIRE(layout.secondary[position].Width() > 0.0f);
+
+    // The Auto button sits beside Choose, inside the same row.
+    CHECK(layout.secondary[position].right <= layout.controls[position].left);
+    CHECK(layout.secondary[position].left >= layout.values[position].left);
+
+    const di::ui::SettingsClickStep step =
+        di::ui::StepForClick(withFile, layout,
+                             Point{layout.secondary[position].CenterX(),
+                                   layout.secondary[position].CenterY()});
+    CHECK(step.reset);
+    CHECK_FALSE(step.activate);
+    CHECK(step.focus == RowIndex(withFile, "adhanSound"));
+}
+
 TEST_CASE("the keyboard reaches every row", "[settings-view]") {
     CHECK(di::ui::StepForKey(di::ui::SettingsKey::Down).moveFocus == 1);
     CHECK(di::ui::StepForKey(di::ui::SettingsKey::Up).moveFocus == -1);

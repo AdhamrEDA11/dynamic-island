@@ -49,7 +49,7 @@ Shipped.
 
 - Per-prayer switches, with an optional reminder a few minutes before the adhan.
 - Adhan audio played from a `sounds` folder next to the executable. Any format Windows can decode works - mp3, wav, m4a, wma, flac - because Media Foundation decodes the file and XAudio2 plays it; no codec or library ships with the app. Name a file after a prayer (`fajr.mp3`, `adhan-maghrib.wav`) to give that prayer its own, or drop a single file in the folder to use it for all of them.
-- Sound files can also be chosen from the settings screen: the **Sound** page carries one row for every prayer together and one row per prayer. Each row shows `Auto` (the `sounds` folder decides) or the file you picked, and its **Choose** button opens the Windows file dialog. A prayer's own file wins over the one chosen for every prayer, and both win over the folder while the file is still there; the left arrow on a row puts it back to `Auto`. The choices are saved in `config.json` as `adhan.soundFile` and `adhan.prayerSounds`.
+- Sound files can also be chosen from the settings screen: the **Sound** page carries one row for every prayer together and one row per prayer. Each row shows `Auto` (the `sounds` folder decides) or the file you picked, and its **Choose** button opens the Windows file dialog. A prayer's own file wins over the one chosen for every prayer, and both win over the folder while the file is still there; the **Auto** button beside Choose, or the left arrow, puts a row back to `Auto`. The choices are saved in `config.json` as `adhan.soundFile` and `adhan.prayerSounds`.
 - A notification for each prayer, as a real Windows toast: title, the prayer's Arabic name and the time, attributed to Dynamic Island through its own AppUserModelID, so it lands in the notification centre and follows the system's focus and do-not-disturb settings. The program registers that identity itself at startup, which means a folder unzipped from the portable build can raise one too; where the system refuses a toast, the tray icon's balloon is used instead.
 - Quiet hours and a silent mode that show the reminder without sound.
 - A machine that was asleep through a prayer fires it late if it wakes within a couple of minutes, and otherwise skips it rather than sounding an adhan an hour late.
@@ -112,6 +112,7 @@ dynamic-island/
 │  ├─ platform/                DPI and monitor handling, tray icon, autostart, media sessions
 │  └─ ui/                      layout and animation maths, panel geometry, Direct2D renderer, layered surface, theme
 ├─ installer/                  the Inno Setup script that builds the installer
+├─ packaging/                  what the portable ZIP carries besides the executable
 ├─ tools/map/                  turns Natural Earth's land outlines into the picker's coastlines
 ├─ tools/preview/              renders the real renderer off-screen and writes PNG previews
 ├─ tests/                      unit tests for settings, layout, animation, monitor selection and the media layer
@@ -145,6 +146,13 @@ The preview renderer draws the island with the shipping renderer into off-screen
 ```powershell
 build\bin\Release\DynamicIslandPreview.exe previews
 ```
+
+### The portable build
+
+Every green run of CI also packs a portable ZIP: the executable, the licence, and a
+`sounds` folder with a note on where adhan audio goes. Unpack it anywhere and run
+`DynamicIsland.exe`; nothing is installed and nothing is written outside
+`%APPDATA%\DynamicIsland`.
 
 ### Installing instead of unzipping
 

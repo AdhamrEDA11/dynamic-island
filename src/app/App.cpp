@@ -1099,6 +1099,10 @@ bool App::HandleSettingsClick(float x, float y) {
     if (step.togglePrayer) {
         settingsModel_.TogglePrayer(step.focus);
     }
+    if (step.reset) {
+        // The Auto button beside a sound's Choose: back to the sounds folder.
+        settingsModel_.Adjust(-1);
+    }
     if (step.adjust != 0) {
         settingsModel_.Adjust(step.adjust);
     }

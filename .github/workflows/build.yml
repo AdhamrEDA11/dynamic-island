@@ -67,6 +67,43 @@ jobs:
           New-Item -ItemType Directory -Force -Path build\previews | Out-Null
           build\bin\Release\DynamicIslandPreview.exe build\previews
 
+      # The portable build: unpack it and run, nothing to install. The folder is
+      # what the program expects - the executable, the licence, and a sounds
+      # folder with the note that says where adhan audio goes.
+      - name: Package the portable build
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path CMakeLists.txt -Pattern 'VERSION\s+([0-9]+\.[0-9]+\.[0-9]+)' |
+            Select-Object -First 1).Matches[0].Groups[1].Value
+          $staging = "build\portable"
+          if (Test-Path $staging) { Remove-Item -Recurse -Force $staging }
+          New-Item -ItemType Directory -Force -Path (Join-Path $staging "sounds") | Out-Null
+
+          Copy-Item "build\bin\Release\DynamicIsland.exe" $staging
+          Copy-Item "LICENSE" $staging
+          Copy-Item "packaging\sounds-readme.txt" (Join-Path $staging "sounds\README.txt")
+
+          # The self test writes a tone into the sounds folder to prove the folder is
+          # read; that tone is not the user's adhan and does not belong in the ZIP.
+          $sounds = "build\bin\Release\sounds"
+          if (Test-Path $sounds) {
+            Get-ChildItem $sounds -File |
+              Where-Object { $_.Name -ne "self-test.wav" } |
+              Copy-Item -Destination (Join-Path $staging "sounds")
+          }
+
+          $zip = "build\DynamicIsland-$version-win64-portable.zip"
+          if (Test-Path $zip) { Remove-Item $zip }
+          Compress-Archive -Path (Join-Path $staging "*") -DestinationPath $zip
+          Write-Host "portable build: $((Get-Item $zip).Length) bytes"
+
+      - name: Upload the portable build
+        uses: actions/upload-artifact@v7
+        with:
+          name: DynamicIsland-portable
+          path: build/DynamicIsland-*-win64-portable.zip
+          if-no-files-found: error
+
       # Inno Setup turns the built program into an installer for the current
       # user: no administrator prompt, a Start menu shortcut carrying the
       # program's AppUserModelID, and an uninstaller. The version is read out of

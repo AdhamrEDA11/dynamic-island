@@ -128,9 +128,11 @@ private:
     void DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
     void DrawMap(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
 
-    // The world's coastlines, built once from LandOutline.h and then drawn with a
-    // transform, so zooming costs nothing but a matrix.
-    bool BuildLandGeometry();
+    // The world's coastlines, built once from LandOutline.h and LandOutlineFine.h
+    // and then drawn with a transform, so zooming costs nothing but a matrix. The
+    // coarse layer is for a whole-world view; the fine one is for a country.
+    bool BuildLandGeometry(Com<ID2D1PathGeometry>& target, const MapPoint* points,
+                           const LandRing* rings, int ringCount);
 
     void DrawAppearanceStrip(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
                              const Frame& frame, const PanelLayout& layout);
@@ -159,6 +161,7 @@ private:
     Com<IDWriteTextFormat> countdownFormat_;
 
     Com<ID2D1PathGeometry> land_;
+    Com<ID2D1PathGeometry> landFine_;
     Com<ID2D1PathGeometry> moonGlyph_;
     Com<ID2D1PathGeometry> playGlyph_;
     Com<ID2D1PathGeometry> previousGlyph_;

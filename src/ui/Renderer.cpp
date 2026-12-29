@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "ui/LandOutline.h"
+#include "ui/LandOutlineFine.h"
 
 namespace di::ui {
 namespace {
@@ -1139,6 +1140,13 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                                               DWRITE_READING_DIRECTION_LEFT_TO_RIGHT),
                                      brush, noteArea);
                 }
+                const Rect& reset = layout.secondary[position];
+                if (reset.Width() > 0.0f) {
+                    brush->SetColor(ToD2D(theme.controlFill, 0.5f));
+                    target->FillRoundedRectangle(Rounded(reset, 6.0f), brush);
+                    brush->SetColor(ToD2D(theme.textSecondary, 0.95f));
+                    target->DrawTextW(L"Auto", 4, captionFormat_.Get(), ToD2D(reset), brush);
+                }
                 brush->SetColor(ToD2D(theme.controlFill, 0.9f));
                 target->FillRoundedRectangle(Rounded(control, 7.0f), brush);
                 brush->SetColor(ToD2D(theme.textPrimary, 0.95f));
@@ -1241,8 +1249,9 @@ void Renderer::DrawAppearanceStrip(ID2D1RenderTarget* target, ID2D1SolidColorBru
     }
 }
 
-bool Renderer::BuildLandGeometry() {
-    if (land_) {
+bool Renderer::BuildLandGeometry(Com<ID2D1PathGeometry>& target, const MapPoint* points,
+                                 const LandRing* rings, int ringCount) {
+    if (target) {
         return true;
     }
 
@@ -1260,25 +1269,25 @@ bool Renderer::BuildLandGeometry() {
     // over.
     sink->SetFillMode(D2D1_FILL_MODE_WINDING);
 
-    std::vector<D2D1_POINT_2F> points;
-    for (int ring = 0; ring < kLandRingCount; ++ring) {
-        const LandRing& entry = kLandRings[ring];
+    std::vector<D2D1_POINT_2F> line;
+    for (int ring = 0; ring < ringCount; ++ring) {
+        const LandRing& entry = rings[ring];
         if (entry.count < 3) {
             continue;
         }
 
-        points.clear();
-        points.reserve(static_cast<std::size_t>(entry.count));
+        line.clear();
+        line.reserve(static_cast<std::size_t>(entry.count));
         for (int index = 0; index < entry.count; ++index) {
-            const MapPoint& point = kLandPoints[entry.first + index];
+            const MapPoint& point = points[entry.first + index];
             // Longitude along x, latitude upwards along y: the map's own
             // coordinates, which the transform then places on the screen.
-            points.push_back(D2D1::Point2F(point.lon, -point.lat));
+            line.push_back(D2D1::Point2F(point.lon, -point.lat));
         }
 
-        sink->BeginFigure(points.front(), D2D1_FIGURE_BEGIN_FILLED);
-        if (points.size() > 1) {
-            sink->AddLines(points.data() + 1, static_cast<UINT32>(points.size() - 1));
+        sink->BeginFigure(line.front(), D2D1_FIGURE_BEGIN_FILLED);
+        if (line.size() > 1) {
+            sink->AddLines(line.data() + 1, static_cast<UINT32>(line.size() - 1));
         }
         sink->EndFigure(D2D1_FIGURE_END_CLOSED);
     }
@@ -1287,7 +1296,7 @@ bool Renderer::BuildLandGeometry() {
         return false;
     }
 
-    land_ = std::move(geometry);
+    target = std::move(geometry);
     return true;
 }
 
@@ -1357,16 +1366,30 @@ void Renderer::DrawMap(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
         }
     }
 
-    if (BuildLandGeometry()) {
+    // A country is a handful of dots on the coarse layer, so anything closer than
+    // a continent is drawn from the fine one.
+    const bool fine = frame.map.spanLon <= 60.0;
+    ID2D1PathGeometry* land = nullptr;
+    if (fine && BuildLandGeometry(landFine_, kLandOutlineFinePoints, kLandOutlineFineRings,
+                                  kLandOutlineFineRingCount)) {
+        land = landFine_.Get();
+    } else if (BuildLandGeometry(land_, kLandOutlinePoints, kLandOutlineRings,
+                                 kLandOutlineRingCount)) {
+        land = land_.Get();
+    }
+
+    if (land != nullptr) {
         const D2D1::Matrix3x2F transform = D2D1::Matrix3x2F::Scale(scale, scale) *
                                           D2D1::Matrix3x2F::Translation(
                                               layout.area.CenterX() - static_cast<float>(centerLon) * scale,
                                               layout.area.CenterY() + static_cast<float>(centerLat) * scale);
         target->SetTransform(transform);
-        // The coastlines alone, not a filled land mass: a fill has to guess at
-        // the layer's winding, and a coastline never lies about where the sea is.
-        brush->SetColor(ToD2D(theme.textPrimary, 0.62f));
-        target->DrawGeometry(land_.Get(), brush, 1.0f / scale);
+        // Land is lighter than water, and the rings are wound so a lake stays a
+        // hole rather than filling in.
+        brush->SetColor(ToD2D(theme.textPrimary, 0.09f));
+        target->FillGeometry(land, brush);
+        brush->SetColor(ToD2D(theme.textPrimary, 0.6f));
+        target->DrawGeometry(land, brush, 1.0f / scale);
         target->SetTransform(D2D1::Matrix3x2F::Identity());
     }
 

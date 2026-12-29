@@ -118,6 +118,15 @@ SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, fl
                                                  middle - settings::kActionHeight * 0.5f,
                                                  line.right,
                                                  middle + settings::kActionHeight * 0.5f};
+                // A row that holds a choice also offers the way back to automatic,
+                // beside the button, so it does not depend on knowing an arrow key.
+                if (row.value == "chosen") {
+                    layout.secondary[position] = Rect{
+                        layout.controls[position].left - 8.0f - settings::kResetWidth,
+                        middle - settings::kActionHeight * 0.5f,
+                        layout.controls[position].left - 8.0f,
+                        middle + settings::kActionHeight * 0.5f};
+                }
                 break;
             case RowKind::Section:
                 break;
@@ -340,6 +349,7 @@ SettingsClickStep StepForClick(const SettingsModel& model, const SettingsLayout&
             break;
         case RowKind::Action:
             step.activate = hit.onControl;
+            step.reset = hit.onSecondary;
             break;
         case RowKind::Section:
             step.handled = false;
