@@ -317,7 +317,7 @@ TextRun Renderer::BuildTrimmedRun(const std::wstring& text, IDWriteTextFormat* f
 
     // Character trimming puts the ellipsis exactly where the column ends, so the
     // visible text always stops short of the next control by the same gap.
-    DWRITE_TRIMMING trimming{0, 0, DWRITE_TRIMMING_GRANULARITY_CHARACTER};
+    DWRITE_TRIMMING trimming{DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
     Com<IDWriteInlineObject> ellipsis;
     if (SUCCEEDED(textFactory_->CreateEllipsisTrimmingSign(format, ellipsis.Put()))) {
         run.layout->SetTrimming(&trimming, ellipsis.Get());
