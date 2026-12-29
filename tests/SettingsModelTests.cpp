@@ -337,14 +337,15 @@ TEST_CASE("a chosen sound shows its own name, and only that prayer gives it up",
     CHECK(model.Find("adhanSound")->note == L"Auto");
 }
 
-TEST_CASE("a long sound name is shortened rather than running into the label",
+TEST_CASE("a long sound name reaches the row whole and is trimmed where it is drawn",
           "[settings-screen]") {
     di::config::Settings longName = Defaults();
     longName.adhan.soundFile = "C:\\sounds\\a-very-long-adhan-file-name-for-fajr.mp3";
     SettingsModel model(longName);
 
-    CHECK(model.Find("adhanSound")->note.size() <= 20);
-    CHECK(model.Find("adhanSound")->note.back() == L'\u2026');
+    // The row carries the file's whole name; the ellipsis is the renderer's job,
+    // placed at the edge of the column it draws into.
+    CHECK(model.Find("adhanSound")->note == L"a-very-long-adhan-file-name-for-fajr.mp3");
 }
 
 TEST_CASE("a row that cannot be changed says so and does nothing", "[settings-screen]") {

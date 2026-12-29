@@ -301,6 +301,31 @@ TextRun Renderer::BuildRun(const std::wstring& text, IDWriteTextFormat* format,
     return run;
 }
 
+TextRun Renderer::BuildTrimmedRun(const std::wstring& text, IDWriteTextFormat* format,
+                                  float maxWidth) const {
+    TextRun run;
+    if (text.empty() || format == nullptr || !textFactory_ || maxWidth <= 0.0f) {
+        return run;
+    }
+
+    const UINT32 length = static_cast<UINT32>(text.size());
+    if (FAILED(textFactory_->CreateTextLayout(text.c_str(), length, format, maxWidth, kTextBoxHeight,
+                                              run.layout.Put()))) {
+        return run;
+    }
+    run.layout->SetReadingDirection(DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
+
+    // Character trimming puts the ellipsis exactly where the column ends, so the
+    // visible text always stops short of the next control by the same gap.
+    DWRITE_TRIMMING trimming{0, 0, DWRITE_TRIMMING_GRANULARITY_CHARACTER};
+    Com<IDWriteInlineObject> ellipsis;
+    if (SUCCEEDED(textFactory_->CreateEllipsisTrimmingSign(format, ellipsis.Put()))) {
+        run.layout->SetTrimming(&trimming, ellipsis.Get());
+    }
+    run.width = maxWidth;
+    return run;
+}
+
 TextRun Renderer::BuildTabularRun(const std::wstring& text, IDWriteTextFormat* format) const {
     TextRun run;
     if (text.empty() || format == nullptr || !textFactory_) {
@@ -1120,29 +1145,28 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
             }
             case RowKind::Action: {
                 // A row whose button has its own word can still say what is
-                // chosen, between its label and the button: the adhan sound's
-                // file name, stopping short of the Auto button when there is one.
+                // chosen, in a column of its own between the row's word and the
+                // buttons: the adhan file's name, starting at the same x on every
+                // row and cut with an ellipsis where the column ends, so it never
+                // reaches the Auto button.
                 const Rect& reset = layout.secondary[position];
-                const float noteRight =
-                    (reset.Width() > 0.0f ? reset.left : control.left) - 10.0f;
                 if (!row.note.empty()) {
-                    // The name starts after the row's own word - measured, not
-                    // guessed - and stops before the button.
-                    const TextRun labelRun =
-                        BuildRun(RowLabel(row.id), captionFormat_.Get(),
-                                 DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
-                    const float noteLeft = labelRun.width > 0.0f
-                                               ? labelArea.left + labelRun.width + 12.0f
-                                               : valueArea.left;
-                    const Rect noteArea{noteLeft, line.CenterY() - kTextHeight * 0.5f, noteRight,
-                                        line.CenterY() + kTextHeight * 0.5f};
-                    brush->SetColor(ToD2D(theme.textSecondary, 0.75f * rowAlpha));
-                    DrawRightAligned(target,
-                                     BuildRun(row.note, captionRightFormat_.Get(),
-                                              DWRITE_READING_DIRECTION_LEFT_TO_RIGHT),
-                                     brush, noteArea);
+                    const float noteLeft = layout.values[position].left;
+                    const float noteRight =
+                        (reset.Width() > 0.0f ? reset.left : control.left) - 14.0f;
+                    const TextRun name =
+                        BuildTrimmedRun(row.note, captionFormat_.Get(),
+                                        std::max(0.0f, noteRight - noteLeft));
+                    if (name.layout) {
+                        DWRITE_TEXT_METRICS metrics{};
+                        name.layout->GetMetrics(&metrics);
+                        brush->SetColor(ToD2D(theme.textSecondary, 0.8f * rowAlpha));
+                        target->DrawTextLayout(
+                            D2D1::Point2F(noteLeft, line.CenterY() - metrics.height * 0.5f),
+                            name.layout.Get(), brush);
+                    }
                 }
-                if (reset.Width() > 0.0f) {
+                if (reset.Width() > 0.0f && row.value == "chosen") {
                     brush->SetColor(ToD2D(theme.controlFill, 0.5f));
                     target->FillRoundedRectangle(Rounded(reset, 6.0f), brush);
                     brush->SetColor(ToD2D(theme.textSecondary, 0.95f));
@@ -1323,9 +1347,11 @@ void Renderer::DrawMap(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
                          D2D1::Point2F(close.left + inset, close.bottom - inset), brush, 1.8f);
     }
 
-    // The water, then everything that belongs to the map clipped to it, so a
-    // coastline can never run over the buttons below.
-    brush->SetColor(ToD2D(theme.controlFill, 0.28f));
+    // One rule holds at every zoom: water is the darker ground, land a clear step
+    // lighter, the coastline brighter than both, and the graticule a hint under
+    // all of it. The water is opaque so the surface gradient behind it cannot
+    // change the contrast between the two views.
+    brush->SetColor(ToD2D(theme.surfaceBottom, 1.0f));
     target->FillRoundedRectangle(Rounded(layout.area, 10.0f), brush);
 
     const double spanLat = SpanLat(frame.map);
@@ -1347,7 +1373,7 @@ void Renderer::DrawMap(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
     {
         const double step = frame.map.spanLon > 180.0 ? 30.0 : frame.map.spanLon > 90.0 ? 15.0
                             : frame.map.spanLon > 30.0 ? 5.0 : 1.0;
-        brush->SetColor(ToD2D(theme.textSecondary, 0.16f));
+        brush->SetColor(ToD2D(theme.textSecondary, 0.12f));
 
         const double leftLon = centerLon - frame.map.spanLon * 0.5;
         const double rightLon = centerLon + frame.map.spanLon * 0.5;
@@ -1386,11 +1412,13 @@ void Renderer::DrawMap(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
                                               layout.area.CenterY() + static_cast<float>(centerLat) * scale);
         target->SetTransform(transform);
         // Land is lighter than water, and the rings are wound so a lake stays a
-        // hole rather than filling in.
-        brush->SetColor(ToD2D(theme.textPrimary, 0.09f));
+        // hole rather than filling in. The fill is the same colour at both zooms,
+        // so the same ground reads the same way whether the view is a continent
+        // or a country.
+        brush->SetColor(ToD2D(theme.track, 1.0f));
         target->FillGeometry(land, brush);
-        brush->SetColor(ToD2D(theme.textPrimary, 0.6f));
-        target->DrawGeometry(land, brush, 1.0f / scale);
+        brush->SetColor(ToD2D(theme.textPrimary, 0.55f));
+        target->DrawGeometry(land, brush, 1.2f / scale);
         target->SetTransform(D2D1::Matrix3x2F::Identity());
     }
 

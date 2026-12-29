@@ -119,8 +119,10 @@ SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, fl
                                                  line.right,
                                                  middle + settings::kActionHeight * 0.5f};
                 // A row that holds a choice also offers the way back to automatic,
-                // beside the button, so it does not depend on knowing an arrow key.
-                if (row.value == "chosen") {
+                // beside the button. The slot is reserved on the rows set to
+                // automatic too, so the chosen file's name starts and ends in the
+                // same place on every row of the page.
+                if (!row.note.empty() || row.value == "chosen") {
                     layout.secondary[position] = Rect{
                         layout.controls[position].left - 8.0f - settings::kResetWidth,
                         middle - settings::kActionHeight * 0.5f,
@@ -349,7 +351,9 @@ SettingsClickStep StepForClick(const SettingsModel& model, const SettingsLayout&
             break;
         case RowKind::Action:
             step.activate = hit.onControl;
-            step.reset = hit.onSecondary;
+            // The reserved slot beside the button only clears a choice that is
+            // actually set; on an automatic row it is empty and does nothing.
+            step.reset = hit.onSecondary && row.value == "chosen";
             break;
         case RowKind::Section:
             step.handled = false;

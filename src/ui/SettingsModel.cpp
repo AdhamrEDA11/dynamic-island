@@ -45,7 +45,8 @@ int SoundPrayerIndex(const std::string& id) {
 }
 
 // The chosen adhan file as its row shows it: "Auto" until one is picked, then
-// the file's own name, shortened when the value column cannot hold it.
+// the file's own name. The whole name is kept here; the row trims it with an
+// ellipsis at the width of its column, so how much shows is the layout's call.
 std::wstring SoundNote(const std::string& path) {
     if (path.empty()) {
         return L"Auto";
@@ -56,11 +57,6 @@ std::wstring SoundNote(const std::string& path) {
     std::wstring name = slash == std::wstring::npos ? wide : wide.substr(slash + 1);
     if (name.empty()) {
         return L"Auto";
-    }
-
-    constexpr std::size_t kMaxLength = 17;
-    if (name.size() > kMaxLength) {
-        name = name.substr(0, kMaxLength - 1) + L"\u2026";
     }
     return name;
 }

@@ -115,6 +115,12 @@ private:
     // numbers does not shift when a value changes from 9 to 10.
     TextRun BuildTabularRun(const std::wstring& text, IDWriteTextFormat* format) const;
 
+    // A run laid out in a box of a fixed width that ends in an ellipsis when the
+    // text does not fit. Text too long for its column stops at a known edge
+    // instead of running into whatever sits beside it.
+    TextRun BuildTrimmedRun(const std::wstring& text, IDWriteTextFormat* format,
+                            float maxWidth) const;
+
     // Draws a run right-aligned in `area`, on the row's centre line.
     void DrawRightAligned(ID2D1RenderTarget* target, const TextRun& run,
                           ID2D1SolidColorBrush* brush, const Rect& area);

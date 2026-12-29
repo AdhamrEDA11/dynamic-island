@@ -211,14 +211,23 @@ TEST_CASE("clicks outside the list land on nothing", "[settings-view]") {
     CHECK(empty.row == -1);
 }
 
-TEST_CASE("a sound row offers Auto only once it holds a file", "[settings-view]") {
+TEST_CASE("a sound row offers Auto once it holds a file", "[settings-view]") {
     SettingsModel plain = MakeModel();
     plain.SetTab(Tab::Sound);
     const di::ui::SettingsLayout plainLayout = ComputeSettingsLayout(plain, Window(), 0.0f);
     const std::size_t emptyPosition = Position(plainLayout, RowIndex(plain, "adhanSound"));
     REQUIRE(emptyPosition < plainLayout.rows.size());
-    // Nothing chosen, so there is nothing to undo and no button for it.
-    CHECK(plainLayout.secondary[emptyPosition].Width() == Approx(0.0f));
+    // Nothing chosen, so the slot beside Choose is held but empty: the file name
+    // column then keeps the same width on every row of the page.
+    CHECK(plainLayout.secondary[emptyPosition].Width() == Approx(di::ui::kResetWidth));
+
+    // Pressing the empty slot changes nothing.
+    const di::ui::SettingsClickStep emptyStep =
+        di::ui::StepForClick(plain, plainLayout,
+                             Point{plainLayout.secondary[emptyPosition].CenterX(),
+                                   plainLayout.secondary[emptyPosition].CenterY()});
+    CHECK_FALSE(emptyStep.reset);
+    CHECK_FALSE(emptyStep.activate);
 
     di::config::Settings chosen = Defaults();
     chosen.adhan.soundFile = "C:\\Users\\adhas\\Music\\adhan.mp3";
@@ -229,9 +238,11 @@ TEST_CASE("a sound row offers Auto only once it holds a file", "[settings-view]"
     REQUIRE(position < layout.rows.size());
     REQUIRE(layout.secondary[position].Width() > 0.0f);
 
-    // The Auto button sits beside Choose, inside the same row.
+    // The Auto button sits beside Choose, inside the same row, in the slot the
+    // automatic row already holds open.
     CHECK(layout.secondary[position].right <= layout.controls[position].left);
     CHECK(layout.secondary[position].left >= layout.values[position].left);
+    CHECK(layout.secondary[position].left == Approx(plainLayout.secondary[emptyPosition].left));
 
     const di::ui::SettingsClickStep step =
         di::ui::StepForClick(withFile, layout,
