@@ -64,6 +64,19 @@ bool IsSupportedSoundFile(const std::wstring& path) {
            extension == L".wma" || extension == L".flac" || extension == L".aac";
 }
 
+namespace {
+
+// A file the adhan can really open right now: the right type, and still on disk.
+bool PlayableFile(const std::wstring& path) {
+    if (path.empty() || !IsSupportedSoundFile(path)) {
+        return false;
+    }
+    std::error_code error;
+    return std::filesystem::is_regular_file(path, error) && !error;
+}
+
+}  // namespace
+
 std::wstring FromUtf8(const std::string& text) {
     if (text.empty()) {
         return {};
@@ -110,15 +123,16 @@ std::string ToUtf8(const std::wstring& text) {
 }
 
 std::wstring ChooseSoundFile(const std::vector<std::wstring>& files, prayer::Prayer prayer,
-                             const std::wstring& chosen) {
-    // What the user picked in the settings screen comes first, and only while it
-    // is still on disk: a file that has since been moved should fall back to the
-    // folder's own rule rather than silence the adhan.
-    if (!chosen.empty() && IsSupportedSoundFile(chosen)) {
-        std::error_code error;
-        if (std::filesystem::is_regular_file(chosen, error) && !error) {
-            return chosen;
-        }
+                             const std::wstring& chosen, const std::wstring& shared) {
+    // What the user picked in the settings screen comes first - this prayer's own
+    // choice, then the one for every prayer - and only while the file is still on
+    // disk: a file that has since been moved should fall back to the folder's own
+    // rule rather than silence the adhan.
+    if (PlayableFile(chosen)) {
+        return chosen;
+    }
+    if (PlayableFile(shared)) {
+        return shared;
     }
 
     const std::wstring word = PrayerWord(prayer);

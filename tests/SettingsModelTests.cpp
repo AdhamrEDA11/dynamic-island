@@ -281,47 +281,70 @@ TEST_CASE("buttons have nothing to adjust", "[settings-screen]") {
     CHECK_FALSE(model.Changed());
 }
 
-TEST_CASE("the sound row says automatic until a file is chosen", "[settings-screen]") {
+TEST_CASE("the sound page holds one row for every prayer and one for all of them",
+          "[settings-screen]") {
     SettingsModel model(Defaults());
-    model.SetTab(Tab::Adhan);
+    model.SetTab(Tab::Sound);
 
-    const di::ui::Row* row = model.Find("adhanSound");
-    REQUIRE(row != nullptr);
-    CHECK(row->kind == RowKind::Action);
-    // The button says what it does; the value column says what is chosen.
-    CHECK(row->display == L"Choose");
-    CHECK(row->note == L"Auto");
-    CHECK(row->value == "auto");
+    // The row that covers every prayer, then the six prayers in the engine's
+    // order.
+    const std::vector<int> rows = model.TabRows();
+    REQUIRE(rows.size() == 7);
+    CHECK(model.Rows()[static_cast<std::size_t>(rows[0])].id == "adhanSound");
+    for (int index = 0; index < 6; ++index) {
+        const di::ui::Row& row = model.Rows()[static_cast<std::size_t>(rows[static_cast<std::size_t>(index + 1)])];
+        CHECK(row.id == "sound" + std::to_string(index));
+        CHECK(row.kind == RowKind::Action);
+        CHECK(row.display == L"Choose");
+        CHECK(row.note == L"Auto");
+        CHECK(row.value == "auto");
+    }
 
     // Nothing chosen yet, so the left arrow has nothing to undo.
-    while (model.Rows()[static_cast<std::size_t>(model.Focus())].id != "adhanSound") {
-        REQUIRE(model.MoveFocus(1));
-    }
     CHECK_FALSE(model.Adjust(-1));
     CHECK_FALSE(model.Changed());
+}
 
-    // A chosen file shows its own name, without the folders in front of it.
+TEST_CASE("a chosen sound shows its own name, and only that prayer gives it up",
+          "[settings-screen]") {
     di::config::Settings chosen = Defaults();
-    chosen.adhan.soundFile = "C:\\Users\\adhas\\Music\\adhan-fajr.mp3";
-    SettingsModel picked(chosen);
-    picked.SetTab(Tab::Adhan);
-    CHECK(picked.Find("adhanSound")->value == "chosen");
-    CHECK(picked.Find("adhanSound")->note == L"adhan-fajr.mp3");
+    chosen.adhan.soundFile = "C:\\Users\\adhas\\Music\\adhan-maghrib.mp3";
+    chosen.adhan.prayerSounds[0] = "C:\\Users\\adhas\\Music\\adhan-fajr.mp3";
+    SettingsModel model(chosen);
+    model.SetTab(Tab::Sound);
 
-    // The left arrow goes back to the sounds folder deciding.
-    while (picked.Rows()[static_cast<std::size_t>(picked.Focus())].id != "adhanSound") {
-        REQUIRE(picked.MoveFocus(1));
+    // Each row shows its own file, without the folders in front of it.
+    CHECK(model.Find("adhanSound")->note == L"adhan-maghrib.mp3");
+    CHECK(model.Find("sound0")->note == L"adhan-fajr.mp3");
+    CHECK(model.Find("sound0")->value == "chosen");
+    CHECK(model.Find("sound1")->note == L"Auto");
+
+    // The left arrow on Fajr clears Fajr's own file and leaves the rest alone.
+    while (model.Rows()[static_cast<std::size_t>(model.Focus())].id != "sound0") {
+        REQUIRE(model.MoveFocus(1));
     }
-    REQUIRE(picked.Adjust(-1));
-    CHECK(picked.Settings().adhan.soundFile.empty());
-    CHECK(picked.Find("adhanSound")->note == L"Auto");
+    REQUIRE(model.Adjust(-1));
+    CHECK(model.Settings().adhan.prayerSounds[0].empty());
+    CHECK(model.Find("sound0")->note == L"Auto");
+    CHECK(model.Settings().adhan.soundFile == "C:\\Users\\adhas\\Music\\adhan-maghrib.mp3");
 
-    // A long name is shortened rather than running into the row's label.
+    // The row for every prayer clears the shared file, not a prayer's.
+    while (model.Rows()[static_cast<std::size_t>(model.Focus())].id != "adhanSound") {
+        REQUIRE(model.MoveFocus(-1));
+    }
+    REQUIRE(model.Adjust(-1));
+    CHECK(model.Settings().adhan.soundFile.empty());
+    CHECK(model.Find("adhanSound")->note == L"Auto");
+}
+
+TEST_CASE("a long sound name is shortened rather than running into the label",
+          "[settings-screen]") {
     di::config::Settings longName = Defaults();
     longName.adhan.soundFile = "C:\\sounds\\a-very-long-adhan-file-name-for-fajr.mp3";
-    SettingsModel shortened(longName);
-    CHECK(shortened.Find("adhanSound")->note.size() <= 20);
-    CHECK(shortened.Find("adhanSound")->note.back() == L'\u2026');
+    SettingsModel model(longName);
+
+    CHECK(model.Find("adhanSound")->note.size() <= 20);
+    CHECK(model.Find("adhanSound")->note.back() == L'\u2026');
 }
 
 TEST_CASE("a row that cannot be changed says so and does nothing", "[settings-screen]") {

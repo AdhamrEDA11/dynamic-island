@@ -35,12 +35,12 @@ means and how to get past it.
 
 ## 5. The settings screen's remaining gaps
 
-The four pages cover the look, the prayer calculation, the adhan and the program
-itself. The adhan sound can now be chosen from the screen: the Adhan page's
-**Adhan sound** row shows `Auto` or the chosen file and opens the Windows file
-dialog. What is still missing is one sound per prayer (today a single chosen file
-covers every prayer, and the `sounds` folder can still name one per prayer), and
-picking the place by clicking on a map rather than typing coordinates.
+The five pages cover the look, the prayer calculation, the adhan, the adhan's
+sound and the program itself. The sound can be chosen from the screen: the
+**Sound** page has a row for every prayer together and a row per prayer, each
+showing `Auto` or the chosen file and opening the Windows file dialog. What is
+still missing is picking the place by clicking on a map rather than typing
+coordinates.
 
 ## 6. What the CI cannot prove
 

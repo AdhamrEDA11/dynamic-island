@@ -7,16 +7,19 @@
 
 namespace di::ui {
 
-// The screen's four pages. Each one is short enough to read without scrolling,
-// which is the point: a settings screen is browsed, not paged through.
+// The screen's pages. Each one is short enough to read without scrolling, which
+// is the point: a settings screen is browsed, not paged through. Sound sits next
+// to Adhan because that is where it belongs, and it is a page of its own so the
+// Adhan page does not grow six rows taller.
 enum class Tab {
     Appearance = 0,
     Prayer = 1,
     Adhan = 2,
-    App = 3,
+    Sound = 3,
+    App = 4,
 };
 
-constexpr int kTabCount = 4;
+constexpr int kTabCount = 5;
 
 // One line in the settings screen.
 enum class RowKind {

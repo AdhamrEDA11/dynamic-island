@@ -20,13 +20,15 @@ std::wstring FromUtf8(const std::string& text);
 std::string ToUtf8(const std::wstring& text);
 
 // Picks the file to play for a prayer out of the candidates found in the sounds
-// folder, or the one the user chose in the settings screen.
+// folder, or one of the files the user chose in the settings screen.
 //
-// The rule, in order: the chosen file, while it is still there, then a file named
-// after the prayer ("fajr.mp3", "adhan-fajr.wav" or "Fajr.m4a"), then any single
-// file if the folder holds exactly one, then nothing. An empty result means the
-// reminder shows without sound.
+// The rule, in order: the file chosen for this prayer, then the file chosen for
+// every prayer, each while it is still there, then a file named after the prayer
+// ("fajr.mp3", "adhan-fajr.wav" or "Fajr.m4a"), then any single file if the
+// folder holds exactly one, then nothing. An empty result means the reminder
+// shows without sound.
 std::wstring ChooseSoundFile(const std::vector<std::wstring>& files, prayer::Prayer prayer,
-                             const std::wstring& chosen = {});
+                             const std::wstring& chosen = {},
+                             const std::wstring& shared = {});
 
 }  // namespace di::notify

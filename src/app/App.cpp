@@ -38,6 +38,19 @@ constexpr UINT kTrayMessage = WM_APP + 1;
 // Posted by the media source's notifier, from whichever thread Windows used.
 constexpr UINT kMediaMessage = WM_APP + 2;
 
+// Which prayer a sound row in the settings screen stands for: -1 for the row that
+// covers every prayer, 0 to 5 for one prayer, and kNoSoundRow for anything else.
+constexpr int kNoSoundRow = -2;
+int SoundRowPrayer(const std::string& id) {
+    if (id == "adhanSound") {
+        return -1;
+    }
+    if (id.rfind("sound", 0) != 0 || id.size() != 6 || id[5] < '0' || id[5] > '5') {
+        return kNoSoundRow;
+    }
+    return id[5] - '0';
+}
+
 constexpr int kTrayToggle = 1001;
 // The theme menu: one id per skin, one for the light switch, one per accent.
 constexpr int kTraySkinBase = 1100;
@@ -1021,8 +1034,8 @@ bool App::HandleSettingsClick(float x, float y) {
             settings_.window.position = config::WindowPosition{};
             PersistSettings();
             ApplySavedPlacement();
-        } else if (row.id == "adhanSound") {
-            ChooseAdhanSound();
+        } else if (SoundRowPrayer(row.id) != kNoSoundRow) {
+            ChooseAdhanSound(SoundRowPrayer(row.id));
         } else if (row.id == "testSound") {
             PlayTestAdhan();
         }
@@ -1091,8 +1104,8 @@ bool App::HandleSettingsKey(unsigned int key) {
             settingsModel_.Adjust(1);
         } else if (row.kind == ui::RowKind::Prayer) {
             settingsModel_.TogglePrayer(settingsFocus_);
-        } else if (row.id == "adhanSound") {
-            ChooseAdhanSound();
+        } else if (SoundRowPrayer(row.id) != kNoSoundRow) {
+            ChooseAdhanSound(SoundRowPrayer(row.id));
         } else if (row.id == "testSound") {
             PlayTestAdhan();
         } else if (row.id == "resetPosition") {
@@ -1594,8 +1607,7 @@ void App::PlayTestAdhan() {
         LoadSoundFiles();
     }
 
-    const std::wstring file = notify::ChooseSoundFile(
-        soundFiles_, prayer::Prayer::Fajr, notify::FromUtf8(settings_.adhan.soundFile));
+    const std::wstring file = ChosenSoundFor(prayer::Prayer::Fajr);
     if (file.empty()) {
         Log::Warning("no adhan sound file to test with");
         tray_.ShowBalloon(L"Adhan", L"No sound file found in the sounds folder.");
@@ -1608,18 +1620,33 @@ void App::PlayTestAdhan() {
     }
 }
 
-void App::ChooseAdhanSound() {
+void App::ChooseAdhanSound(int prayerIndex) {
     const std::wstring file = platform::PickSoundFile(window_);
     if (file.empty()) {
         Log::Info("the adhan sound was not changed: the dialog was closed");
         return;
     }
 
-    settings_.adhan.soundFile = notify::ToUtf8(file);
+    const std::string chosen = notify::ToUtf8(file);
+    if (prayerIndex >= 0 && prayerIndex < static_cast<int>(settings_.adhan.prayerSounds.size())) {
+        settings_.adhan.prayerSounds[static_cast<std::size_t>(prayerIndex)] = chosen;
+    } else {
+        settings_.adhan.soundFile = chosen;
+    }
+
     settingsModel_.Refresh(settings_);
     settingsFocus_ = settingsModel_.Focus();
     RenderFrame();
-    Log::Info("the adhan sound is now " + settings_.adhan.soundFile);
+    Log::Info("the adhan sound is now " + chosen +
+              (prayerIndex >= 0 ? " for prayer " + std::to_string(prayerIndex)
+                                : " for every prayer"));
+}
+
+std::wstring App::ChosenSoundFor(prayer::Prayer prayer) const {
+    const std::size_t index = static_cast<std::size_t>(static_cast<int>(prayer));
+    return notify::ChooseSoundFile(soundFiles_, prayer,
+                                   notify::FromUtf8(settings_.adhan.prayerSounds[index]),
+                                   notify::FromUtf8(settings_.adhan.soundFile));
 }
 
 void App::CheckReminders() {
@@ -1660,8 +1687,7 @@ void App::AnnounceReminder(const notify::Event& event) {
     if (soundFiles_.empty()) {
         LoadSoundFiles();
     }
-    const std::wstring file = notify::ChooseSoundFile(
-        soundFiles_, event.prayer, notify::FromUtf8(settings_.adhan.soundFile));
+    const std::wstring file = ChosenSoundFor(event.prayer);
     if (file.empty()) {
         if (!missingSoundLogged_) {
             missingSoundLogged_ = true;

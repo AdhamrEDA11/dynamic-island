@@ -259,6 +259,38 @@ TEST_CASE("the sound the user chose wins while the file is still there", "[remin
     std::filesystem::remove(only, ignored);
 }
 
+TEST_CASE("a prayer's own sound wins over the one chosen for every prayer", "[reminders]") {
+    using di::notify::ChooseSoundFile;
+
+    const std::filesystem::path directory = std::filesystem::temp_directory_path();
+    const std::filesystem::path fajrFile = directory / "dynamic-island-fajr.mp3";
+    const std::filesystem::path everyFile = directory / "dynamic-island-every.wav";
+    for (const std::filesystem::path& path : {fajrFile, everyFile}) {
+        std::ofstream file(path, std::ios::out | std::ios::trunc | std::ios::binary);
+        file << "not really audio";
+    }
+
+    const std::vector<std::wstring> many{L"C:\\island\\sounds\\isha.wav"};
+
+    // The prayer's own file first, then the one for every prayer.
+    CHECK(ChooseSoundFile(many, Prayer::Fajr, fajrFile.wstring(), everyFile.wstring()) ==
+          fajrFile.wstring());
+    // A prayer with no file of its own takes the one chosen for every prayer.
+    CHECK(ChooseSoundFile(many, Prayer::Dhuhr, {}, everyFile.wstring()) == everyFile.wstring());
+    // Neither: the folder's own rule still applies.
+    CHECK(ChooseSoundFile(many, Prayer::Isha, {}, {}) == L"C:\\island\\sounds\\isha.wav");
+    CHECK(ChooseSoundFile(many, Prayer::Fajr, {}, {}).empty());
+
+    // A prayer's file that has been moved falls back to the shared one rather
+    // than to nothing.
+    std::error_code ignored;
+    std::filesystem::remove(fajrFile, ignored);
+    CHECK(ChooseSoundFile(many, Prayer::Fajr, fajrFile.wstring(), everyFile.wstring()) ==
+          everyFile.wstring());
+
+    std::filesystem::remove(everyFile, ignored);
+}
+
 TEST_CASE("a path survives the trip through the settings file", "[reminders]") {
     using di::notify::FromUtf8;
     using di::notify::ToUtf8;

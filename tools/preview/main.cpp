@@ -547,15 +547,16 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
         }
     }
 
-    // The Adhan page once a sound has been chosen: the row then carries a file
+    // The Sound page once files have been chosen: each row then carries a file
     // name beside its button, and a long one is shortened instead of running
     // into the label. Worth a picture of its own, since the defaults only ever
     // show "Auto".
     di::config::Settings withSound = di::config::Defaults();
     withSound.adhan.soundFile = "C:\\Users\\adhas\\Music\\adhan-maghrib.mp3";
+    withSound.adhan.prayerSounds[0] = "C:\\Users\\adhas\\Music\\adhan-fajr-2026.mp3";
     di::ui::SettingsModel chosen(withSound);
-    if (!renderPage(chosen, static_cast<int>(di::ui::Tab::Adhan),
-                    L"preview-settings-2-chosen")) {
+    if (!renderPage(chosen, static_cast<int>(di::ui::Tab::Sound),
+                    L"preview-settings-3-chosen")) {
         return false;
     }
 

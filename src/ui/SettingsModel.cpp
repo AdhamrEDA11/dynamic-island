@@ -34,6 +34,16 @@ std::string FormatNumber(double value, int places) {
     return buffer;
 }
 
+// Which prayer a sound row stands for: -1 for the one that covers every prayer,
+// 0 to 5 for a single prayer, and -2 for anything else. The ids are the model's
+// own, so the screen and the window agree on which row means what.
+int SoundPrayerIndex(const std::string& id) {
+    if (id.rfind("sound", 0) != 0 || id.size() != 6 || id[5] < '0' || id[5] > '5') {
+        return -2;
+    }
+    return id[5] - '0';
+}
+
 // The chosen adhan file as its row shows it: "Auto" until one is picked, then
 // the file's own name, shortened when the value column cannot hold it.
 std::wstring SoundNote(const std::string& path) {
@@ -98,8 +108,15 @@ void SettingsModel::BuildRows() {
     line("quietHours", RowKind::Toggle, Tab::Adhan);
     line("quietStart", RowKind::Time, Tab::Adhan);
     line("quietEnd", RowKind::Time, Tab::Adhan);
-    line("adhanSound", RowKind::Action, Tab::Adhan);
     line("testSound", RowKind::Action, Tab::Adhan);
+
+    // The adhan's audio: one file for every prayer, and one per prayer on top of
+    // it. A page of its own, because six more rows would make the Adhan page
+    // scroll.
+    line("adhanSound", RowKind::Action, Tab::Sound);
+    for (int index = 0; index < 6; ++index) {
+        line(("sound" + std::to_string(index)).c_str(), RowKind::Action, Tab::Sound);
+    }
 
     line("startWithWindows", RowKind::Toggle, Tab::App);
     line("alwaysOnTop", RowKind::Toggle, Tab::App);
@@ -151,6 +168,11 @@ void SettingsModel::SyncValues() {
         } else if (row.id == "adhanSound") {
             row.value = settings_.adhan.soundFile.empty() ? "auto" : "chosen";
             row.note = SoundNote(settings_.adhan.soundFile);
+        } else if (row.kind == RowKind::Action && SoundPrayerIndex(row.id) >= 0) {
+            const std::string& path = settings_.adhan.prayerSounds[static_cast<std::size_t>(
+                SoundPrayerIndex(row.id))];
+            row.value = path.empty() ? "auto" : "chosen";
+            row.note = SoundNote(path);
         } else if (row.id == "startWithWindows") {
             row.value = settings_.startup.startWithWindows ? "on" : "off";
         } else if (row.id == "alwaysOnTop") {
@@ -203,7 +225,7 @@ std::wstring SettingsModel::DisplayFor(const Row& row) const {
     if (row.id == "testSound") {
         return L"Play";
     }
-    if (row.id == "adhanSound") {
+    if (row.id == "adhanSound" || SoundPrayerIndex(row.id) >= 0) {
         return L"Choose";
     }
     if (row.id == "accent") {
@@ -407,11 +429,22 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
     }
 
     if (row.kind == RowKind::Action) {
-        // The sound row goes back to automatic on the left: the button picks a
+        // A sound row goes back to automatic on the left: the button picks a
         // file, and there is nothing for the right to move to.
-        if (row.id == "adhanSound" && delta < 0 && !settings_.adhan.soundFile.empty()) {
-            settings_.adhan.soundFile.clear();
-            return true;
+        if (delta < 0) {
+            if (row.id == "adhanSound" && !settings_.adhan.soundFile.empty()) {
+                settings_.adhan.soundFile.clear();
+                return true;
+            }
+            const int prayer = SoundPrayerIndex(row.id);
+            if (prayer >= 0) {
+                std::string& path =
+                    settings_.adhan.prayerSounds[static_cast<std::size_t>(prayer)];
+                if (!path.empty()) {
+                    path.clear();
+                    return true;
+                }
+            }
         }
         return false;
     }

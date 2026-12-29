@@ -214,7 +214,13 @@ const wchar_t* RowLabel(const std::string& id) {
         {"quietHours", L"QUIET HOURS"},
         {"quietStart", L"QUIET FROM"},
         {"quietEnd", L"QUIET UNTIL"},
-        {"adhanSound", L"ADHAN SOUND"},
+        {"adhanSound", L"ALL PRAYERS"},
+        {"sound0", L"FAJR"},
+        {"sound1", L"SUNRISE"},
+        {"sound2", L"DHUHR"},
+        {"sound3", L"ASR"},
+        {"sound4", L"MAGHRIB"},
+        {"sound5", L"ISHA"},
         {"testSound", L"TEST THE ADHAN"},
         {"startWithWindows", L"START WITH WINDOWS"},
         {"alwaysOnTop", L"ALWAYS ON TOP"},
@@ -236,6 +242,8 @@ const wchar_t* TabTitle(Tab tab) {
             return L"Prayer";
         case Tab::Adhan:
             return L"Adhan";
+        case Tab::Sound:
+            return L"Sound";
         case Tab::App:
             return L"App";
     }

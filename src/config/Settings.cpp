@@ -11,7 +11,7 @@
 namespace di::config {
 namespace {
 
-constexpr int kSchemaVersion = 5;
+constexpr int kSchemaVersion = 6;
 
 std::filesystem::path RoamingAppDataPath() {
     PWSTR rawPath = nullptr;
@@ -72,6 +72,7 @@ nlohmann::json ToJson(const Settings& settings) {
              {"quietEnd", settings.adhan.quietEnd},
              {"volume", settings.adhan.volume},
              {"soundFile", settings.adhan.soundFile},
+             {"prayerSounds", settings.adhan.prayerSounds},
          }},
         {"logging", {{"level", settings.logging.level}}},
     };
@@ -147,6 +148,7 @@ Settings FromJson(const nlohmann::json& root) {
         ReadIfPresent(*adhan, "quietEnd", settings.adhan.quietEnd);
         ReadIfPresent(*adhan, "volume", settings.adhan.volume);
         ReadIfPresent(*adhan, "soundFile", settings.adhan.soundFile);
+        ReadIfPresent(*adhan, "prayerSounds", settings.adhan.prayerSounds);
     }
 
     const auto logging = root.find("logging");
@@ -220,10 +222,10 @@ LoadOutcome Load(const std::filesystem::path& path) {
         outcome.settings.schemaVersion = kSchemaVersion;
     }
 
-    // Version 5 adds the sound chosen from the screen. A file from an older
-    // version has no such key, which reads as "automatic": the sounds folder
-    // decides, exactly as before.
-    if (outcome.settings.schemaVersion < 5) {
+    // Version 5 adds the sound chosen from the screen, and version 6 the one
+    // chosen for a single prayer. A file from an older version has neither key,
+    // which reads as "automatic": the sounds folder decides, exactly as before.
+    if (outcome.settings.schemaVersion < 6) {
         outcome.settings.schemaVersion = kSchemaVersion;
     }
 
