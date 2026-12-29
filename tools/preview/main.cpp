@@ -558,7 +558,7 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     di::config::Settings withSound = di::config::Defaults();
     withSound.adhan.soundFile = "C:\\Users\\adhas\\Music\\adhan-maghrib.mp3";
     withSound.adhan.prayerSounds[0] =
-        "C:\\Users\\adhas\\Music\\adhan-fajr-makkah-haram-1447-ramadan-night-full-quality.mp3";
+        "C:\\Users\\adhas\\Music\\adhan-fajr-makkah-haram-1447-ramadan-laylatul-qadr-night-full-quality-320kbps.mp3";
     di::ui::SettingsModel chosen(withSound);
     if (!renderPage(chosen, static_cast<int>(di::ui::Tab::Sound),
                     L"preview-settings-3-chosen")) {
