@@ -528,6 +528,9 @@ float App::ScreenDipWidth() const {
 }
 
 float App::ScreenDipHeight() const {
+    if (settingsMap_) {
+        return ui::map::kTotalHeight + 2.0f * metrics_.shadowPadding;
+    }
     return settingsOpen_ ? ui::SettingsHeightFor(settingsModel_) + 2.0f * metrics_.shadowPadding
                          : ui::WindowDipHeight(metrics_, progress_.Value());
 }
@@ -535,8 +538,10 @@ float App::ScreenDipHeight() const {
 ui::Frame App::BuildSettingsFrame() const {
     ui::Frame frame;
     const float padding = metrics_.shadowPadding;
+    const float height =
+        settingsMap_ ? ui::map::kTotalHeight : ui::SettingsHeightFor(settingsModel_);
     frame.layout.shape = ui::Rect{padding, padding, padding + ui::settings::kWidth,
-                                  padding + ui::SettingsHeightFor(settingsModel_)};
+                                  padding + height};
     frame.layout.cornerRadius = 24.0f;
     frame.layout.expandedContent = 1.0f;
     frame.layout.collapsedContent = 0.0f;
@@ -552,6 +557,10 @@ ui::Frame App::BuildSettingsFrame() const {
     frame.settingsPressed = settingsPressed_;
     frame.settingsLayout =
         ui::ComputeSettingsLayout(settingsModel_, frame.layout.shape, settingsScroll_);
+    frame.mapOpen = settingsMap_;
+    frame.map = mapView_;
+    frame.mapLatitude = settings_.prayer.latitude;
+    frame.mapLongitude = settings_.prayer.longitude;
     return frame;
 }
 
@@ -993,12 +1002,27 @@ void App::CloseSettings() {
     if (!settingsOpen_) {
         return;
     }
+    settingsMap_ = false;
     settingsOpen_ = false;
     settingsScroll_ = 0.0f;
     pinned_ = false;
     UpdateExpansionState();
     RenderFrame();
     Log::Info("the settings screen closed");
+}
+
+void App::OpenMap() {
+    mapView_ = ui::ViewFor(settings_.prayer.latitude, settings_.prayer.longitude,
+                           ui::map::kMaxSpanLon);
+    settingsMap_ = true;
+    RenderFrame();
+    Log::Info("the place picker opened");
+}
+
+void App::CloseMap() {
+    settingsMap_ = false;
+    RenderFrame();
+    Log::Info("the place picker closed");
 }
 
 void App::ApplySettingsChange() {
@@ -1020,6 +1044,36 @@ void App::ApplySettingsChange() {
 
 bool App::HandleSettingsClick(float x, float y) {
     const ui::Frame frame = BuildSettingsFrame();
+
+    if (settingsMap_) {
+        const ui::MapLayout layout = ui::ComputeMapLayout(frame.layout.shape);
+        const ui::MapHit hit = ui::HitTestMap(layout, mapView_, ui::Point{x, y});
+        if (hit.close) {
+            CloseSettings();
+            return true;
+        }
+        if (hit.back) {
+            CloseMap();
+            return true;
+        }
+        if (hit.zoomIn || hit.zoomOut) {
+            mapView_ = ui::Zoomed(mapView_, hit.zoomIn ? 1 : -1);
+            RenderFrame();
+            return true;
+        }
+        if (hit.onMap) {
+            settings_.prayer.latitude = hit.lat;
+            settings_.prayer.longitude = hit.lon;
+            mapView_ = ui::ViewFor(hit.lat, hit.lon, mapView_.spanLon);
+            settingsModel_.Refresh(settings_);
+            ApplySettingsChange();
+            Log::Info("the place is now " + std::to_string(hit.lat) + ", " +
+                      std::to_string(hit.lon));
+            return true;
+        }
+        return true;  // the map is the whole screen: a click elsewhere does nothing
+    }
+
     const ui::SettingsClickStep step =
         ui::StepForClick(settingsModel_, frame.settingsLayout, ui::Point{x, y});
 
@@ -1057,6 +1111,8 @@ bool App::HandleSettingsClick(float x, float y) {
             settings_.window.position = config::WindowPosition{};
             PersistSettings();
             ApplySavedPlacement();
+        } else if (row.id == "pickOnMap") {
+            OpenMap();
         } else if (SoundRowPrayer(row.id) != kNoSoundRow) {
             ChooseAdhanSound(SoundRowPrayer(row.id));
         } else if (row.id == "testSound") {
@@ -1069,6 +1125,16 @@ bool App::HandleSettingsClick(float x, float y) {
 }
 
 bool App::HandleSettingsKey(unsigned int key) {
+    if (settingsMap_) {
+        // The map is not a list of rows: escape closes the screen, and the rest of
+        // the keyboard belongs to whatever has focus outside it.
+        if (key == VK_ESCAPE) {
+            CloseMap();
+            return true;
+        }
+        return false;
+    }
+
     ui::SettingsKey translated = ui::SettingsKey::Unknown;
     switch (key) {
         case VK_UP:
@@ -1127,6 +1193,8 @@ bool App::HandleSettingsKey(unsigned int key) {
             settingsModel_.Adjust(1);
         } else if (row.kind == ui::RowKind::Prayer) {
             settingsModel_.TogglePrayer(settingsFocus_);
+        } else if (row.id == "pickOnMap") {
+            OpenMap();
         } else if (SoundRowPrayer(row.id) != kNoSoundRow) {
             ChooseAdhanSound(SoundRowPrayer(row.id));
         } else if (row.id == "testSound") {
@@ -2123,6 +2191,65 @@ int App::RunSelfTest() {
     PlayTestAdhan();
     PumpFor(200);
     Log::Info("self-test: the adhan sound was found and played");
+
+    // 9. The place picker: its row opens the map, a click on the map moves the
+    //    place, and the new coordinates reach the settings file.
+    {
+        settingsModel_.SetTab(ui::Tab::Prayer);
+        settingsFocus_ = settingsModel_.Focus();
+        while (settingsModel_.Rows()[static_cast<std::size_t>(settingsModel_.Focus())].id !=
+               "pickOnMap") {
+            if (!settingsModel_.MoveFocus(1)) {
+                break;
+            }
+        }
+
+        const ui::Frame prayer = BuildSettingsFrame();
+        const auto position =
+            std::find(prayer.settingsLayout.rowIndices.begin(),
+                      prayer.settingsLayout.rowIndices.end(), settingsModel_.Focus());
+        if (position == prayer.settingsLayout.rowIndices.end()) {
+            Log::Error("self-test: the prayer page has no map row");
+            return 16;
+        }
+        const std::size_t row =
+            static_cast<std::size_t>(position - prayer.settingsLayout.rowIndices.begin());
+        const ui::Rect button = prayer.settingsLayout.controls[row];
+        if (!SelfTestClick(button.CenterX(), button.CenterY()) || !settingsMap_) {
+            Log::Error("self-test: the place picker did not open");
+            return 16;
+        }
+
+        // A quarter of the way across the map and a quarter down: a place that is
+        // certainly not the one it started on.
+        const ui::Frame mapFrame = BuildSettingsFrame();
+        const ui::MapLayout mapLayout = ui::ComputeMapLayout(mapFrame.layout.shape);
+        const float x = mapLayout.area.left + mapLayout.area.Width() * 0.25f;
+        const float y = mapLayout.area.top + mapLayout.area.Height() * 0.25f;
+        if (!SelfTestClick(x, y)) {
+            Log::Error("self-test: the click on the map could not be sent");
+            return 16;
+        }
+
+        const config::LoadOutcome afterMap = config::Load(configPath_);
+        const double lat = afterMap.settings.prayer.latitude;
+        const double lon = afterMap.settings.prayer.longitude;
+        Log::Info("self-test: the map set the place to " + std::to_string(lat) + ", " +
+                  std::to_string(lon));
+        if (lat == config::Defaults().prayer.latitude &&
+            lon == config::Defaults().prayer.longitude) {
+            Log::Error("self-test: the place did not change");
+            return 16;
+        }
+
+        const ui::Frame done = BuildSettingsFrame();
+        const ui::MapLayout doneLayout = ui::ComputeMapLayout(done.layout.shape);
+        if (!SelfTestClick(doneLayout.back.CenterX(), doneLayout.back.CenterY()) || settingsMap_) {
+            Log::Error("self-test: the map did not close");
+            return 16;
+        }
+        Log::Info("self-test: the place picker opened, took a click, and closed");
+    }
 
     // The notification identity is reported rather than enforced: a machine with
     // notifications switched off answers no, and the tray balloon is the

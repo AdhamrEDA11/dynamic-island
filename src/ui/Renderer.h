@@ -13,6 +13,7 @@
 
 #include "core/Com.h"
 #include "ui/Layout.h"
+#include "ui/MapView.h"
 #include "ui/MediaView.h"
 #include "ui/PrayerView.h"
 #include "ui/PanelLayout.h"
@@ -53,6 +54,13 @@ struct Frame {
     int settingsFocus = -1;
     int settingsHover = -1;    // the row under the pointer
     int settingsPressed = -1;  // the row being pressed
+
+    // The place picker: the settings screen's map, which replaces the rows while
+    // it is open. The location is where the crosshair sits.
+    bool mapOpen = false;
+    MapView map{};
+    double mapLatitude = 0.0;
+    double mapLongitude = 0.0;
 };
 
 // One measured line of text, ready to draw.
@@ -118,6 +126,11 @@ private:
     void DrawArtwork(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame,
                      const Rect& area);
     void DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
+    void DrawMap(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
+
+    // The world's coastlines, built once from LandOutline.h and then drawn with a
+    // transform, so zooming costs nothing but a matrix.
+    bool BuildLandGeometry();
 
     void DrawAppearanceStrip(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
                              const Frame& frame, const PanelLayout& layout);
@@ -145,6 +158,7 @@ private:
     Com<IDWriteTextFormat> actionFormat_;
     Com<IDWriteTextFormat> countdownFormat_;
 
+    Com<ID2D1PathGeometry> land_;
     Com<ID2D1PathGeometry> moonGlyph_;
     Com<ID2D1PathGeometry> playGlyph_;
     Com<ID2D1PathGeometry> previousGlyph_;

@@ -99,6 +99,9 @@ void SettingsModel::BuildRows() {
          {"none", "middle_of_the_night", "one_seventh", "angle_based"});
     line("latitude", RowKind::Number, Tab::Prayer);
     line("longitude", RowKind::Number, Tab::Prayer);
+    // The same place, picked on a map instead of typed in: the numbers stay, for
+    // fine tuning what a click can only get close to.
+    line("pickOnMap", RowKind::Action, Tab::Prayer);
 
     line("adhanEnabled", RowKind::Toggle, Tab::Adhan);
     for (int index = 0; index < 6; ++index) {
@@ -227,6 +230,9 @@ std::wstring SettingsModel::DisplayFor(const Row& row) const {
     }
     if (row.id == "adhanSound" || SoundPrayerIndex(row.id) >= 0) {
         return L"Choose";
+    }
+    if (row.id == "pickOnMap") {
+        return L"Open";
     }
     if (row.id == "accent") {
         if (settings_.theme.accentHue < 0.0) {

@@ -203,6 +203,7 @@ const wchar_t* RowLabel(const std::string& id) {
         {"highLatitude", L"HIGH LATITUDE"},
         {"latitude", L"LATITUDE"},
         {"longitude", L"LONGITUDE"},
+        {"pickOnMap", L"PICK ON MAP"},
         {"adhanEnabled", L"REMINDERS"},
         {"prayer0", L"FAJR"},
         {"prayer1", L"SUNRISE"},

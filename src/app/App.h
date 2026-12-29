@@ -127,6 +127,10 @@ private:
     void AnnounceReminder(const notify::Event& event);
     void LoadSoundFiles();
     void PlayTestAdhan();
+    // The place picker: the settings screen's map, and the place it is centred on.
+    void OpenMap();
+    void CloseMap();
+
     // Says something to the user: a Windows toast when the system will take one,
     // the tray balloon otherwise. The choice is made once, not per reminder.
     void Notify(const std::wstring& title, const std::wstring& text);
@@ -228,6 +232,9 @@ private:
     // edited in place, so what is on screen is what is about to be saved.
     ui::SettingsModel settingsModel_{settings_};
     bool settingsOpen_ = false;
+    // The map the place picker shows while it is open, over the settings screen.
+    bool settingsMap_ = false;
+    ui::MapView mapView_{};
     float settingsScroll_ = 0.0f;
     int settingsFocus_ = -1;
     int settingsHover_ = -1;    // the row under the pointer

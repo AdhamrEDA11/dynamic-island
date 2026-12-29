@@ -41,9 +41,11 @@ means and how to get past it.
 The five pages cover the look, the prayer calculation, the adhan, the adhan's
 sound and the program itself. The sound can be chosen from the screen: the
 **Sound** page has a row for every prayer together and a row per prayer, each
-showing `Auto` or the chosen file and opening the Windows file dialog. What is
-still missing is picking the place by clicking on a map rather than typing
-coordinates.
+showing `Auto` or the chosen file and opening the Windows file dialog. The place
+can now be picked on a map too: the Prayer page's **Pick on map** row opens a
+world map drawn from coastlines carried inside the executable, with a click to
+set the latitude and longitude and plus and minus to zoom. What has not been
+seen is that map on a display whose scaling is not 100%.
 
 ## 6. What the CI cannot prove
 

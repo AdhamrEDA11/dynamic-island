@@ -8,6 +8,8 @@
 #include <utility>
 #include <vector>
 
+#include "ui/LandOutline.h"
+
 namespace di::ui {
 namespace {
 
@@ -389,7 +391,9 @@ bool Renderer::Draw(ID2D1RenderTarget* target, const Frame& frame) {
         clipped = true;
     }
 
-    if (frame.settingsOpen) {
+    if (frame.mapOpen) {
+        DrawMap(target, brush.Get(), frame);
+    } else if (frame.settingsOpen) {
         DrawSettings(target, brush.Get(), frame);
     } else {
         DrawPillContent(target, brush.Get(), frame);
@@ -1235,6 +1239,164 @@ void Renderer::DrawAppearanceStrip(ID2D1RenderTarget* target, ID2D1SolidColorBru
                 brush, 1.2f);
         }
     }
+}
+
+bool Renderer::BuildLandGeometry() {
+    if (land_) {
+        return true;
+    }
+
+    Com<ID2D1PathGeometry> geometry;
+    if (FAILED(factory_->CreatePathGeometry(geometry.Put()))) {
+        return false;
+    }
+
+    Com<ID2D1GeometrySink> sink;
+    if (FAILED(geometry->Open(sink.Put()))) {
+        return false;
+    }
+
+    std::vector<D2D1_POINT_2F> points;
+    for (int ring = 0; ring < kLandRingCount; ++ring) {
+        const LandRing& entry = kLandRings[ring];
+        if (entry.count < 3) {
+            continue;
+        }
+
+        points.clear();
+        points.reserve(static_cast<std::size_t>(entry.count));
+        for (int index = 0; index < entry.count; ++index) {
+            const MapPoint& point = kLandPoints[entry.first + index];
+            // Longitude along x, latitude upwards along y: the map's own
+            // coordinates, which the transform then places on the screen.
+            points.push_back(D2D1::Point2F(point.lon, -point.lat));
+        }
+
+        sink->BeginFigure(points.front(), D2D1_FIGURE_BEGIN_FILLED);
+        if (points.size() > 1) {
+            sink->AddLines(points.data() + 1, static_cast<UINT32>(points.size() - 1));
+        }
+        sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+    }
+
+    if (FAILED(sink->Close())) {
+        return false;
+    }
+
+    land_ = std::move(geometry);
+    return true;
+}
+
+void Renderer::DrawMap(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
+                       const Frame& frame) {
+    const Theme& theme = frame.theme;
+    const Rect& shape = frame.layout.shape;
+    const MapLayout layout = ComputeMapLayout(shape);
+
+    // The same header the settings screen wears, with the page's own name.
+    const Rect header{shape.left + 20.0f, shape.top + 4.0f, shape.right - 60.0f,
+                      shape.top + 46.0f};
+    brush->SetColor(ToD2D(theme.textPrimary, 1.0f));
+    target->DrawTextW(L"PICK THE PLACE", 14, titleFormat_.Get(), ToD2D(header), brush);
+
+    {
+        const Rect& close = layout.close;
+        const float inset = close.Width() * 0.28f;
+        brush->SetColor(ToD2D(theme.textSecondary, 0.95f));
+        target->DrawLine(D2D1::Point2F(close.left + inset, close.top + inset),
+                         D2D1::Point2F(close.right - inset, close.bottom - inset), brush, 1.8f);
+        target->DrawLine(D2D1::Point2F(close.right - inset, close.top + inset),
+                         D2D1::Point2F(close.left + inset, close.bottom - inset), brush, 1.8f);
+    }
+
+    // The water, then everything that belongs to the map clipped to it, so a
+    // coastline can never run over the buttons below.
+    brush->SetColor(ToD2D(theme.controlFill, 0.55f));
+    target->FillRoundedRectangle(Rounded(layout.area, 10.0f), brush);
+
+    const double spanLat = SpanLat(frame.map);
+    const double centerLon = frame.map.spanLon >= map::kMaxSpanLon - 0.5 ? 0.0 : frame.map.centerLon;
+    const double centerLat = frame.map.spanLon >= map::kMaxSpanLon - 0.5 ? 0.0 : frame.map.centerLat;
+    const float scale = layout.area.Width() / static_cast<float>(frame.map.spanLon);
+
+    target->PushAxisAlignedClip(ToD2D(layout.area), D2D1_ANTIALIAS_MODE_ALIASED);
+
+    // The graticule first, under the land, so it reads as a grid on the water.
+    {
+        const double step = frame.map.spanLon > 180.0 ? 30.0 : frame.map.spanLon > 90.0 ? 15.0
+                            : frame.map.spanLon > 30.0 ? 5.0 : 1.0;
+        brush->SetColor(ToD2D(theme.textSecondary, 0.16f));
+
+        const double leftLon = centerLon - frame.map.spanLon * 0.5;
+        const double rightLon = centerLon + frame.map.spanLon * 0.5;
+        const double topLat = std::clamp(centerLat + spanLat * 0.5, -90.0, 90.0);
+        const double bottomLat = std::clamp(centerLat - spanLat * 0.5, -90.0, 90.0);
+
+        for (double lon = std::ceil(leftLon / step) * step; lon <= rightLon; lon += step) {
+            const float x = layout.area.CenterX() +
+                            static_cast<float>((lon - centerLon) * scale);
+            target->DrawLine(D2D1::Point2F(x, layout.area.top),
+                             D2D1::Point2F(x, layout.area.bottom), brush, 0.6f);
+        }
+        for (double lat = std::ceil(bottomLat / step) * step; lat <= topLat; lat += step) {
+            const float y = layout.area.CenterY() + static_cast<float>((centerLat - lat) * scale);
+            target->DrawLine(D2D1::Point2F(layout.area.left, y),
+                             D2D1::Point2F(layout.area.right, y), brush, 0.6f);
+        }
+    }
+
+    if (BuildLandGeometry()) {
+        const D2D1::Matrix3x2F transform = D2D1::Matrix3x2F::Scale(scale, scale) *
+                                          D2D1::Matrix3x2F::Translation(
+                                              layout.area.CenterX() - static_cast<float>(centerLon) * scale,
+                                              layout.area.CenterY() + static_cast<float>(centerLat) * scale);
+        target->SetTransform(transform);
+        brush->SetColor(ToD2D(theme.textSecondary, 0.22f));
+        target->FillGeometry(land_.Get(), brush);
+        brush->SetColor(ToD2D(theme.textPrimary, 0.55f));
+        target->DrawGeometry(land_.Get(), brush, 1.0f / scale);
+        target->SetTransform(D2D1::Matrix3x2F::Identity());
+    }
+
+    // The place itself: a ring and a cross, where the coordinates say it is.
+    {
+        const Point at = MapPointFor(frame.map, layout.area, frame.mapLatitude, frame.mapLongitude);
+        brush->SetColor(ToD2D(theme.accent, 0.95f));
+        target->DrawEllipse(
+            D2D1::Ellipse(D2D1::Point2F(at.x, at.y), 7.0f, 7.0f), brush, 1.6f);
+        target->DrawLine(D2D1::Point2F(at.x - 12.0f, at.y), D2D1::Point2F(at.x - 3.0f, at.y),
+                         brush, 1.4f);
+        target->DrawLine(D2D1::Point2F(at.x + 3.0f, at.y), D2D1::Point2F(at.x + 12.0f, at.y),
+                         brush, 1.4f);
+        target->DrawLine(D2D1::Point2F(at.x, at.y - 12.0f), D2D1::Point2F(at.x, at.y - 3.0f),
+                         brush, 1.4f);
+        target->DrawLine(D2D1::Point2F(at.x, at.y + 3.0f), D2D1::Point2F(at.x, at.y + 12.0f),
+                         brush, 1.4f);
+    }
+
+    target->PopAxisAlignedClip();
+
+    brush->SetColor(ToD2D(theme.divider, 0.6f));
+    target->DrawRoundedRectangle(Rounded(layout.area, 10.0f), brush, 1.0f);
+
+    // The coordinates the crosshair stands on, and the buttons that move the map.
+    {
+        const std::wstring text = FormatCoordinates(frame.mapLatitude, frame.mapLongitude);
+        brush->SetColor(ToD2D(theme.textPrimary, 0.9f));
+        target->DrawTextW(text.c_str(), static_cast<UINT32>(text.size()), captionFormat_.Get(),
+                          ToD2D(layout.readout), brush);
+    }
+
+    const auto button = [&](const Rect& area, const wchar_t* word) {
+        brush->SetColor(ToD2D(theme.controlFill, 0.9f));
+        target->FillRoundedRectangle(Rounded(area, 7.0f), brush);
+        brush->SetColor(ToD2D(theme.textPrimary, 0.95f));
+        target->DrawTextW(word, static_cast<UINT32>(std::wcslen(word)), actionFormat_.Get(),
+                          ToD2D(area), brush);
+    };
+    button(layout.zoomOut, L"\u2212");
+    button(layout.zoomIn, L"+");
+    button(layout.back, L"Done");
 }
 
 }  // namespace di::ui

@@ -112,6 +112,7 @@ dynamic-island/
 │  ├─ platform/                DPI and monitor handling, tray icon, autostart, media sessions
 │  └─ ui/                      layout and animation maths, panel geometry, Direct2D renderer, layered surface, theme
 ├─ installer/                  the Inno Setup script that builds the installer
+├─ tools/map/                  turns Natural Earth's land outlines into the picker's coastlines
 ├─ tools/preview/              renders the real renderer off-screen and writes PNG previews
 ├─ tests/                      unit tests for settings, layout, animation, monitor selection and the media layer
 ├─ .github/workflows/          CI: build, test, render previews, build and install the installer
@@ -165,6 +166,8 @@ Requirements:
 - Visual Studio 2022 or newer: the IDE, or the matching Build Tools, with the Desktop development with C++ workload.
 - Windows SDK 10.0.19041 or newer.
 - CMake 3.24 or newer.
+
+The place the times are calculated for can be typed in as coordinates or picked on a map: the Prayer page's **Pick on map** row opens a world map drawn from coastlines carried inside the executable (Natural Earth's 1:110m land layer, public domain), so picking a place needs no tiles and no network. A click sets the latitude and longitude, the plus and minus buttons zoom around the place, and the coordinate rows stay for fine tuning.
 
 First run creates `%APPDATA%\DynamicIsland\config.json`, registers the per-user Run entry and writes its log to `%APPDATA%\DynamicIsland\dynamic-island.log`. Location, prayer, theme and adhan settings live in the same file, and the settings screen writes it as each change is made. Adhan audio files are placed in the `sounds` folder next to the executable, or picked from the settings screen's **Sound** page and remembered in `adhan.soundFile` (every prayer) and `adhan.prayerSounds` (one prayer); the repository ships none.
 

@@ -20,6 +20,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/Com.h"
@@ -490,20 +491,9 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     frame.settingsLayout =
         di::ui::ComputeSettingsLayout(model, frame.layout.shape, 0.0f);
 
-    // One page of the screen, drawn from the model it is handed.
-    const auto renderPage = [&](di::ui::SettingsModel& pageModel, int page,
-                                const std::wstring& name) {
-        pageModel.SetTab(static_cast<di::ui::Tab>(page));
-        const float pageHeight = di::ui::SettingsHeightFor(pageModel);
-        frame.settings = &pageModel;
-        frame.layout.shape = di::ui::Rect{0.0f, 0.0f, di::ui::settings::kWidth, pageHeight};
-        frame.settingsFocus = pageModel.Focus();
-        frame.settingsLayout =
-            di::ui::ComputeSettingsLayout(pageModel, frame.layout.shape, 0.0f);
-
-        // A canvas the size of the page, so the picture is the shape the user
-        // sees rather than a shape with empty space under it.
-        const int pixelHeight = static_cast<int>(pageHeight * kScale);
+    // Anything drawn at the settings screen's size, saved under its own name.
+    const auto drawFrame = [&](di::ui::Frame& shape, const std::wstring& name) {
+        const int pixelHeight = static_cast<int>(shape.layout.shape.Height() * kScale);
         di::Com<IWICBitmap> bitmap;
         if (FAILED(imaging->CreateBitmap(static_cast<UINT>(pixelWidth),
                                          static_cast<UINT>(pixelHeight),
@@ -524,10 +514,10 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
         }
 
         target->BeginDraw();
-        const bool drew = renderer.Draw(target.Get(), frame);
+        const bool drew = renderer.Draw(target.Get(), shape);
         const HRESULT end = target->EndDraw();
         if (!drew || FAILED(end)) {
-            std::fwprintf(stderr, L"drawing settings page %d failed (0x%08lX)\n", page,
+            std::fwprintf(stderr, L"drawing %ls failed (0x%08lX)\n", name.c_str(),
                           static_cast<unsigned long>(end));
             return false;
         }
@@ -537,6 +527,19 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
             return false;
         }
         return WriteComposite(imaging, bitmap.Get(), base + L".png");
+    };
+
+    // One page of the screen, drawn from the model it is handed.
+    const auto renderPage = [&](di::ui::SettingsModel& pageModel, int page,
+                                const std::wstring& name) {
+        pageModel.SetTab(static_cast<di::ui::Tab>(page));
+        const float pageHeight = di::ui::SettingsHeightFor(pageModel);
+        frame.settings = &pageModel;
+        frame.layout.shape = di::ui::Rect{0.0f, 0.0f, di::ui::settings::kWidth, pageHeight};
+        frame.settingsFocus = pageModel.Focus();
+        frame.settingsLayout =
+            di::ui::ComputeSettingsLayout(pageModel, frame.layout.shape, 0.0f);
+        return drawFrame(frame, name);
     };
 
     // Every page, so a page that does not fit or a row that overflows shows up
@@ -558,6 +561,25 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     if (!renderPage(chosen, static_cast<int>(di::ui::Tab::Sound),
                     L"preview-settings-3-chosen")) {
         return false;
+    }
+
+    // The place picker: the whole world, and the same map zoomed in on Cairo.
+    // The coastlines are the ones the program carries, drawn by the renderer the
+    // program uses.
+    for (const auto& [name, span] : {std::pair{L"preview-map", 360.0},
+                                     std::pair{L"preview-map-zoomed", 30.0}}) {
+        di::ui::Frame mapFrame;
+        mapFrame.theme = theme;
+        mapFrame.mapOpen = true;
+        mapFrame.map = di::ui::ViewFor(30.04, 31.24, span);
+        mapFrame.mapLatitude = 30.04;
+        mapFrame.mapLongitude = 31.24;
+        mapFrame.layout.cornerRadius = 22.0f;
+        mapFrame.layout.shape = di::ui::Rect{0.0f, 0.0f, di::ui::settings::kWidth,
+                                            di::ui::map::kTotalHeight};
+        if (!drawFrame(mapFrame, name)) {
+            return false;
+        }
     }
 
     std::wprintf(L"settings: %d pages, %d pixels wide at %u DPI\n", di::ui::kTabCount, pixelWidth,
