@@ -6,6 +6,8 @@
 // one closed line, wound so the winding fill rule knows land from a hole.
 #pragma once
 
+#include "ui/LandData.h"
+
 namespace di::ui {
 
 constexpr MapPoint kLandOutlineFinePoints[] = {

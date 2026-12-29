@@ -103,6 +103,8 @@ def main():
     lines.append("// one closed line, wound so the winding fill rule knows land from a hole.")
     lines.append("#pragma once")
     lines.append("")
+    lines.append('#include "ui/LandData.h"')
+    lines.append("")
     lines.append("namespace di::ui {")
     lines.append("")
     lines.append(f"constexpr MapPoint k{name}Points[] = {{")
