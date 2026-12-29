@@ -320,7 +320,7 @@ TEST_CASE("the sound row says automatic until a file is chosen", "[settings-scre
     di::config::Settings longName = Defaults();
     longName.adhan.soundFile = "C:\\sounds\\a-very-long-adhan-file-name-for-fajr.mp3";
     SettingsModel shortened(longName);
-    CHECK(shortened.Find("adhanSound")->note.size() <= 34);
+    CHECK(shortened.Find("adhanSound")->note.size() <= 20);
     CHECK(shortened.Find("adhanSound")->note.back() == L'\u2026');
 }
 

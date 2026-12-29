@@ -490,15 +490,16 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     frame.settingsLayout =
         di::ui::ComputeSettingsLayout(model, frame.layout.shape, 0.0f);
 
-    // Every page, so a page that does not fit or a row that overflows shows up
-    // in CI rather than on the user's screen.
-    for (int page = 0; page < di::ui::kTabCount; ++page) {
-        model.SetTab(static_cast<di::ui::Tab>(page));
-        const float pageHeight = di::ui::SettingsHeightFor(model);
+    // One page of the screen, drawn from the model it is handed.
+    const auto renderPage = [&](di::ui::SettingsModel& pageModel, int page,
+                                const std::wstring& name) {
+        pageModel.SetTab(static_cast<di::ui::Tab>(page));
+        const float pageHeight = di::ui::SettingsHeightFor(pageModel);
+        frame.settings = &pageModel;
         frame.layout.shape = di::ui::Rect{0.0f, 0.0f, di::ui::settings::kWidth, pageHeight};
-        frame.settingsFocus = model.Focus();
+        frame.settingsFocus = pageModel.Focus();
         frame.settingsLayout =
-            di::ui::ComputeSettingsLayout(model, frame.layout.shape, 0.0f);
+            di::ui::ComputeSettingsLayout(pageModel, frame.layout.shape, 0.0f);
 
         // A canvas the size of the page, so the picture is the shape the user
         // sees rather than a shape with empty space under it.
@@ -531,14 +532,31 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
             return false;
         }
 
-        const std::wstring base =
-            Join(directory, L"preview-settings-" + std::to_wstring(page));
+        const std::wstring base = Join(directory, name);
         if (!SavePng(imaging, bitmap.Get(), base + L"-alpha.png")) {
             return false;
         }
-        if (!WriteComposite(imaging, bitmap.Get(), base + L".png")) {
+        return WriteComposite(imaging, bitmap.Get(), base + L".png");
+    };
+
+    // Every page, so a page that does not fit or a row that overflows shows up
+    // in CI rather than on the user's screen.
+    for (int page = 0; page < di::ui::kTabCount; ++page) {
+        if (!renderPage(model, page, L"preview-settings-" + std::to_wstring(page))) {
             return false;
         }
+    }
+
+    // The Adhan page once a sound has been chosen: the row then carries a file
+    // name beside its button, and a long one is shortened instead of running
+    // into the label. Worth a picture of its own, since the defaults only ever
+    // show "Auto".
+    di::config::Settings withSound = di::config::Defaults();
+    withSound.adhan.soundFile = "C:\\Users\\adhas\\Music\\adhan-maghrib.mp3";
+    di::ui::SettingsModel chosen(withSound);
+    if (!renderPage(chosen, static_cast<int>(di::ui::Tab::Adhan),
+                    L"preview-settings-2-chosen")) {
+        return false;
     }
 
     std::wprintf(L"settings: %d pages, %d pixels wide at %u DPI\n", di::ui::kTabCount, pixelWidth,

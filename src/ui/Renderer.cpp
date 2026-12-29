@@ -1118,8 +1118,16 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                 // chosen, between its label and the button: the adhan sound's
                 // file name.
                 if (!row.note.empty()) {
-                    const Rect noteArea{labelArea.right + 8.0f,
-                                        line.CenterY() - kTextHeight * 0.5f, control.left - 10.0f,
+                    // The name starts after the row's own word - measured, not
+                    // guessed - and stops before the button.
+                    const TextRun labelRun =
+                        BuildRun(RowLabel(row.id), captionFormat_.Get(),
+                                 DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
+                    const float noteLeft = labelRun.width > 0.0f
+                                               ? labelArea.left + labelRun.width + 12.0f
+                                               : valueArea.left;
+                    const Rect noteArea{noteLeft, line.CenterY() - kTextHeight * 0.5f,
+                                        control.left - 10.0f,
                                         line.CenterY() + kTextHeight * 0.5f};
                     brush->SetColor(ToD2D(theme.textSecondary, 0.75f * rowAlpha));
                     DrawRightAligned(target,
