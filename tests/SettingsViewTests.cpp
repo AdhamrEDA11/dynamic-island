@@ -83,7 +83,10 @@ TEST_CASE("each page is as tall as its own rows, and never scrolls", "[settings-
 TEST_CASE("the rows stack without gaps and stay on the grid", "[settings-view]") {
     SettingsModel model = MakeModel();
     model.SetTab(Tab::Adhan);
-    const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, Window(), 0.0f);
+    // Each page is as tall as its own rows, so the Adhan page - the longest one -
+    // is taller than the nominal settings height.
+    const Rect window{0.0f, 0.0f, settings::kWidth, di::ui::SettingsHeightFor(model)};
+    const di::ui::SettingsLayout layout = ComputeSettingsLayout(model, window, 0.0f);
 
     REQUIRE(layout.rows.size() == model.TabRows().size());
     CHECK(layout.rows.front().top == Approx(layout.viewport.top));

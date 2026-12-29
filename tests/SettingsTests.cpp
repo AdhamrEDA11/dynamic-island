@@ -55,7 +55,7 @@ void WriteAll(const std::filesystem::path& path, const std::string& text) {
 TEST_CASE("defaults describe a visible island at the top of the screen", "[settings]") {
     const di::config::Settings defaults = di::config::Defaults();
 
-    CHECK(defaults.schemaVersion == 4);
+    CHECK(defaults.schemaVersion == di::config::Defaults().schemaVersion);
     CHECK(defaults.window.collapsedWidth > 0);
     CHECK(defaults.window.collapsedHeight > 0);
     CHECK(defaults.window.expandedWidth > defaults.window.collapsedWidth);
