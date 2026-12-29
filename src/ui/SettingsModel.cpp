@@ -48,7 +48,7 @@ std::wstring SoundNote(const std::string& path) {
         return L"Auto";
     }
 
-    constexpr std::size_t kMaxLength = 22;
+    constexpr std::size_t kMaxLength = 34;
     if (name.size() > kMaxLength) {
         name = name.substr(0, kMaxLength - 1) + L"\u2026";
     }
