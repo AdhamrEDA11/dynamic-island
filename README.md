@@ -111,9 +111,10 @@ dynamic-island/
 │  ├─ media/                   session model, store, artwork cache, controller, WinRT source and a fake for tests
 │  ├─ platform/                DPI and monitor handling, tray icon, autostart, media sessions
 │  └─ ui/                      layout and animation maths, panel geometry, Direct2D renderer, layered surface, theme
+├─ installer/                  the Inno Setup script that builds the installer
 ├─ tools/preview/              renders the real renderer off-screen and writes PNG previews
 ├─ tests/                      unit tests for settings, layout, animation, monitor selection and the media layer
-├─ .github/workflows/          CI: build, test and render previews on Windows x64
+├─ .github/workflows/          CI: build, test, render previews, build and install the installer
 ├─ LICENSE
 └─ README.md
 ```
@@ -143,6 +144,20 @@ The preview renderer draws the island with the shipping renderer into off-screen
 ```powershell
 build\bin\Release\DynamicIslandPreview.exe previews
 ```
+
+### Installing instead of unzipping
+
+The release also ships an installer, built from `installer/DynamicIsland.iss` by
+every green run of CI. It installs for the current user only - no administrator
+prompt, nothing machine-wide - into `%LOCALAPPDATA%\DynamicIsland`, adds a Start
+menu shortcut and an uninstaller, and keeps the sounds folder and the settings
+file where the portable build keeps them. The shortcut carries the program's
+AppUserModelID, which is what lets Windows attribute its notifications to
+Dynamic Island.
+
+CI installs it silently, checks that the program, the shortcut and the
+uninstaller are in place, then uninstalls it and checks they are gone, so the
+installer is never shipped untested.
 
 Requirements:
 

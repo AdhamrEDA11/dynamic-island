@@ -14,10 +14,11 @@ and an adhan playing from the `sounds` folder.
 
 ## 2. The installer
 
-There is no installer yet. The portable ZIP is the whole story: unpack it and
-run the executable. An installer would put it under `%LOCALAPPDATA%`, add a
-shortcut, register the uninstaller, and stop the "which folder did I put it in"
-problem. Inno Setup or WiX, decided when it is written.
+Done: `installer/DynamicIsland.iss` builds a per-user installer with Inno Setup,
+and CI builds it, installs it silently, checks the program, the shortcut and the
+uninstaller, then uninstalls it and checks they are gone. What has not happened
+yet is a person running it on a real Windows 11 machine: the wizard, the
+SmartScreen prompt on an unsigned installer, and the uninstall from Settings.
 
 ## 3. A real toast, not a tray balloon
 
