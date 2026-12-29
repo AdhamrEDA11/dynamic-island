@@ -1363,9 +1363,9 @@ void Renderer::DrawMap(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
                                               layout.area.CenterX() - static_cast<float>(centerLon) * scale,
                                               layout.area.CenterY() + static_cast<float>(centerLat) * scale);
         target->SetTransform(transform);
-        brush->SetColor(ToD2D(theme.textPrimary, 0.11f));
-        target->FillGeometry(land_.Get(), brush);
-        brush->SetColor(ToD2D(theme.textPrimary, 0.6f));
+        // The coastlines alone, not a filled land mass: a fill has to guess at
+        // the layer's winding, and a coastline never lies about where the sea is.
+        brush->SetColor(ToD2D(theme.textPrimary, 0.62f));
         target->DrawGeometry(land_.Get(), brush, 1.0f / scale);
         target->SetTransform(D2D1::Matrix3x2F::Identity());
     }
