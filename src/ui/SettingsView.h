@@ -28,6 +28,9 @@ constexpr float kCloseSize = 28.0f;
 constexpr float kScrollWidth = 3.0f;
 constexpr float kScrollInset = 8.0f;
 constexpr float kValueWidth = 172.0f;
+constexpr float kNoteRowHeight = 56.0f;  // a row that names a file under its label
+constexpr float kNoteTopLine = 18.0f;    // where that row's label and buttons sit
+constexpr float kNoteInset = 10.0f;      // the name's left edge from the row's edge
 constexpr float kWheelStep = 48.0f;
 }  // namespace settings
 
@@ -58,6 +61,7 @@ struct SettingsLayout {
     std::vector<Rect> controls;   // the switch, the slider, the plus, the button
     std::vector<Rect> secondary;  // the minus side of a number, or of a prayer
     std::vector<Rect> tertiary;   // the plus side of a prayer, next to its switch
+    std::vector<Rect> notes;      // the file name under a row's label, full width
 
     float contentHeight = 0.0f;
     float maxScroll = 0.0f;
@@ -69,6 +73,10 @@ struct SettingsLayout {
 // The shape's height for the page on screen: tall enough for every row, so no
 // page is mostly empty and no page scrolls.
 float SettingsHeightFor(const SettingsModel& model);
+
+// How tall one row is: a row that names a file keeps a second line for it, so
+// the name has the whole width of the row rather than the gap beside a button.
+float RowHeightFor(const Row& row);
 
 SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, float scroll);
 

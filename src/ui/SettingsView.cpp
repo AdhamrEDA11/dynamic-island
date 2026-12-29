@@ -13,10 +13,17 @@ bool Contains(const Rect& rect, Point point) {
 
 }  // namespace
 
+float RowHeightFor(const Row& row) {
+    return row.note.empty() ? settings::kRowHeight : settings::kNoteRowHeight;
+}
+
 float SettingsHeightFor(const SettingsModel& model) {
-    const float rows = static_cast<float>(model.TabRows().size());
-    return settings::kHeaderHeight + settings::kTabHeight + rows * settings::kRowHeight +
-           2.0f * settings::kPadding;
+    float height =
+        settings::kHeaderHeight + settings::kTabHeight + 2.0f * settings::kPadding;
+    for (const int index : model.TabRows()) {
+        height += RowHeightFor(model.Rows()[static_cast<std::size_t>(index)]);
+    }
+    return height;
 }
 
 SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, float scroll) {
@@ -49,7 +56,10 @@ SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, fl
                            window.bottom - settings::kPadding};
 
     layout.rowIndices = model.TabRows();
-    layout.contentHeight = settings::kRowHeight * static_cast<float>(layout.rowIndices.size());
+    layout.contentHeight = 0.0f;
+    for (const int index : layout.rowIndices) {
+        layout.contentHeight += RowHeightFor(model.Rows()[static_cast<std::size_t>(index)]);
+    }
     layout.maxScroll = std::max(0.0f, layout.contentHeight - layout.viewport.Height());
 
     const float offset = std::clamp(scroll, 0.0f, layout.maxScroll);
@@ -59,13 +69,15 @@ SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, fl
     layout.controls.resize(layout.rowIndices.size());
     layout.secondary.resize(layout.rowIndices.size());
     layout.tertiary.resize(layout.rowIndices.size());
+    layout.notes.resize(layout.rowIndices.size());
 
     float y = layout.viewport.top - offset;
     for (std::size_t position = 0; position < layout.rowIndices.size(); ++position) {
         const Row& row = model.Rows()[static_cast<std::size_t>(layout.rowIndices[position])];
-        const Rect line{layout.viewport.left, y, layout.viewport.right, y + settings::kRowHeight};
+        const float height = RowHeightFor(row);
+        const Rect line{layout.viewport.left, y, layout.viewport.right, y + height};
         layout.rows.push_back(line);
-        y += settings::kRowHeight;
+        y += height;
 
         const float middle = line.CenterY();
         layout.values[position] = Rect{line.right - settings::kValueWidth, line.top,
@@ -113,23 +125,38 @@ SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, fl
                 layout.controls[position] =
                     Rect{line.right - 20.0f, middle - 10.0f, line.right, middle + 10.0f};
                 break;
-            case RowKind::Action:
+            case RowKind::Action: {
+                // A row that names a file puts its label and buttons on the first
+                // line and gives the name the whole width of the second, so the
+                // name never has to share a line with the buttons beside it.
+                const float centerY =
+                    row.note.empty() ? middle : line.top + settings::kNoteTopLine;
                 layout.controls[position] = Rect{line.right - settings::kActionWidth,
-                                                 middle - settings::kActionHeight * 0.5f,
+                                                 centerY - settings::kActionHeight * 0.5f,
                                                  line.right,
-                                                 middle + settings::kActionHeight * 0.5f};
-                // A row that holds a choice also offers the way back to automatic,
-                // beside the button. The slot is reserved on the rows set to
-                // automatic too, so the chosen file's name starts and ends in the
-                // same place on every row of the page.
+                                                 centerY + settings::kActionHeight * 0.5f};
+                // The way back to automatic sits beside the button. The slot is
+                // reserved on the rows set to automatic too, so the button is in
+                // the same place on every row of the page.
                 if (!row.note.empty() || row.value == "chosen") {
                     layout.secondary[position] = Rect{
                         layout.controls[position].left - 8.0f - settings::kResetWidth,
-                        middle - settings::kActionHeight * 0.5f,
+                        layout.controls[position].top,
                         layout.controls[position].left - 8.0f,
-                        middle + settings::kActionHeight * 0.5f};
+                        layout.controls[position].bottom};
+                }
+                if (!row.note.empty()) {
+                    // One column for the name, the same on every row: from the
+                    // row's own inset to its right edge, on the line below the
+                    // buttons.
+                    layout.notes[position] = Rect{
+                        line.left + settings::kNoteInset,
+                        line.bottom - 22.0f,
+                        line.right - 4.0f,
+                        line.bottom - 4.0f};
                 }
                 break;
+            }
             case RowKind::Section:
                 break;
         }

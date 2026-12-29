@@ -244,6 +244,18 @@ TEST_CASE("a sound row offers Auto once it holds a file", "[settings-view]") {
     CHECK(layout.secondary[position].left >= layout.values[position].left);
     CHECK(layout.secondary[position].left == Approx(plainLayout.secondary[emptyPosition].left));
 
+    // The name has a column of its own under the buttons: the row is a line
+    // taller for it, and the column starts and ends in the same place whether or
+    // not a file is chosen.
+    const di::ui::Rect& note = layout.notes[position];
+    CHECK(layout.rows[position].Height() == Approx(di::ui::settings::kNoteRowHeight));
+    CHECK(note.top >= layout.controls[position].bottom);
+    CHECK(note.left == Approx(plainLayout.notes[emptyPosition].left));
+    CHECK(note.Width() == Approx(plainLayout.notes[emptyPosition].Width()));
+    // Wide enough for a file's name, not the sliver left between a label and a
+    // button.
+    CHECK(note.Width() > 300.0f);
+
     const di::ui::SettingsClickStep step =
         di::ui::StepForClick(withFile, layout,
                              Point{layout.secondary[position].CenterX(),
@@ -251,6 +263,33 @@ TEST_CASE("a sound row offers Auto once it holds a file", "[settings-view]") {
     CHECK(step.reset);
     CHECK_FALSE(step.activate);
     CHECK(step.focus == RowIndex(withFile, "adhanSound"));
+}
+
+TEST_CASE("every sound row gives its name the same column", "[settings-view]") {
+    SettingsModel model = MakeModel();
+    model.SetTab(Tab::Sound);
+    const di::ui::SettingsLayout layout =
+        ComputeSettingsLayout(model, Window(), 0.0f);
+
+    const std::size_t first = Position(layout, RowIndex(model, "adhanSound"));
+    REQUIRE(first < layout.rows.size());
+    const di::ui::Rect column = layout.notes[first];
+    REQUIRE(column.Width() > 0.0f);
+
+    int soundRows = 0;
+    for (std::size_t position = 0; position < layout.rows.size(); ++position) {
+        const di::ui::Row& row = model.Rows()[static_cast<std::size_t>(layout.rowIndices[position])];
+        if (row.note.empty()) {
+            // Every other row keeps the usual single-line height.
+            CHECK(layout.rows[position].Height() == Approx(di::ui::settings::kRowHeight));
+            continue;
+        }
+        ++soundRows;
+        CHECK(layout.rows[position].Height() == Approx(di::ui::settings::kNoteRowHeight));
+        CHECK(layout.notes[position].left == Approx(column.left));
+        CHECK(layout.notes[position].right == Approx(column.right));
+    }
+    CHECK(soundRows == 7);
 }
 
 TEST_CASE("the keyboard reaches every row", "[settings-view]") {

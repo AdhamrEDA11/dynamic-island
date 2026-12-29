@@ -1032,8 +1032,12 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
         // A row that has nothing to act on is dimmed: it is still readable, but
         // it does not invite a click.
         const float rowAlpha = row.enabled ? 1.0f : 0.38f;
-        const Rect labelArea{line.left + 10.0f, line.CenterY() - kTextHeight * 0.5f,
-                             layout.values[position].left, line.CenterY() + kTextHeight * 0.5f};
+        // A row that names a file keeps its label on the first line, level with
+        // the buttons, so the name below has the width of the whole row.
+        const float labelCenterY =
+            row.note.empty() ? line.CenterY() : line.top + settings::kNoteTopLine;
+        const Rect labelArea{line.left + 10.0f, labelCenterY - kTextHeight * 0.5f,
+                             layout.values[position].left, labelCenterY + kTextHeight * 0.5f};
         brush->SetColor(ToD2D(theme.textPrimary, 0.92f * rowAlpha));
         const wchar_t* label = RowLabel(row.id);
         target->DrawTextW(label, static_cast<UINT32>(std::wcslen(label)), captionFormat_.Get(),
@@ -1151,18 +1155,18 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                 // reaches the Auto button.
                 const Rect& reset = layout.secondary[position];
                 if (!row.note.empty()) {
-                    const float noteLeft = layout.values[position].left;
-                    const float noteRight =
-                        (reset.Width() > 0.0f ? reset.left : control.left) - 14.0f;
+                    // The name has a column of its own on the line below the
+                    // buttons, left-aligned so every row starts in the same place
+                    // and cut with an ellipsis where that column ends.
+                    const Rect& area = layout.notes[position];
                     const TextRun name =
-                        BuildTrimmedRun(row.note, captionFormat_.Get(),
-                                        std::max(0.0f, noteRight - noteLeft));
+                        BuildTrimmedRun(row.note, captionFormat_.Get(), area.Width());
                     if (name.layout) {
                         DWRITE_TEXT_METRICS metrics{};
                         name.layout->GetMetrics(&metrics);
-                        brush->SetColor(ToD2D(theme.textSecondary, 0.8f * rowAlpha));
+                        brush->SetColor(ToD2D(theme.textSecondary, 0.85f * rowAlpha));
                         target->DrawTextLayout(
-                            D2D1::Point2F(noteLeft, line.CenterY() - metrics.height * 0.5f),
+                            D2D1::Point2F(area.left, area.CenterY() - metrics.height * 0.5f),
                             name.layout.Get(), brush);
                     }
                 }
