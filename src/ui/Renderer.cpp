@@ -1121,7 +1121,10 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
             case RowKind::Action: {
                 // A row whose button has its own word can still say what is
                 // chosen, between its label and the button: the adhan sound's
-                // file name.
+                // file name, stopping short of the Auto button when there is one.
+                const Rect& reset = layout.secondary[position];
+                const float noteRight =
+                    (reset.Width() > 0.0f ? reset.left : control.left) - 10.0f;
                 if (!row.note.empty()) {
                     // The name starts after the row's own word - measured, not
                     // guessed - and stops before the button.
@@ -1131,8 +1134,7 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                     const float noteLeft = labelRun.width > 0.0f
                                                ? labelArea.left + labelRun.width + 12.0f
                                                : valueArea.left;
-                    const Rect noteArea{noteLeft, line.CenterY() - kTextHeight * 0.5f,
-                                        control.left - 10.0f,
+                    const Rect noteArea{noteLeft, line.CenterY() - kTextHeight * 0.5f, noteRight,
                                         line.CenterY() + kTextHeight * 0.5f};
                     brush->SetColor(ToD2D(theme.textSecondary, 0.75f * rowAlpha));
                     DrawRightAligned(target,
@@ -1140,7 +1142,6 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                                               DWRITE_READING_DIRECTION_LEFT_TO_RIGHT),
                                      brush, noteArea);
                 }
-                const Rect& reset = layout.secondary[position];
                 if (reset.Width() > 0.0f) {
                     brush->SetColor(ToD2D(theme.controlFill, 0.5f));
                     target->FillRoundedRectangle(Rounded(reset, 6.0f), brush);
