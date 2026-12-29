@@ -2125,9 +2125,24 @@ int App::RunSelfTest() {
 
     // The notification identity is reported rather than enforced: a machine with
     // notifications switched off answers no, and the tray balloon is the
-    // documented fallback for exactly that case.
-    Log::Info(std::string("self-test: a toast can be shown: ") +
-              (notify::ToastAvailable() ? "yes" : "no"));
+    // documented fallback for exactly that case. When the system will take one,
+    // the toast is shown and then looked for in the notification history, which
+    // is where Windows files what it actually put on the screen.
+    if (notify::ToastAvailable()) {
+        const std::wstring body = L"Self test";
+        const bool shown = notify::ShowToast(L"Dynamic Island", body);
+        bool filed = false;
+        for (int attempt = 0; attempt < 20 && !filed; ++attempt) {
+            filed = notify::ToastInHistory(body);
+            if (!filed) {
+                PumpFor(100);
+            }
+        }
+        Log::Info(std::string("self-test: the toast was shown: ") + (shown ? "yes" : "no") +
+                  ", and Windows filed it: " + (filed ? "yes" : "no"));
+    } else {
+        Log::Info("self-test: this system will not take a toast; reminders use the tray balloon");
+    }
 
     // 9. Close with the cross, then open it again from the menu.
     const ui::Frame closing = BuildSettingsFrame();

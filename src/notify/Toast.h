@@ -29,4 +29,9 @@ bool ToastAvailable();
 // Shows a toast. Returns false when it could not be shown.
 bool ShowToast(const std::wstring& title, const std::wstring& body);
 
+// True when a toast whose body is this text is sitting in the notification
+// history, which is where Windows files what it actually showed. Used by the
+// self test: it is the one way to check a notification without eyes.
+bool ToastInHistory(const std::wstring& body);
+
 }  // namespace di::notify

@@ -4,6 +4,7 @@
 #include <shobjidl.h>
 
 #include <winrt/Windows.Data.Xml.Dom.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.UI.Notifications.h>
 
 #include <string>
@@ -112,6 +113,25 @@ bool ShowToast(const std::wstring& title, const std::wstring& body) {
     } catch (const winrt::hresult_error& error) {
         Log::Warning("the toast could not be shown (0x" +
                      std::to_string(static_cast<unsigned long>(error.code().value)) + ")");
+        return false;
+    }
+}
+
+bool ToastInHistory(const std::wstring& body) {
+    try {
+        const notifications::ToastNotificationHistory history =
+            notifications::ToastNotificationManager::History();
+        for (const notifications::ToastNotification& entry : history.GetHistory()) {
+            const xml::XmlDocument content = entry.Content();
+            const xml::XmlNodeList texts = content.GetElementsByTagName(L"text");
+            for (uint32_t index = 0; index < texts.Length(); ++index) {
+                if (std::wstring(texts.GetAt(index).InnerText().c_str()) == body) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    } catch (const winrt::hresult_error&) {
         return false;
     }
 }
