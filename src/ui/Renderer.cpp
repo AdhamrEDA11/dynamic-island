@@ -1255,6 +1255,10 @@ bool Renderer::BuildLandGeometry() {
     if (FAILED(geometry->Open(sink.Put()))) {
         return false;
     }
+    // Winding, not the default alternate rule: the layer gives each coastline its
+    // own direction, so a sea inside a land mass stays a hole instead of filling
+    // over.
+    sink->SetFillMode(D2D1_FILL_MODE_WINDING);
 
     std::vector<D2D1_POINT_2F> points;
     for (int ring = 0; ring < kLandRingCount; ++ring) {
@@ -1311,7 +1315,7 @@ void Renderer::DrawMap(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
 
     // The water, then everything that belongs to the map clipped to it, so a
     // coastline can never run over the buttons below.
-    brush->SetColor(ToD2D(theme.controlFill, 0.55f));
+    brush->SetColor(ToD2D(theme.controlFill, 0.28f));
     target->FillRoundedRectangle(Rounded(layout.area, 10.0f), brush);
 
     const double spanLat = SpanLat(frame.map);
@@ -1319,7 +1323,15 @@ void Renderer::DrawMap(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
     const double centerLat = frame.map.spanLon >= map::kMaxSpanLon - 0.5 ? 0.0 : frame.map.centerLat;
     const float scale = layout.area.Width() / static_cast<float>(frame.map.spanLon);
 
-    target->PushAxisAlignedClip(ToD2D(layout.area), D2D1_ANTIALIAS_MODE_ALIASED);
+    Com<ID2D1Layer> layer;
+    Com<ID2D1RoundedRectangleGeometry> mask;
+    bool masked = false;
+    if (SUCCEEDED(target->CreateLayer(layer.Put())) &&
+        SUCCEEDED(factory_->CreateRoundedRectangleGeometry(Rounded(layout.area, 10.0f),
+                                                          mask.Put()))) {
+        target->PushLayer(D2D1::LayerParameters(ToD2D(layout.area), mask.Get()), layer.Get());
+        masked = true;
+    }
 
     // The graticule first, under the land, so it reads as a grid on the water.
     {
@@ -1351,9 +1363,9 @@ void Renderer::DrawMap(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
                                               layout.area.CenterX() - static_cast<float>(centerLon) * scale,
                                               layout.area.CenterY() + static_cast<float>(centerLat) * scale);
         target->SetTransform(transform);
-        brush->SetColor(ToD2D(theme.textSecondary, 0.22f));
+        brush->SetColor(ToD2D(theme.textPrimary, 0.11f));
         target->FillGeometry(land_.Get(), brush);
-        brush->SetColor(ToD2D(theme.textPrimary, 0.55f));
+        brush->SetColor(ToD2D(theme.textPrimary, 0.6f));
         target->DrawGeometry(land_.Get(), brush, 1.0f / scale);
         target->SetTransform(D2D1::Matrix3x2F::Identity());
     }
@@ -1374,7 +1386,9 @@ void Renderer::DrawMap(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
                          brush, 1.4f);
     }
 
-    target->PopAxisAlignedClip();
+    if (masked) {
+        target->PopLayer();
+    }
 
     brush->SetColor(ToD2D(theme.divider, 0.6f));
     target->DrawRoundedRectangle(Rounded(layout.area, 10.0f), brush, 1.0f);
