@@ -16,6 +16,7 @@
 
 #include "app/Log.h"
 #include "notify/SoundFiles.h"
+#include "notify/Toast.h"
 #include "platform/Autostart.h"
 #include "platform/FileDialog.h"
 #include "platform/SystemTheme.h"
@@ -206,6 +207,7 @@ bool App::Create() {
     UpdateWindow(window_);
 
     AddTrayIcon();
+    RegisterNotificationIdentity();
 
     // Media sessions. The notifier may fire from any thread, so it only posts a
     // message; the sessions themselves are read on the window's thread.
@@ -940,6 +942,26 @@ void App::SavePlacementFromWindow() {
               std::to_string(placement_.top) + " DIP on " + monitor.deviceName);
 }
 
+void App::RegisterNotificationIdentity() {
+    wchar_t modulePath[MAX_PATH] = {};
+    const bool havePath = GetModuleFileNameW(nullptr, modulePath, MAX_PATH) != 0;
+    notify::RegisterIdentity(L"Dynamic Island", havePath ? std::wstring(modulePath) : std::wstring{});
+}
+
+void App::Notify(const std::wstring& title, const std::wstring& text) {
+    if (!toastChecked_) {
+        toastChecked_ = true;
+        toastUsable_ = notify::ToastAvailable();
+        Log::Info(toastUsable_ ? "notifications go through Windows toasts"
+                               : "this system will not take a toast; notifications use the tray balloon");
+    }
+
+    if (toastUsable_ && notify::ShowToast(title, text)) {
+        return;
+    }
+    tray_.ShowBalloon(title, text);
+}
+
 void App::AddTrayIcon() {
     if (tray_.Add(window_, kTrayMessage, L"Dynamic Island")) {
         Log::Info("tray icon added");
@@ -1610,7 +1632,7 @@ void App::PlayTestAdhan() {
     const std::wstring file = ChosenSoundFor(prayer::Prayer::Fajr);
     if (file.empty()) {
         Log::Warning("no adhan sound file to test with");
-        tray_.ShowBalloon(L"Adhan", L"No sound file found in the sounds folder.");
+        Notify(L"Adhan", L"No sound file found in the sounds folder.");
         return;
     }
 
@@ -1676,7 +1698,7 @@ void App::AnnounceReminder(const notify::Event& event) {
     // in the title so the notification is unambiguous.
     const std::wstring text = prayer::ArabicName(event.prayer);
 
-    tray_.ShowBalloon(title, text);
+    Notify(title, text);
     Log::Info("adhan reminder: " + Narrow(title) + (event.silent ? " (silent)" : "") +
               (event.minutesLate > 0 ? " late by " + std::to_string(event.minutesLate) + " min" : ""));
 
@@ -2100,6 +2122,12 @@ int App::RunSelfTest() {
     PlayTestAdhan();
     PumpFor(200);
     Log::Info("self-test: the adhan sound was found and played");
+
+    // The notification identity is reported rather than enforced: a machine with
+    // notifications switched off answers no, and the tray balloon is the
+    // documented fallback for exactly that case.
+    Log::Info(std::string("self-test: a toast can be shown: ") +
+              (notify::ToastAvailable() ? "yes" : "no"));
 
     // 9. Close with the cross, then open it again from the menu.
     const ui::Frame closing = BuildSettingsFrame();

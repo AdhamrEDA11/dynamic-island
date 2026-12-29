@@ -22,11 +22,13 @@ SmartScreen prompt on an unsigned installer, and the uninstall from Settings.
 
 ## 3. A real toast, not a tray balloon
 
-Reminders go through the tray icon's balloon, which Windows 10 and 11 show as a
-system notification. It works with no installation and no AppUserModelID, which
-is why it was chosen. A proper toast needs an AppUserModelID and a shortcut in
-the Start menu, which means the installer has to exist first. Until then the
-balloon is the honest choice, and the README says so.
+Done: reminders are real toasts, raised through WinRT and attributed to the
+program's own AppUserModelID, which the installer writes onto the Start menu
+shortcut and the program also registers at startup so a portable copy works too.
+A system that refuses the toast - notifications switched off, an identity the
+shell will not take - falls back to the tray balloon. What has not been seen is a
+toast on a real Windows 11 machine with the focus assist settings a person
+actually uses.
 
 ## 4. Code signing
 

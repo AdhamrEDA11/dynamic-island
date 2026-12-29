@@ -11,6 +11,7 @@ add_executable(dynamic_island_tests
     SettingsModelTests.cpp
     SettingsViewTests.cpp
     SettingsTests.cpp
+    ToastTests.cpp
 )
 
 target_link_libraries(dynamic_island_tests PRIVATE dynamic_island_core)

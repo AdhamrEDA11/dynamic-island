@@ -1,0 +1,32 @@
+#pragma once
+
+#include <string>
+
+namespace di::notify {
+
+// The identity Windows files this program's notifications under. The installer
+// writes the same id onto the Start menu shortcut; the program also registers it
+// at startup, so a copy that was never installed - a folder unzipped from the
+// portable build - can raise a toast too.
+inline constexpr wchar_t kAppUserModelId[] = L"AdhamReda.DynamicIsland";
+
+// Where that identity lives in the registry.
+std::wstring IdentityKeyPath();
+
+// Claims the identity for this process and registers it with a display name and
+// an icon, so Windows can attribute a notification to the program.
+void RegisterIdentity(const std::wstring& displayName, const std::wstring& iconPath);
+
+// The XML a toast is built from: the title, then the body, with anything that
+// looks like markup escaped so a title can never break the document.
+std::wstring ToastXml(const std::wstring& title, const std::wstring& body);
+
+// True when Windows will accept a toast from this program right now. False on a
+// system with notifications switched off, or where the identity was never
+// registered, which is the caller's cue to use the tray balloon instead.
+bool ToastAvailable();
+
+// Shows a toast. Returns false when it could not be shown.
+bool ShowToast(const std::wstring& title, const std::wstring& body);
+
+}  // namespace di::notify

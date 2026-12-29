@@ -54,6 +54,7 @@ add_library(dynamic_island_core STATIC
     src/platform/Tray.cpp
     src/notify/Reminders.cpp
     src/notify/SoundFiles.cpp
+    src/notify/Toast.cpp
     src/prayer/PrayerSchedule.cpp
     src/prayer/PrayerTimes.cpp
     src/prayer/Solar.cpp

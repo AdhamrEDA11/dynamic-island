@@ -127,6 +127,13 @@ private:
     void AnnounceReminder(const notify::Event& event);
     void LoadSoundFiles();
     void PlayTestAdhan();
+    // Says something to the user: a Windows toast when the system will take one,
+    // the tray balloon otherwise. The choice is made once, not per reminder.
+    void Notify(const std::wstring& title, const std::wstring& text);
+    // Claims the notification identity for this process, so a toast can be
+    // attributed to the program rather than to a nameless window.
+    void RegisterNotificationIdentity();
+
     // Asks for a sound file with the Windows dialog and stores the choice for one
     // prayer, or for every prayer when `prayerIndex` is -1. Cancelling the dialog
     // leaves the sounds folder to decide, as before.
@@ -211,6 +218,8 @@ private:
     std::filesystem::path soundsFolder_;
     std::vector<std::wstring> soundFiles_;
     bool missingSoundLogged_ = false;
+    bool toastChecked_ = false;
+    bool toastUsable_ = false;
 
     bool presentFailed_ = false;
     bool selfTest_ = false;
