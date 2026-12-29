@@ -22,6 +22,12 @@
 
 namespace di::ui {
 
+// The coastline data the map draws, from LandOutline.h and LandOutlineFine.h.
+// Only named here: the arrays themselves are 300 KB of numbers and belong in the
+// one file that reads them.
+struct MapPoint;
+struct LandRing;
+
 // Everything one frame needs to know besides the animation position.
 struct Frame {
     IslandLayout layout;

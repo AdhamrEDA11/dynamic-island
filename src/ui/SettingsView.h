@@ -20,6 +20,7 @@ constexpr float kSwitchWidth = 38.0f;
 constexpr float kSwitchHeight = 21.0f;
 constexpr float kStepButton = 24.0f;
 constexpr float kActionWidth = 96.0f;
+constexpr float kResetWidth = 54.0f;
 constexpr float kActionHeight = 26.0f;
 constexpr float kSliderWidth = 140.0f;
 constexpr float kSliderHeight = 6.0f;
