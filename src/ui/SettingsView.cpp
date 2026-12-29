@@ -214,6 +214,7 @@ const wchar_t* RowLabel(const std::string& id) {
         {"quietHours", L"QUIET HOURS"},
         {"quietStart", L"QUIET FROM"},
         {"quietEnd", L"QUIET UNTIL"},
+        {"adhanSound", L"ADHAN SOUND"},
         {"testSound", L"TEST THE ADHAN"},
         {"startWithWindows", L"START WITH WINDOWS"},
         {"alwaysOnTop", L"ALWAYS ON TOP"},

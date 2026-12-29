@@ -49,6 +49,7 @@ Shipped.
 
 - Per-prayer switches, with an optional reminder a few minutes before the adhan.
 - Adhan audio played from a `sounds` folder next to the executable. Any format Windows can decode works - mp3, wav, m4a, wma, flac - because Media Foundation decodes the file and XAudio2 plays it; no codec or library ships with the app. Name a file after a prayer (`fajr.mp3`, `adhan-maghrib.wav`) to give that prayer its own, or drop a single file in the folder to use it for all of them.
+- One sound file can also be chosen from the settings screen itself: the Adhan page's **Adhan sound** row shows `Auto` (the `sounds` folder decides) or the file you picked, and its **Choose** button opens the Windows file dialog. The choice is saved in `config.json` and wins over the folder while the file is still there; the left arrow on that row puts it back to `Auto`.
 - A notification for each prayer, through the tray icon's balloon: Windows 10 and 11 render it as a system notification, and it needs no AppUserModelID, so the portable build writes nothing to the machine.
 - Quiet hours and a silent mode that show the reminder without sound.
 - A machine that was asleep through a prayer fires it late if it wakes within a couple of minutes, and otherwise skips it rather than sounding an adhan an hour late.
@@ -150,7 +151,7 @@ Requirements:
 - Windows SDK 10.0.19041 or newer.
 - CMake 3.24 or newer.
 
-First run creates `%APPDATA%\DynamicIsland\config.json`, registers the per-user Run entry and writes its log to `%APPDATA%\DynamicIsland\dynamic-island.log`. Location, prayer, theme and adhan settings live in the same file, and the settings screen writes it as each change is made. Adhan audio files are placed in the `sounds` folder next to the executable; the repository ships none.
+First run creates `%APPDATA%\DynamicIsland\config.json`, registers the per-user Run entry and writes its log to `%APPDATA%\DynamicIsland\dynamic-island.log`. Location, prayer, theme and adhan settings live in the same file, and the settings screen writes it as each change is made. Adhan audio files are placed in the `sounds` folder next to the executable, or picked once from the settings screen and remembered in `adhan.soundFile`; the repository ships none.
 
 ## Settings file
 

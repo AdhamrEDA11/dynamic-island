@@ -11,7 +11,7 @@
 namespace di::config {
 namespace {
 
-constexpr int kSchemaVersion = 4;
+constexpr int kSchemaVersion = 5;
 
 std::filesystem::path RoamingAppDataPath() {
     PWSTR rawPath = nullptr;
@@ -71,6 +71,7 @@ nlohmann::json ToJson(const Settings& settings) {
              {"quietStart", settings.adhan.quietStart},
              {"quietEnd", settings.adhan.quietEnd},
              {"volume", settings.adhan.volume},
+             {"soundFile", settings.adhan.soundFile},
          }},
         {"logging", {{"level", settings.logging.level}}},
     };
@@ -145,6 +146,7 @@ Settings FromJson(const nlohmann::json& root) {
         ReadIfPresent(*adhan, "quietStart", settings.adhan.quietStart);
         ReadIfPresent(*adhan, "quietEnd", settings.adhan.quietEnd);
         ReadIfPresent(*adhan, "volume", settings.adhan.volume);
+        ReadIfPresent(*adhan, "soundFile", settings.adhan.soundFile);
     }
 
     const auto logging = root.find("logging");
@@ -215,6 +217,13 @@ LoadOutcome Load(const std::filesystem::path& path) {
     if (outcome.settings.schemaVersion < 4) {
         outcome.settings.window.expandedHeight = Defaults().window.expandedHeight;
         outcome.settings.window.expandedWidth = Defaults().window.expandedWidth;
+        outcome.settings.schemaVersion = kSchemaVersion;
+    }
+
+    // Version 5 adds the sound chosen from the screen. A file from an older
+    // version has no such key, which reads as "automatic": the sounds folder
+    // decides, exactly as before.
+    if (outcome.settings.schemaVersion < 5) {
         outcome.settings.schemaVersion = kSchemaVersion;
     }
 

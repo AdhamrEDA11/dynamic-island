@@ -1114,6 +1114,15 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                 break;
             }
             case RowKind::Action: {
+                // A row whose button has its own word can still say what is
+                // chosen, in the value column: the adhan sound's file name.
+                if (!row.note.empty()) {
+                    brush->SetColor(ToD2D(theme.textSecondary, 0.9f * rowAlpha));
+                    DrawRightAligned(target,
+                                     BuildRun(row.note, captionRightFormat_.Get(),
+                                              DWRITE_READING_DIRECTION_LEFT_TO_RIGHT),
+                                     brush, valueArea);
+                }
                 brush->SetColor(ToD2D(theme.controlFill, 0.9f));
                 target->FillRoundedRectangle(Rounded(control, 7.0f), brush);
                 brush->SetColor(ToD2D(theme.textPrimary, 0.95f));

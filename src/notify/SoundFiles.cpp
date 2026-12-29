@@ -1,7 +1,11 @@
 #include "notify/SoundFiles.h"
 
+#include <windows.h>
+
 #include <algorithm>
 #include <cwctype>
+#include <filesystem>
+#include <system_error>
 
 namespace di::notify {
 namespace {
@@ -60,7 +64,63 @@ bool IsSupportedSoundFile(const std::wstring& path) {
            extension == L".wma" || extension == L".flac" || extension == L".aac";
 }
 
-std::wstring ChooseSoundFile(const std::vector<std::wstring>& files, prayer::Prayer prayer) {
+std::wstring FromUtf8(const std::string& text) {
+    if (text.empty()) {
+        return {};
+    }
+
+    const int length = static_cast<int>(text.size());
+    int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), length, nullptr, 0);
+    UINT codePage = CP_UTF8;
+    if (size <= 0) {
+        // Not UTF-8: a path written by an older tool, or edited by hand. The
+        // machine's own code page is the next best guess, and an empty result
+        // would silently drop the user's choice.
+        codePage = CP_ACP;
+        size = MultiByteToWideChar(codePage, 0, text.data(), length, nullptr, 0);
+    }
+    if (size <= 0) {
+        return {};
+    }
+
+    std::wstring wide(static_cast<std::size_t>(size), L'\0');
+    if (MultiByteToWideChar(codePage, 0, text.data(), length, wide.data(), size) <= 0) {
+        return {};
+    }
+    return wide;
+}
+
+std::string ToUtf8(const std::wstring& text) {
+    if (text.empty()) {
+        return {};
+    }
+
+    const int length = static_cast<int>(text.size());
+    const int size = WideCharToMultiByte(CP_UTF8, 0, text.data(), length, nullptr, 0, nullptr, nullptr);
+    if (size <= 0) {
+        return {};
+    }
+
+    std::string utf8(static_cast<std::size_t>(size), '\0');
+    if (WideCharToMultiByte(CP_UTF8, 0, text.data(), length, utf8.data(), size, nullptr, nullptr) <=
+        0) {
+        return {};
+    }
+    return utf8;
+}
+
+std::wstring ChooseSoundFile(const std::vector<std::wstring>& files, prayer::Prayer prayer,
+                             const std::wstring& chosen) {
+    // What the user picked in the settings screen comes first, and only while it
+    // is still on disk: a file that has since been moved should fall back to the
+    // folder's own rule rather than silence the adhan.
+    if (!chosen.empty() && IsSupportedSoundFile(chosen)) {
+        std::error_code error;
+        if (std::filesystem::is_regular_file(chosen, error) && !error) {
+            return chosen;
+        }
+    }
+
     const std::wstring word = PrayerWord(prayer);
     if (word.empty()) {
         return {};

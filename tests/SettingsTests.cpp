@@ -107,7 +107,7 @@ TEST_CASE("the prayer block survives a round-trip and a bad value", "[settings]"
     // A file from before version 4 takes the taller panel, so the appearance strip
     // is not clipped, and is upgraded in memory.
     CHECK(patched.settings.window.expandedHeight == di::config::Defaults().window.expandedHeight);
-    CHECK(patched.settings.schemaVersion == 4);
+    CHECK(patched.settings.schemaVersion == di::config::Defaults().schemaVersion);
     CHECK(patched.settings.prayer.longitude == Approx(31.5));
     CHECK(patched.settings.prayer.latitude == Approx(di::config::Defaults().prayer.latitude));
 }
@@ -128,6 +128,7 @@ TEST_CASE("settings survive a save and load round-trip", "[settings]") {
     written.window.position.top = 27;
     written.window.position.monitor = "\\\\.\\DISPLAY2";
     written.startup.startWithWindows = true;
+    written.adhan.soundFile = "C:\\Users\\adhas\\Music\\adhan-fajr.mp3";
     written.logging.level = "debug";
 
     std::string error;
@@ -152,6 +153,7 @@ TEST_CASE("settings survive a save and load round-trip", "[settings]") {
     CHECK(outcome.settings.window.position.top == 27);
     CHECK(outcome.settings.window.position.monitor == "\\\\.\\DISPLAY2");
     CHECK(outcome.settings.startup.startWithWindows);
+    CHECK(outcome.settings.adhan.soundFile == "C:\\Users\\adhas\\Music\\adhan-fajr.mp3");
     CHECK(outcome.settings.logging.level == "debug");
 }
 
@@ -173,6 +175,7 @@ TEST_CASE("the file on disk is readable json with the documented keys", "[settin
     CHECK(text.find("\"position\"") != std::string::npos);
     CHECK(text.find("\"centerX\"") != std::string::npos);
     CHECK(text.find("\"monitor\"") != std::string::npos);
+    CHECK(text.find("\"soundFile\"") != std::string::npos);
     CHECK(text.find("\"startup\"") != std::string::npos);
     CHECK(text.find("\"startWithWindows\"") != std::string::npos);
     CHECK(text.find("\"logging\"") != std::string::npos);
@@ -181,6 +184,33 @@ TEST_CASE("the file on disk is readable json with the documented keys", "[settin
     CHECK(text.find("\n  \"window\"") != std::string::npos);
     // No leftover temporary file next to it.
     CHECK_FALSE(std::filesystem::exists(path.string() + ".tmp"));
+}
+
+TEST_CASE("the chosen adhan sound is automatic until the file names one", "[settings]") {
+    TempDir directory;
+    const std::filesystem::path path = directory.file("config.json");
+
+    // A fresh install has no choice stored: the sounds folder decides.
+    CHECK(di::config::Defaults().adhan.soundFile.empty());
+
+    WriteAll(path, R"({
+  "schemaVersion": 4,
+  "adhan": { "enabled": true, "volume": 60 }
+})");
+    const di::config::LoadOutcome older = di::config::Load(path);
+    CHECK(older.settings.adhan.volume == 60);
+    CHECK(older.settings.adhan.soundFile.empty());
+    // The file is brought up to the current schema in memory, so the next save
+    // writes the key.
+    CHECK(older.settings.schemaVersion == di::config::Defaults().schemaVersion);
+
+    // A path that is not text keeps the default instead of breaking the file.
+    WriteAll(path, R"({
+  "schemaVersion": 5,
+  "adhan": { "soundFile": 12 }
+})");
+    const di::config::LoadOutcome damaged = di::config::Load(path);
+    CHECK(damaged.settings.adhan.soundFile.empty());
 }
 
 TEST_CASE("a first run writes the defaults and reports it", "[settings]") {

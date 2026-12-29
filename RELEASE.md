@@ -36,10 +36,11 @@ means and how to get past it.
 ## 5. The settings screen's remaining gaps
 
 The four pages cover the look, the prayer calculation, the adhan and the program
-itself. Two things are still only in the settings file: choosing a sound file for
-a prayer from inside the screen, and picking the place by clicking on a map
-rather than typing coordinates. Both are deliberate: the screen shows every
-setting that exists, and neither of these exists yet.
+itself. The adhan sound can now be chosen from the screen: the Adhan page's
+**Adhan sound** row shows `Auto` or the chosen file and opens the Windows file
+dialog. What is still missing is one sound per prayer (today a single chosen file
+covers every prayer, and the `sounds` folder can still name one per prayer), and
+picking the place by clicking on a map rather than typing coordinates.
 
 ## 6. What the CI cannot prove
 

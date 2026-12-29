@@ -47,6 +47,7 @@ add_library(dynamic_island_core STATIC
     src/platform/Audio.cpp
     src/platform/Autostart.cpp
     src/platform/Dpi.cpp
+    src/platform/FileDialog.cpp
     src/platform/MediaSessionsWinRt.cpp
     src/platform/Monitors.cpp
     src/platform/SystemTheme.cpp
@@ -94,6 +95,8 @@ target_link_libraries(dynamic_island_core
         user32
         shell32
         ole32
+        # The adhan sound picker asks the shell for its file dialog.
+        uuid
         gdi32
         advapi32
         shcore

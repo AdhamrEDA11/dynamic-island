@@ -11,12 +11,22 @@ namespace di::notify {
 // Foundation handles without anything installed.
 bool IsSupportedSoundFile(const std::wstring& path);
 
+// A path as the settings file holds it, widened for Windows. Empty stays empty.
+// Text that is not valid UTF-8 falls back to the machine's own code page rather
+// than being dropped, so a hand-edited file with an odd path still plays.
+std::wstring FromUtf8(const std::string& text);
+
+// The other direction, for storing a path the file dialog handed back.
+std::string ToUtf8(const std::wstring& text);
+
 // Picks the file to play for a prayer out of the candidates found in the sounds
-// folder.
+// folder, or the one the user chose in the settings screen.
 //
-// The rule, in order: a file named after the prayer ("fajr.mp3", "adhan-fajr.wav"
-// or "Fajr.m4a"), then any single file if the folder holds exactly one, then
-// nothing. An empty result means the reminder shows without sound.
-std::wstring ChooseSoundFile(const std::vector<std::wstring>& files, prayer::Prayer prayer);
+// The rule, in order: the chosen file, while it is still there, then a file named
+// after the prayer ("fajr.mp3", "adhan-fajr.wav" or "Fajr.m4a"), then any single
+// file if the folder holds exactly one, then nothing. An empty result means the
+// reminder shows without sound.
+std::wstring ChooseSoundFile(const std::vector<std::wstring>& files, prayer::Prayer prayer,
+                             const std::wstring& chosen = {});
 
 }  // namespace di::notify

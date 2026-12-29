@@ -7,7 +7,10 @@
 #include <catch2/catch.hpp>
 
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "notify/Reminders.h"
@@ -214,6 +217,59 @@ TEST_CASE("the sound for a prayer is picked by name, then as the only file", "[r
     CHECK(IsSupportedSoundFile(L"a.flac"));
     CHECK_FALSE(IsSupportedSoundFile(L"a.txt"));
     CHECK_FALSE(IsSupportedSoundFile(L"a"));
+}
+
+TEST_CASE("the sound the user chose wins while the file is still there", "[reminders]") {
+    using di::notify::ChooseSoundFile;
+
+    // A real file, because the choice is a path the program has to open later.
+    const std::filesystem::path chosen =
+        std::filesystem::temp_directory_path() / "dynamic-island-chosen-adhan.mp3";
+    {
+        std::ofstream file(chosen, std::ios::out | std::ios::trunc | std::ios::binary);
+        file << "not really audio";
+    }
+
+    const std::vector<std::wstring> many{
+        L"C:\\island\\sounds\\fajr.mp3",
+        L"C:\\island\\sounds\\isha.wav",
+    };
+
+    // The choice beats the prayer's own name in the folder.
+    CHECK(ChooseSoundFile(many, Prayer::Fajr, chosen.wstring()) == chosen.wstring());
+
+    // A choice that has since been moved or deleted falls back to the folder,
+    // rather than leaving the prayer silent.
+    std::error_code ignored;
+    std::filesystem::remove(chosen, ignored);
+    CHECK(ChooseSoundFile(many, Prayer::Fajr, chosen.wstring()) == L"C:\\island\\sounds\\fajr.mp3");
+
+    // A file the adhan cannot decode is not a choice at all.
+    CHECK(ChooseSoundFile(many, Prayer::Fajr, L"C:\\notes.txt") ==
+          L"C:\\island\\sounds\\fajr.mp3");
+
+    // No folder files and a live choice still plays.
+    const std::filesystem::path only =
+        std::filesystem::temp_directory_path() / "dynamic-island-only-adhan.wav";
+    {
+        std::ofstream file(only, std::ios::out | std::ios::trunc | std::ios::binary);
+        file << "not really audio";
+    }
+    CHECK(ChooseSoundFile({}, Prayer::Isha, only.wstring()) == only.wstring());
+    std::filesystem::remove(only, ignored);
+}
+
+TEST_CASE("a path survives the trip through the settings file", "[reminders]") {
+    using di::notify::FromUtf8;
+    using di::notify::ToUtf8;
+
+    const std::wstring path = L"C:\\Users\\adhas\\Music\\Äßñán.mp3";
+    CHECK(FromUtf8(ToUtf8(path)) == path);
+    CHECK(FromUtf8("").empty());
+    CHECK(ToUtf8(L"").empty());
+    // Text that is not UTF-8 still comes back as something, rather than as
+    // nothing: a hand-edited path must not silently lose the choice.
+    CHECK_FALSE(FromUtf8("C:\\sounds\\\xC3.mp3").empty());
 }
 
 TEST_CASE("quiet hours read from the settings file", "[reminders]") {

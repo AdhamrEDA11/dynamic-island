@@ -17,6 +17,7 @@
 #include "app/Log.h"
 #include "notify/SoundFiles.h"
 #include "platform/Autostart.h"
+#include "platform/FileDialog.h"
 #include "platform/SystemTheme.h"
 
 namespace di {
@@ -1020,6 +1021,8 @@ bool App::HandleSettingsClick(float x, float y) {
             settings_.window.position = config::WindowPosition{};
             PersistSettings();
             ApplySavedPlacement();
+        } else if (row.id == "adhanSound") {
+            ChooseAdhanSound();
         } else if (row.id == "testSound") {
             PlayTestAdhan();
         }
@@ -1088,6 +1091,8 @@ bool App::HandleSettingsKey(unsigned int key) {
             settingsModel_.Adjust(1);
         } else if (row.kind == ui::RowKind::Prayer) {
             settingsModel_.TogglePrayer(settingsFocus_);
+        } else if (row.id == "adhanSound") {
+            ChooseAdhanSound();
         } else if (row.id == "testSound") {
             PlayTestAdhan();
         } else if (row.id == "resetPosition") {
@@ -1589,7 +1594,8 @@ void App::PlayTestAdhan() {
         LoadSoundFiles();
     }
 
-    const std::wstring file = notify::ChooseSoundFile(soundFiles_, prayer::Prayer::Fajr);
+    const std::wstring file = notify::ChooseSoundFile(
+        soundFiles_, prayer::Prayer::Fajr, notify::FromUtf8(settings_.adhan.soundFile));
     if (file.empty()) {
         Log::Warning("no adhan sound file to test with");
         tray_.ShowBalloon(L"Adhan", L"No sound file found in the sounds folder.");
@@ -1600,6 +1606,20 @@ void App::PlayTestAdhan() {
     if (!adhan_.Play(file, volume)) {
         Log::Warning("the test adhan could not be played: " + adhan_.LastError());
     }
+}
+
+void App::ChooseAdhanSound() {
+    const std::wstring file = platform::PickSoundFile(window_);
+    if (file.empty()) {
+        Log::Info("the adhan sound was not changed: the dialog was closed");
+        return;
+    }
+
+    settings_.adhan.soundFile = notify::ToUtf8(file);
+    settingsModel_.Refresh(settings_);
+    settingsFocus_ = settingsModel_.Focus();
+    RenderFrame();
+    Log::Info("the adhan sound is now " + settings_.adhan.soundFile);
 }
 
 void App::CheckReminders() {
@@ -1640,7 +1660,8 @@ void App::AnnounceReminder(const notify::Event& event) {
     if (soundFiles_.empty()) {
         LoadSoundFiles();
     }
-    const std::wstring file = notify::ChooseSoundFile(soundFiles_, event.prayer);
+    const std::wstring file = notify::ChooseSoundFile(
+        soundFiles_, event.prayer, notify::FromUtf8(settings_.adhan.soundFile));
     if (file.empty()) {
         if (!missingSoundLogged_) {
             missingSoundLogged_ = true;

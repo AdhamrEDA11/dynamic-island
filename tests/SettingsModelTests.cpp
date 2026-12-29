@@ -266,6 +266,8 @@ TEST_CASE("every row shows words, not the key from the file", "[settings-screen]
     CHECK(model.Find("asr")->display == L"Standard");
     CHECK(model.Find("surface")->display == L"Off");
     CHECK(model.Find("resetPosition")->display == L"Reset");
+    CHECK(model.Find("adhanSound")->display == L"Choose");
+    CHECK(model.Find("adhanSound")->note == L"Auto");
 }
 
 TEST_CASE("buttons have nothing to adjust", "[settings-screen]") {
@@ -277,6 +279,49 @@ TEST_CASE("buttons have nothing to adjust", "[settings-screen]") {
     CHECK_FALSE(model.Adjust(1));
     CHECK_FALSE(model.Adjust(-1));
     CHECK_FALSE(model.Changed());
+}
+
+TEST_CASE("the sound row says automatic until a file is chosen", "[settings-screen]") {
+    SettingsModel model(Defaults());
+    model.SetTab(Tab::Adhan);
+
+    const di::ui::Row* row = model.Find("adhanSound");
+    REQUIRE(row != nullptr);
+    CHECK(row->kind == RowKind::Action);
+    // The button says what it does; the value column says what is chosen.
+    CHECK(row->display == L"Choose");
+    CHECK(row->note == L"Auto");
+    CHECK(row->value == "auto");
+
+    // Nothing chosen yet, so the left arrow has nothing to undo.
+    while (model.Rows()[static_cast<std::size_t>(model.Focus())].id != "adhanSound") {
+        REQUIRE(model.MoveFocus(1));
+    }
+    CHECK_FALSE(model.Adjust(-1));
+    CHECK_FALSE(model.Changed());
+
+    // A chosen file shows its own name, without the folders in front of it.
+    di::config::Settings chosen = Defaults();
+    chosen.adhan.soundFile = "C:\\Users\\adhas\\Music\\adhan-fajr.mp3";
+    SettingsModel picked(chosen);
+    picked.SetTab(Tab::Adhan);
+    CHECK(picked.Find("adhanSound")->value == "chosen");
+    CHECK(picked.Find("adhanSound")->note == L"adhan-fajr.mp3");
+
+    // The left arrow goes back to the sounds folder deciding.
+    while (picked.Rows()[static_cast<std::size_t>(picked.Focus())].id != "adhanSound") {
+        REQUIRE(picked.MoveFocus(1));
+    }
+    REQUIRE(picked.Adjust(-1));
+    CHECK(picked.Settings().adhan.soundFile.empty());
+    CHECK(picked.Find("adhanSound")->note == L"Auto");
+
+    // A long name is shortened rather than running into the row's label.
+    di::config::Settings longName = Defaults();
+    longName.adhan.soundFile = "C:\\sounds\\a-very-long-adhan-file-name-for-fajr.mp3";
+    SettingsModel shortened(longName);
+    CHECK(shortened.Find("adhanSound")->note.size() <= 22);
+    CHECK(shortened.Find("adhanSound")->note.back() == L'\u2026');
 }
 
 TEST_CASE("a row that cannot be changed says so and does nothing", "[settings-screen]") {

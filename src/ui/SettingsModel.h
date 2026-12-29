@@ -36,6 +36,10 @@ struct Row {
     bool focusable = true;
     std::string value;   // the stable value, as the settings file holds it
     std::wstring display;  // the same value in words a person reads
+    // Text for the value column when the control carries its own word: the
+    // chosen adhan sound sits beside its Choose button this way, so the button
+    // says what it does and the row still says what is chosen.
+    std::wstring note;
     std::vector<std::string> options;  // Choice rows only, in order
     int option = 0;      // Choice rows only
     int number = 0;      // Prayer rows: the minutes before the prayer

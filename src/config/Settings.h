@@ -83,6 +83,10 @@ struct AdhanSettings {
     std::string quietStart = "23:00";
     std::string quietEnd = "06:00";
     int volume = 100;  // percent
+    // The sound the user chose from inside the settings screen, as a full path.
+    // Empty means automatic: the sounds folder next to the executable decides,
+    // by prayer name, which is what the program did before the screen could ask.
+    std::string soundFile;
 
     bool operator==(const AdhanSettings&) const = default;
 };
@@ -95,7 +99,7 @@ struct LoggingSettings {
 
 // Everything the application persists between runs.
 struct Settings {
-    int schemaVersion = 4;
+    int schemaVersion = 5;
     WindowSettings window{};
     StartupSettings startup{};
     PrayerSettings prayer{};

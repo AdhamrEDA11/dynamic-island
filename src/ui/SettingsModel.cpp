@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 
+#include "notify/SoundFiles.h"
 #include "prayer/PrayerTimes.h"
 #include "ui/Theme.h"
 
@@ -31,6 +32,27 @@ std::string FormatNumber(double value, int places) {
     char buffer[32]{};
     std::snprintf(buffer, sizeof(buffer), places == 0 ? "%.0f" : "%.2f", value);
     return buffer;
+}
+
+// The chosen adhan file as its row shows it: "Auto" until one is picked, then
+// the file's own name, shortened when the value column cannot hold it.
+std::wstring SoundNote(const std::string& path) {
+    if (path.empty()) {
+        return L"Auto";
+    }
+
+    const std::wstring wide = notify::FromUtf8(path);
+    const std::size_t slash = wide.find_last_of(L"\\/");
+    std::wstring name = slash == std::wstring::npos ? wide : wide.substr(slash + 1);
+    if (name.empty()) {
+        return L"Auto";
+    }
+
+    constexpr std::size_t kMaxLength = 22;
+    if (name.size() > kMaxLength) {
+        name = name.substr(0, kMaxLength - 1) + L"\u2026";
+    }
+    return name;
 }
 
 }  // namespace
@@ -76,6 +98,7 @@ void SettingsModel::BuildRows() {
     line("quietHours", RowKind::Toggle, Tab::Adhan);
     line("quietStart", RowKind::Time, Tab::Adhan);
     line("quietEnd", RowKind::Time, Tab::Adhan);
+    line("adhanSound", RowKind::Action, Tab::Adhan);
     line("testSound", RowKind::Action, Tab::Adhan);
 
     line("startWithWindows", RowKind::Toggle, Tab::App);
@@ -125,6 +148,9 @@ void SettingsModel::SyncValues() {
             row.value = settings_.adhan.quietStart;
         } else if (row.id == "quietEnd") {
             row.value = settings_.adhan.quietEnd;
+        } else if (row.id == "adhanSound") {
+            row.value = settings_.adhan.soundFile.empty() ? "auto" : "chosen";
+            row.note = SoundNote(settings_.adhan.soundFile);
         } else if (row.id == "startWithWindows") {
             row.value = settings_.startup.startWithWindows ? "on" : "off";
         } else if (row.id == "alwaysOnTop") {
@@ -176,6 +202,9 @@ std::wstring SettingsModel::DisplayFor(const Row& row) const {
     }
     if (row.id == "testSound") {
         return L"Play";
+    }
+    if (row.id == "adhanSound") {
+        return L"Choose";
     }
     if (row.id == "accent") {
         if (settings_.theme.accentHue < 0.0) {
@@ -377,7 +406,17 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
         return true;
     }
 
-    return false;  // Action rows have no value to move
+    if (row.kind == RowKind::Action) {
+        // The sound row goes back to automatic on the left: the button picks a
+        // file, and there is nothing for the right to move to.
+        if (row.id == "adhanSound" && delta < 0 && !settings_.adhan.soundFile.empty()) {
+            settings_.adhan.soundFile.clear();
+            return true;
+        }
+        return false;
+    }
+
+    return false;  // nothing else to move
 }
 
 bool SettingsModel::Adjust(int delta) {

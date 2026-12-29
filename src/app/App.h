@@ -127,6 +127,9 @@ private:
     void AnnounceReminder(const notify::Event& event);
     void LoadSoundFiles();
     void PlayTestAdhan();
+    // Asks for a sound file with the Windows dialog and stores the choice, or
+    // leaves the sounds folder to decide when the dialog is cancelled.
+    void ChooseAdhanSound();
     void OnResume();
 
     // Media sessions. Windows reports changes on its own threads; the notifier
