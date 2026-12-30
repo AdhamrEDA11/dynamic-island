@@ -29,7 +29,6 @@ constexpr UINT_PTR kAnimationTimerId = 1;
 constexpr UINT_PTR kClockTimerId = 2;
 constexpr UINT_PTR kMediaTimerId = 3;
 constexpr UINT kAnimationIntervalMs = 16;
-constexpr UINT kClockIntervalMs = 20000;
 // While the panel is open the sessions are re-read on a slow timer as well as on
 // Windows' own events, so a position that no app bothers to announce still moves.
 constexpr UINT kMediaIntervalMs = 2000;
@@ -210,7 +209,7 @@ bool App::Create() {
     }
 
     LoadSoundFiles();
-    clockTimer_ = SetTimer(window_, kClockTimerId, kClockIntervalMs, nullptr);
+    OnClockTick();
 
     const platform::MonitorInfo& monitor = monitors_[static_cast<size_t>(monitorIndex_)];
     Log::Info("island ready on " + monitor.deviceName + " at " + std::to_string(dpi_) +
@@ -363,7 +362,8 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 const float y = static_cast<short>(HIWORD(lParam)) / scale;
                 if (!settings_.window.classicPanel) {
                     const auto hit = progress_.Value() >= 0.99f
-                        ? ui::HomeHit(ui::HomePositions(island, {}), {x, y}) : ui::Target{};
+                        ? ui::HomeHit(ui::HomePositions(island, {}, settings_.prayer.fastingCountdown),
+                                      {x, y}) : ui::Target{};
                     if (hit.action != ui::Action::None) SetCursor(LoadCursorW(nullptr, IDC_HAND));
                     if (hit != homeHover_) {
                         homeHover_ = hit;
@@ -1371,6 +1371,12 @@ void App::SetStartWithWindows(bool enabled) {
     Log::Info(std::string("start with Windows is now ") + (enabled ? "on" : "off"));
 }
 
+void App::ArmClock() {
+    if (window_ && prayerDayKey_ > 0) {
+        clockTimer_ = SetTimer(window_, kClockTimerId, reminders_.NextWakeMilliseconds(LocalHours()), nullptr);
+    }
+}
+
 void App::OnClockTick() {
     if (muteUntil_ && GetTickCount64() >= muteUntil_) SetTemporaryMute(false);
     const auto previousDay = today_;
@@ -1379,12 +1385,12 @@ void App::OnClockTick() {
     const auto previousClock = clockText_;
     const bool zoneChanged = !zoneOffset_;
     RefreshPrayerTimes();
+    ArmClock();
     CheckReminders();
     clockText_ = CurrentClockText();
     // The animation and player can paint many frames between clock ticks.
     // Shape the schedule once and share it across those frames.
-    prayerView_ = ui::BuildPrayerView(prayerToday_, prayerTomorrow_, prayerSettings_,
-                                      LocalHours(), &prayerYesterday_);
+    UpdatePrayerView();
     if (!settingsOpen_ && IsWindowVisible(window_) &&
         (previousDay != today_ || zoneChanged || previousClock != clockText_ ||
          previousName != prayerView_.nextName || previousCountdown != prayerView_.countdown)) {
@@ -1456,7 +1462,7 @@ bool App::HandlePanelClick() {
     if (settings_.window.classicPanel) {
         layout = ui::ComputePanelLayout(island, view);
     } else {
-        const auto home = ui::HomePositions(island, view);
+        const auto home = ui::HomePositions(island, view, settings_.prayer.fastingCountdown);
         const auto target = ui::HomeHit(home, point);
         if (target.action != ui::Action::None) {
             HomeAction(target);
@@ -1537,7 +1543,16 @@ double App::LocalHours() const {
     SYSTEMTIME now{};
     GetLocalTime(&now);
     return static_cast<double>(now.wHour) + static_cast<double>(now.wMinute) / 60.0 +
-           static_cast<double>(now.wSecond) / 3600.0;
+           static_cast<double>(now.wSecond) / 3600.0 + now.wMilliseconds / 3600000.0;
+}
+
+void App::UpdatePrayerView() {
+    const prayer::LocalClock clock{today_, prayerSettings_.utcOffsetHours, zoneOffset_};
+    const auto now = LocalHours();
+    prayerView_ = ui::BuildPrayerView(prayerToday_, prayerTomorrow_, prayerSettings_, now,
+                                      &prayerYesterday_, clock);
+    fasting_ = settings_.prayer.fastingCountdown
+        ? prayer::FastingAt(prayerYesterday_, prayerToday_, prayerTomorrow_, now, clock) : std::nullopt;
 }
 
 void App::RefreshPrayerTimes() {
@@ -1597,14 +1612,14 @@ void App::RefreshPrayerTimes() {
     prayerToday_ = prayer::LocalDay(today_, prayerSettings_, corrections_, zoneOffset_);
     prayerTomorrow_ = prayer::LocalDay(today_ + std::chrono::days{1}, prayerSettings_,
                                        corrections_, zoneOffset_);
-    prayerView_ = ui::BuildPrayerView(prayerToday_, prayerTomorrow_, prayerSettings_,
-                                      LocalHours(), &prayerYesterday_);
+    UpdatePrayerView();
     if (tool_.page == ui::Tool::Week) {
         ChangeWeek(tool_.weekOffset);
         RenderFrame();
     }
 
     reminders_.SetDay(prayerDayKey_, prayerToday_, prayerTomorrow_, reminderSettings_);
+    ArmClock();
 
     Log::Info("prayer times for " + std::to_string(now.wYear) + "-" +
               std::to_string(now.wMonth) + "-" + std::to_string(now.wDay) + ": fajr " +
@@ -1626,6 +1641,7 @@ void App::ApplyReminderSettings() {
     // The schedule holds its own copy, so a change from the tray menu applies at
     // once rather than at the next midnight.
     reminders_.SetDay(prayerDayKey_, prayerToday_, prayerTomorrow_, reminderSettings_);
+    ArmClock();
     if (playingReminder_) {
         CheckAudio();
     }

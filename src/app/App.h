@@ -114,11 +114,13 @@ private:
     void SetStartWithWindows(bool enabled);
 
     void OnClockTick();
+    void ArmClock();
     std::wstring CurrentClockText() const;
 
     // Recomputes the day's prayer times when the date, the place or the clock's
     // offset changes. Cheap enough to run on every clock tick.
     void RefreshPrayerTimes();
+    void UpdatePrayerView();
     double LocalHours() const;
 
     // The adhan: what is due now, how to say it, and what to play.
@@ -230,6 +232,7 @@ private:
 
     prayer::Settings prayerSettings_;
     ui::PrayerView prayerView_;
+    std::optional<prayer::FastingInterval> fasting_;
     prayer::Day prayerYesterday_{};
     prayer::Day prayerToday_{};
     prayer::Day prayerTomorrow_{};

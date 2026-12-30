@@ -46,6 +46,7 @@ struct PreviewCase {
     bool lightTheme;     // the light surface instead of the dark one
     const char* skin = nullptr;
     double hour = -1;  // Set for the daily dashboard
+    bool fasting = false;
 };
 
 // The panel is drawn with one, two and three sessions so the switcher, the
@@ -53,7 +54,7 @@ struct PreviewCase {
 constexpr PreviewCase kCases[] = {
     {L"home", 1, 1.5f, 3, true, false, false, nullptr, 10.7},
     {L"morning", 1, 2, 0, false, false, true, nullptr, 6.3},
-    {L"evening", 1, 2, 0, false, false, false, nullptr, 16.5},
+    {L"evening", 1, 2, 0, false, false, false, nullptr, 16.5, true},
     {L"night", 1, 1.5f, 1, true, false, false, nullptr, 21.5},
     {L"pill-100", 0.0f, 1.0f, 0, false, false},
     {L"idle", 1.0f, 1.0f, 0, false, false},
@@ -408,7 +409,7 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     const di::ui::Theme theme = di::platform::ThemeForSystem(themeRequest);
     if (preview.hour >= 0) {
         metrics.expandedHeight = di::ui::HomeHeight(preview.sessions > 0, preview.timeline,
-                                                   preview.sessions > 1);
+                                                   preview.sessions > 1, preview.fasting);
     }
     const float scale = preview.scale;
     const unsigned int dpi = static_cast<unsigned int>(std::lround(96.0f * scale));
@@ -458,6 +459,11 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
         frame.daily.date = di::prayer::DateLabel(date);
         frame.daily.audio = L"Mute 1 hr";
         frame.daily.sky = di::ui::SkyFor(week.days[0], preview.hour);
+        frame.daily.showFast = preview.fasting;
+        if (preview.fasting) {
+            frame.daily.fast = di::prayer::FastingAt(week.days[0], week.days[0],
+                                                      week.days[1], preview.hour);
+        }
         prayer = di::ui::BuildPrayerView(week.days[0], week.days[1], {}, preview.hour);
     }
     frame.skinKey = themeRequest.skin;

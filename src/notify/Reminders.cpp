@@ -1,5 +1,6 @@
 #include "notify/Reminders.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -146,6 +147,23 @@ double Schedule::NextDueAfter(double localHours) const {
         }
     }
     return std::isfinite(soonest) ? std::fmod(soonest, 24.0) : -1.0;
+}
+
+unsigned Schedule::NextWakeMilliseconds(double localHours) const {
+    if (!std::isfinite(localHours)) return 60000;
+    const double now = localHours * 60.0;
+    double next = std::floor(now + 1e-9) + 1.0;
+    const int transition = prayer::NextPrayerIndex(days_[1].times, localHours);
+    if (transition >= 0) {
+        const auto prayer = static_cast<prayer::Prayer>(transition);
+        next = std::min(next, prayer::TimeOf(days_[1].times, prayer) * 60.0);
+    }
+    const double due = NextDueAfter(localHours);
+    if (due > localHours) next = std::min(next, due * 60.0);
+    // Avoid spinning at floating-point boundaries and allow Windows' timer
+    // to land just after the minute, even on clocks with coarse resolution.
+    return static_cast<unsigned>(std::clamp(std::ceil((next - now) * 60000.0) + 16.0,
+                                            16.0, 60016.0));
 }
 
 bool Schedule::Fired(prayer::Prayer prayer, bool isBefore) const {

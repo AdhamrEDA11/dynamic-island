@@ -5,6 +5,7 @@
 #include <set>
 
 #include "ui/DailyView.h"
+#include "ui/PrayerView.h"
 #include "ui/SettingsModel.h"
 
 using namespace di;
@@ -153,6 +154,63 @@ TEST_CASE("the scene follows local sunrise and sunset", "[home]") {
     CHECK(ui::SkyFor(day, 12) == ui::Sky::Day);
     CHECK(ui::SkyFor(day, 18.1) == ui::Sky::Sunset);
     CHECK(ui::SkyFor(day, 23) == ui::Sky::Night);
+}
+
+TEST_CASE("fasting countdown switches at the corrected boundaries and handles missing times", "[home]") {
+    prayer::Day d{5, 6, 12, 15, 17, 19};
+    auto next = d;
+    next.fajr = 5.25;
+    const auto midday = prayer::FastingAt(d, d, next, 11);
+    REQUIRE(midday);
+    CHECK(midday->daylight);
+    CHECK(midday->progress == Approx(0.5));
+    CHECK(midday->remainingMinutes == Approx(360));
+    CHECK(prayer::FastingAt(d, d, next, 5)->progress == Approx(0));
+    const auto dusk = prayer::FastingAt(d, d, next, 17);
+    REQUIRE(dusk);
+    CHECK_FALSE(dusk->daylight);
+    CHECK(dusk->remainingMinutes == Approx(735));
+    CHECK(prayer::FastingAt(d, next, next, 0)->progress == Approx(7.0 / 12.25));
+    next.fajr = std::numeric_limits<double>::quiet_NaN();
+    CHECK_FALSE(prayer::FastingAt(d, d, next, 20));
+    CHECK_FALSE(prayer::FastingAt(d, next, d, 11));
+    d.fajr = 18;
+    CHECK_FALSE(prayer::FastingAt(d, d, d, 13));
+}
+
+TEST_CASE("the pill and fasting countdown use elapsed time across both clock changes", "[week]") {
+    using namespace std::chrono;
+    const sys_days date = 2027y/March/28;
+    const prayer::Day d{5, 6, 12, 15, 17, 19};
+    for (int shift : {-1, 1}) {
+        const prayer::LocalClock local{date, 0, [=](sys_seconds utc) {
+            return utc < date + hours{2} ? 0.0 : static_cast<double>(shift);
+        }};
+        const auto fast = prayer::FastingAt(d, d, d, 0, local);
+        REQUIRE(fast);
+        CHECK(fast->remainingMinutes == Approx(60 * (5 - shift)));
+        const auto view = ui::BuildPrayerView(d, d, {}, 0, &d, local);
+        CHECK(view.countdown == (shift == 1 ? L"4:00" : L"6:00"));
+        CHECK(view.nextTime == L"05:00");
+        CHECK(view.progress == Approx(5.0 / (10 - shift)));
+    }
+}
+
+TEST_CASE("optional fasting row keeps the media and all controls reachable", "[home]") {
+    ui::Metrics m;
+    m.expandedWidth = 384;
+    m.expandedHeight = ui::HomeHeight(true, true, true, true);
+    ui::MediaView media;
+    media.hasSession = media.canSeek = true;
+    media.chips.resize(3);
+    const auto island = ui::ComputeIslandLayout(m, 1);
+    const auto home = ui::HomePositions(island, media, true);
+    CHECK(home.fasting.top > home.times.front().bottom);
+    CHECK(home.fasting.bottom < home.pin.top);
+    CHECK(home.media.artwork.top > home.pin.bottom);
+    CHECK(home.media.chips.back().bottom < island.shape.bottom);
+    CHECK(ui::HomeHit(home, {home.fasting.CenterX(), home.fasting.CenterY()}).action == ui::Action::Week);
+    CHECK(ui::HomeHit(home, {home.demos.CenterX(), home.demos.CenterY()}).action == ui::Action::Demos);
 }
 
 TEST_CASE("pill progress continues overnight through the first prayer", "[schedule]") {

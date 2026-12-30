@@ -16,7 +16,7 @@ void App::UpdatePanelSize() {
     }
     const float height = ui::HomeHeight(mediaController_ && mediaController_->HasSessions(),
         mediaController_ && mediaController_->CanSeek(),
-        mediaController_ && mediaController_->SessionCount() > 1);
+        mediaController_ && mediaController_->SessionCount() > 1, settings_.prayer.fastingCountdown);
     metrics_.expandedHeight = std::max(height, preferred.expandedHeight > 344
         ? preferred.expandedHeight : metrics_.collapsedHeight);
 }
@@ -42,7 +42,20 @@ void App::FillDailyView(ui::DailyView& view, double hours) const {
     view.sky = ui::SkyFor(prayerToday_, hours);
     view.place = ui::PlaceName(prayerSettings_.coordinates);
     view.date = prayer::DateLabel(today_);
+    view.showFast = settings_.prayer.fastingCountdown;
+    view.fast = fasting_;
     view.hover = homeHover_;
+    if (view.hover.action == ui::Action::Prayer && view.hover.index >= 0 &&
+        view.hover.index < prayer::kPrayerCount) {
+        const auto i = static_cast<std::size_t>(view.hover.index);
+        const int early = settings_.adhan.minutesBefore[i];
+        const bool active = settings_.adhan.enabled && settings_.adhan.perPrayer[i];
+        view.date = prayer::Name(static_cast<prayer::Prayer>(i));
+        view.date += active ? L"  ·  Alert on" : L"  ·  Alert off";
+        if (active && early) view.date += L"  +  " + std::to_wstring(early) + L" min early";
+    } else if (view.hover.action == ui::Action::Palette) {
+        view.date = L"Change theme and accent";
+    }
     view.calling = playingReminder_.has_value();
     const auto now = GetTickCount64();
     if (view.calling) view.audio = L"Stop adhan";

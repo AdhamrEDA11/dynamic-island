@@ -298,6 +298,7 @@ const wchar_t* RowLabel(const std::string& id) {
         {"adjust5", L"Isha adjustment"},
         {"resetOffsets", L"Time adjustments"},
         {"classicPanel", L"Classic panel"},
+        {"fastingCountdown", L"Fasting countdown"},
         {"reduceMotion", L"Reduce motion"},
         {"globalShortcut", L"Show island · Ctrl + Alt + I"},
         {"pickOnMap", L"Pick on map"},

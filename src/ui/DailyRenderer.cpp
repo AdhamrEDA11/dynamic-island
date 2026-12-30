@@ -203,7 +203,7 @@ void Renderer::DrawDashboard(ID2D1RenderTarget* target, ID2D1SolidColorBrush* br
     const Canvas c{target, brush, frame.layout.expandedContent};
     const auto& t = frame.theme;
     const auto& state = frame.daily;
-    const auto h = HomePositions(frame.layout, frame.media);
+    const auto h = HomePositions(frame.layout, frame.media, state.showFast);
     const float left = h.scene.left + 20, top = h.scene.top;
     const auto white = Ink(0xffffff);
     DrawSky(c, h.scene, state.sky);
@@ -267,6 +267,29 @@ void Renderer::DrawDashboard(ID2D1RenderTarget* target, ID2D1SolidColorBrush* br
                item.isNext ? t.textPrimary : t.textSecondary);
         c.Text({r.left, r.top + 40, r.right, r.bottom - 4}, item.time, actionFormat_.Get(),
                item.isPast ? t.textSecondary : t.textPrimary);
+    }
+    if (state.showFast && state.fast) {
+        const auto& span = *state.fast;
+        const Rect area = h.fasting;
+        const float cyText = area.top + 16;
+        const auto mins = static_cast<int>(std::ceil(span.remainingMinutes));
+        const auto wait = (mins >= 60 ? std::to_wstring(mins / 60) + L"h " : L"") +
+            std::to_wstring(mins % 60) + L"m";
+        c.Text({area.left, cyText - 10, area.left + 99, cyText + 10},
+               (span.daylight ? L"Fajr  " : L"Maghrib  ") + prayer::FormatTime(span.start),
+               chipFormat_.Get(), t.textSecondary);
+        c.Text({area.left + 90, cyText - 11, area.right - 90, cyText + 11},
+               (span.daylight ? L"Iftar in " : L"Fajr in ") + wait, actionFormat_.Get(), t.textPrimary);
+        c.Text({area.right - 99, cyText - 7, area.right, cyText + 10},
+               (span.daylight ? L"Maghrib  " : L"Fajr  ") + prayer::FormatTime(span.end),
+               captionRightFormat_.Get(), t.textSecondary);
+        const float tip = area.left + area.Width() * span.progress;
+        c.Fill({area.left, cyText + 13, area.right, cyText + 17}, 2, t.track);
+        c.Fill({area.left, cyText + 13, tip, cyText + 17}, 2, t.accent);
+        c.Dot(tip, cyText + 15, 3.5f, t.accent);
+    } else if (state.showFast) {
+        c.Text(h.fasting, L"Fasting times unavailable for this location", actionFormat_.Get(),
+               t.textSecondary);
     }
     const auto button = [&](Rect r, Action a, const wchar_t* text, bool active = false) {
         c.Fill(r, 11, active || hot(a) ? t.accent : t.controlFill, active ? 0.25f : hot(a) ? 0.18f : 0.86f);

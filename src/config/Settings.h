@@ -57,6 +57,7 @@ struct PrayerSettings {
     double latitude = 30.0444;                  // Cairo, until the user says otherwise
     double longitude = 31.2357;
     std::array<int, 6> corrections{};
+    bool fastingCountdown = false;
     std::array<std::string, 3> recentCities{};
 
     bool operator==(const PrayerSettings&) const = default;

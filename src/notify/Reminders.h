@@ -86,6 +86,10 @@ public:
     // when nothing is armed at all. Used to arm a single timer.
     double NextDueAfter(double localHours) const;
 
+    // Wake at the next clock minute, prayer transition or early alert,
+    // whichever comes first. A muted or disabled tile can still change.
+    unsigned NextWakeMilliseconds(double localHours) const;
+
     bool Fired(prayer::Prayer prayer, bool isBefore) const;
 
     int DayKey() const { return dayKey_; }

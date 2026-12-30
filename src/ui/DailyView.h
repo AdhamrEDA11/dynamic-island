@@ -23,6 +23,8 @@ struct DailyView {
     std::wstring place;
     std::wstring date;
     std::wstring audio;
+    bool showFast = false;
+    std::optional<prayer::FastingInterval> fast;
     bool pinned = false;
     bool muted = false;
     bool calling = false;
@@ -45,7 +47,7 @@ struct ToolView {
 struct HomeLayout {
     Rect scene, location, quiet, settings, date, week;
     std::array<Rect, prayer::kPrayerCount> times;
-    Rect qibla, demos, pin, palette;
+    Rect fasting, qibla, demos, pin, palette;
     PanelLayout media;
 };
 struct ToolLayout {
@@ -58,8 +60,8 @@ struct ToolLayout {
 
 Sky SkyFor(const prayer::Day& day, double now);
 std::wstring PlaceName(prayer::Coordinates place);
-float HomeHeight(bool hasSession, bool timeline, bool multiple);
-HomeLayout HomePositions(const IslandLayout& island, const MediaView& media);
+float HomeHeight(bool hasSession, bool timeline, bool multiple, bool fasting = false);
+HomeLayout HomePositions(const IslandLayout& island, const MediaView& media, bool fasting = false);
 Target HomeHit(const HomeLayout& layout, Point point);
 ToolLayout ToolPositions(Rect window, Tool page);
 Target ToolHit(const ToolLayout& layout, const ToolView& tool, Point point);

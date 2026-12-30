@@ -90,6 +90,7 @@ void SettingsModel::BuildRows() {
     line("cities", RowKind::Action, Tab::Prayer);
     line("week", RowKind::Action, Tab::Prayer);
     line("qibla", RowKind::Action, Tab::Prayer);
+    line("fastingCountdown", RowKind::Toggle, Tab::Prayer);
     line("latitude", RowKind::Number, Tab::Prayer);
     line("longitude", RowKind::Number, Tab::Prayer);
     // The same place, picked on a map instead of typed in: the numbers stay, for
@@ -169,6 +170,8 @@ void SettingsModel::SyncValues() {
         } else if (row.id.starts_with("adjust")) {
             row.number = settings_.prayer.corrections[static_cast<std::size_t>(row.id.back() - '0')];
             row.value = std::to_string(row.number);
+        } else if (row.id == "fastingCountdown") {
+            row.value = settings_.prayer.fastingCountdown ? "on" : "off";
         } else if (row.id == "classicPanel") {
             row.value = settings_.window.classicPanel ? "on" : "off";
         } else if (row.id == "reduceMotion") {
@@ -450,6 +453,8 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
             settings_.adhan.quietHours = !settings_.adhan.quietHours;
         } else if (row.id == "startWithWindows") {
             settings_.startup.startWithWindows = !settings_.startup.startWithWindows;
+        } else if (row.id == "fastingCountdown") {
+            settings_.prayer.fastingCountdown = !settings_.prayer.fastingCountdown;
         } else if (row.id == "classicPanel") {
             settings_.window.classicPanel = !settings_.window.classicPanel;
         } else if (row.id == "reduceMotion") {

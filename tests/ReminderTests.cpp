@@ -26,6 +26,22 @@ using di::notify::Schedule;
 using di::notify::Settings;
 using di::prayer::Prayer;
 
+TEST_CASE("the next wake follows the clock, silent tiles and early alerts", "[reminders]") {
+    Schedule clock;
+    Settings settings;
+    const di::prayer::Day day{5.005, 6.005, 12, 15, 18, 21};
+    settings.minutesBefore[0] = 5;
+    clock.SetDay(20261222, day, day, settings);
+    CHECK(clock.NextWakeMilliseconds(10.0) == 60016);
+    CHECK(clock.NextWakeMilliseconds(5.0 - 5.0 / 60) == Approx(18016).margin(1));
+    CHECK(clock.NextWakeMilliseconds(6.0) == Approx(18016).margin(1));
+    CHECK(clock.NextWakeMilliseconds(24.0 - 0.25 / 3600) == Approx(266).margin(1));
+    settings.enabled = false;
+    clock.SetDay(20261222, day, day, settings);
+    CHECK(clock.NextWakeMilliseconds(5.0 - 5.0 / 60) == Approx(60016).margin(1));
+    CHECK(clock.NextWakeMilliseconds(5.0) == Approx(18016).margin(1));
+}
+
 di::prayer::Settings Cairo(double utcOffset) {
     di::prayer::Settings settings;
     settings.coordinates = di::prayer::Coordinates{30.0444, 31.2357};

@@ -29,8 +29,17 @@ std::wstring Remaining(double minutes) {
 
 PrayerView BuildPrayerView(const prayer::Day& today, const prayer::Day& tomorrow,
                            const prayer::Settings& settings, double localHours,
-                           const prayer::Day* yesterday) {
-    const prayer::Moment moment = prayer::At(today, tomorrow, localHours, yesterday);
+                           const prayer::Day* yesterday, const prayer::LocalClock& clock) {
+    auto moment = prayer::At(today, tomorrow, localHours, yesterday);
+    if (clock.zone && std::isfinite(moment.minutesToNext)) {
+        const double end = localHours + moment.minutesToNext / 60;
+        const double finish = clock.ElapsedHour(end);
+        const double start = clock.ElapsedHour(end - moment.spanMinutes / 60);
+        if (start <= localHours && finish > localHours) {
+            moment.minutesToNext += (finish - end) * 60;
+            moment.progress = static_cast<float>((localHours - start) / (finish - start));
+        }
+    }
 
     PrayerView view;
     view.arabicName = prayer::ArabicName(moment.next);

@@ -61,6 +61,7 @@ nlohmann::json ToJson(const Settings& settings) {
              {"latitude", settings.prayer.latitude},
              {"longitude", settings.prayer.longitude},
              {"corrections", settings.prayer.corrections},
+             {"fastingCountdown", settings.prayer.fastingCountdown},
              {"recentCities", settings.prayer.recentCities},
          }},
         {"theme",
@@ -169,6 +170,7 @@ Settings FromJson(const nlohmann::json& root) {
         ReadIfPresent(*prayer, "latitude", settings.prayer.latitude);
         ReadIfPresent(*prayer, "longitude", settings.prayer.longitude);
         ReadIfPresent(*prayer, "corrections", settings.prayer.corrections);
+        ReadIfPresent(*prayer, "fastingCountdown", settings.prayer.fastingCountdown);
         ReadIfPresent(*prayer, "recentCities", settings.prayer.recentCities);
         for (int& correction : settings.prayer.corrections) {
             correction = std::clamp(correction, -30, 30);

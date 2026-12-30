@@ -5,6 +5,7 @@
 
 namespace di::ui {
 namespace {
+constexpr float kFastHeight = 44;
 bool Inside(Rect area, Point p) {
     return p.x >= area.left && p.x < area.right && p.y >= area.top && p.y < area.bottom;
 }
@@ -25,12 +26,12 @@ std::wstring PlaceName(prayer::Coordinates place) {
     return L"Custom location";
 }
 
-float HomeHeight(bool hasSession, bool timeline, bool multiple) {
-    return 318.0f + (hasSession ? 80.0f + (timeline ? 22.0f : 0.0f) +
+float HomeHeight(bool hasSession, bool timeline, bool multiple, bool fasting) {
+    return 318.0f + (fasting ? kFastHeight : 0) + (hasSession ? 80.0f + (timeline ? 22.0f : 0.0f) +
         (multiple ? 24.0f : 0.0f) : 0.0f);
 }
 
-HomeLayout HomePositions(const IslandLayout& island, const MediaView& media) {
+HomeLayout HomePositions(const IslandLayout& island, const MediaView& media, bool fasting) {
     HomeLayout h;
     const auto& r = island.shape;
     const float x = r.left, y = r.top, end = r.right;
@@ -45,19 +46,21 @@ HomeLayout HomePositions(const IslandLayout& island, const MediaView& media) {
         const float left = x + 12 + step * static_cast<float>(i);
         h.times[static_cast<std::size_t>(i)] = {left + 1, y + 190, left + step - 1, y + 256};
     }
-    h.qibla = {x + 14, y + 269, x + 103, y + 305};
-    h.pin = {end - 92, y + 269, end - 14, y + 305};
-    h.palette = {h.pin.left - 52, y + 269, h.pin.left - 7, y + 305};
-    h.demos = {h.qibla.right + 7, y + 269, h.palette.left - 7, y + 305};
+    const float footer = y + (fasting ? kFastHeight : 0);
+    if (fasting) h.fasting = {x + 19, y + 260, end - 19, footer + 260};
+    h.qibla = {x + 14, footer + 269, x + 103, footer + 305};
+    h.pin = {end - 92, h.qibla.top, end - 14, h.qibla.bottom};
+    h.palette = {h.pin.left - 52, h.pin.top, h.pin.left - 7, h.pin.bottom};
+    h.demos = {h.qibla.right + 7, h.pin.top, h.palette.left - 7, h.pin.bottom};
     if (media.hasSession) {
         IslandLayout player = island;
-        player.shape.top += 318.0f;
+        player.shape.top = footer + 318;
         h.media = ComputePanelLayout(player, media);
         h.media.settingsButton = {};
         h.media.skinSwatches.clear();
         h.media.accentSwatches.clear();
         h.media.lightToggle = {};
-        h.media.divider = {x + 16, y + 317, end - 16, y + 318};
+        h.media.divider = {x + 16, footer + 317, end - 16, footer + 318};
     }
     return h;
 }
@@ -66,7 +69,7 @@ Target HomeHit(const HomeLayout& h, Point p) {
     if (Inside(h.settings, p)) return {Action::Settings};
     if (Inside(h.quiet, p)) return {Action::Quiet};
     if (Inside(h.location, p)) return {Action::Location};
-    if (Inside(h.week, p) || Inside(h.date, p)) return {Action::Week};
+    if (Inside(h.week, p) || Inside(h.date, p) || Inside(h.fasting, p)) return {Action::Week};
     if (Inside(h.qibla, p)) return {Action::Qibla};
     if (Inside(h.demos, p)) return {Action::Demos};
     if (Inside(h.pin, p)) return {Action::Pin};

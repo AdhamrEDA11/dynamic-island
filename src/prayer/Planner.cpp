@@ -22,6 +22,34 @@ std::string Stamp(sys_seconds time) {
 
 }  // namespace
 
+double LocalClock::ElapsedHour(double wallHour) const {
+    if (!zone || !std::isfinite(wallHour)) return wallHour;
+    const auto instant = date + std::chrono::seconds{std::llround((wallHour - currentOffset) * 3600)};
+    const double delta = currentOffset - zone(instant);
+    if (delta == 0) return wallHour;
+    // A hand-adjusted time in the spring gap may have no unique inverse.
+    // In that case keep the wall-clock estimate.
+    const auto adjusted = instant + std::chrono::seconds{std::llround(delta * 3600)};
+    return currentOffset - zone(adjusted) == delta ? wallHour + delta : wallHour;
+}
+
+std::optional<FastingInterval> FastingAt(const Day& yesterday, const Day& today,
+                                         const Day& tomorrow, double now,
+                                         const LocalClock& clock) {
+    if (!std::isfinite(now) || !std::isfinite(today.fajr) || !std::isfinite(today.maghrib) ||
+        today.fajr >= today.maghrib) return std::nullopt;
+    const bool daytime = now >= today.fajr && now < today.maghrib;
+    const double start = daytime ? today.fajr :
+        now < today.fajr ? yesterday.maghrib - 24 : today.maghrib;
+    const double end = daytime ? today.maghrib :
+        now < today.fajr ? today.fajr : tomorrow.fajr + 24;
+    const double from = clock.ElapsedHour(start);
+    const double to = clock.ElapsedHour(end);
+    if (!std::isfinite(from) || !std::isfinite(to) || from > now || to <= now) return std::nullopt;
+    return FastingInterval{daytime, start, end, (to - now) * 60,
+                           static_cast<float>((now - from) / (to - from))};
+}
+
 std::wstring DateLabel(Date date, bool shortForm) {
     static constexpr const wchar_t* names[]{L"Sun", L"Mon", L"Tue", L"Wed", L"Thu", L"Fri", L"Sat"};
     static constexpr const wchar_t* months[]{L"Jan", L"Feb", L"Mar", L"Apr", L"May", L"Jun",

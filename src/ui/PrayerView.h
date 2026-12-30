@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-#include "prayer/PrayerSchedule.h"
+#include "prayer/Planner.h"
 #include "prayer/PrayerTimes.h"
 
 namespace di::ui {
@@ -38,7 +38,8 @@ struct PrayerView {
 // Builds the view for `localHours` of `today`.
 PrayerView BuildPrayerView(const prayer::Day& today, const prayer::Day& tomorrow,
                            const prayer::Settings& settings, double localHours,
-                           const prayer::Day* yesterday = nullptr);
+                           const prayer::Day* yesterday = nullptr,
+                           const prayer::LocalClock& clock = {});
 
 // A fixed day for the preview tool.
 PrayerView SamplePrayerView();
