@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -150,9 +151,9 @@ private:
 
     // The settings screen: the same window, showing the rows instead of the
     // pill. Every change is applied and saved at once; there is no OK button.
-    static constexpr UINT_PTR kPreviewTimerId = 4;
+    static constexpr UINT_PTR kAudioTimerId = 4;
     void StopPreview();
-    void CheckPreview();
+    void CheckAudio();
     void PreviewSound(const ui::Row& row);
     void ActivateSetting(const ui::Row& row);
     void ShowSettingsTab(ui::Tab tab);
@@ -223,6 +224,7 @@ private:
     std::filesystem::path soundsFolder_;
     std::filesystem::path demosFolder_;
     std::string previewId_;
+    std::optional<prayer::Prayer> playingReminder_;
     std::wstring settingsStatus_;
     std::vector<std::wstring> soundFiles_;
     bool missingSoundLogged_ = false;

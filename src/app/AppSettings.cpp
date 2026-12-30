@@ -269,7 +269,7 @@ bool App::HandleSettingsKey(unsigned int key) {
 
 void App::StopPreview() {
     if (!previewId_.empty()) {
-        KillTimer(window_, kPreviewTimerId);
+        KillTimer(window_, kAudioTimerId);
         adhan_.Stop();
         previewId_.clear();
     }
@@ -288,6 +288,9 @@ void App::PreviewSound(const ui::Row& row) {
         settingsStatus_ = L"Reminder playing";
         return;
     }
+    if (playingReminder_) {
+        CheckAudio();
+    }
     if (settings_.adhan.volume <= 0) {
         settingsStatus_ = L"Turn up adhan volume";
         return;
@@ -305,18 +308,33 @@ void App::PreviewSound(const ui::Row& row) {
         }
     }
     if (path.empty() || !adhan_.Play(path, static_cast<float>(settings_.adhan.volume) / 100.0f)) {
-        settingsStatus_ = L"No file found · Try Demos";
+        settingsStatus_ = row.kind == ui::RowKind::Demo
+            ? L"Demo file is missing" : L"No file found · Try Demos";
         return;
     }
     previewId_ = row.id;
-    SetTimer(window_, kPreviewTimerId, 250, nullptr);
+    SetTimer(window_, kAudioTimerId, 250, nullptr);
 }
 
-void App::CheckPreview() {
+void App::CheckAudio() {
+    if (playingReminder_) {
+        // Quiet hours can start during a long call. Explicit previews are
+        // independent from scheduled audio, including when silent mode is on.
+        if (!adhan_.IsPlaying() || settings_.adhan.volume <= 0 ||
+            !reminderSettings_.AllowsAudio(*playingReminder_, LocalHours())) {
+            KillTimer(window_, kAudioTimerId);
+            adhan_.Stop();
+            playingReminder_.reset();
+        }
+        return;
+    }
     if (!previewId_.empty() && !adhan_.IsPlaying()) {
         StopPreview();
         if (!adhan_.LastError().empty()) {
             settingsStatus_ = L"Check audio file or device";
+            if (!settingsOpen_ && !selfTest_) {
+                Notify(L"Adhan", settingsStatus_);
+            }
         }
         RenderFrame();
     }

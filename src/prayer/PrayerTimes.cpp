@@ -188,15 +188,14 @@ Day ComputeDay(int year, int month, int day, const Settings& settings) {
 
 int NextPrayerIndex(const Day& day, double localHours) {
     const double times[6] = {day.fajr, day.sunrise, day.dhuhr, day.asr, day.maghrib, day.isha};
+    int next = -1;
     for (int index = 0; index < 6; ++index) {
-        if (std::isnan(times[index])) {
-            continue;
-        }
-        if (times[index] > localHours) {
-            return index;
+        if (std::isfinite(times[index]) && times[index] > localHours &&
+            (next < 0 || times[index] < times[next])) {
+            next = index;
         }
     }
-    return -1;
+    return next;
 }
 
 std::wstring FormatTime(double localHours) {

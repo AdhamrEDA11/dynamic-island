@@ -76,13 +76,14 @@ void RegisterIdentity(const std::wstring& displayName, const std::wstring& iconP
 }
 
 std::wstring ToastXml(const std::wstring& title, const std::wstring& body) {
+    // The player owns reminder audio, including the volume and quiet hours.
     return L"<toast><visual><binding template=\"ToastGeneric\">"
            L"<text>" +
            Escape(title) +
            L"</text><text>" +
            Escape(body) +
            L"</text>"
-           L"</binding></visual></toast>";
+           L"</binding></visual><audio silent=\"true\"/></toast>";
 }
 
 std::string NotificationSettingName(int setting) {

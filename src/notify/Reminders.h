@@ -45,6 +45,8 @@ struct Settings {
     // one that wakes up a minute late should.
     int graceMinutes = 2;
 
+    bool AllowsAudio(prayer::Prayer prayer, double localHours) const;
+
     bool operator==(const Settings&) const = default;
 };
 
@@ -57,6 +59,8 @@ struct Event {
     bool silent = false;
     // How many minutes late this fire is; 0 when it is on time.
     int minutesLate = 0;
+    // Time on the prayer's own date, even for a late notification after midnight.
+    double prayerTime = 0.0;
 };
 
 // Decides what to remind about, and remembers what already happened.
@@ -85,15 +89,18 @@ public:
     int DayKey() const { return dayKey_; }
 
 private:
-    // The moment a reminder for `prayer` is due, in local hours, or NaN when that
-    // reminder is switched off.
-    double MomentFor(int prayerIndex, bool isBefore) const;
+    // Index 1 is today. Keep yesterday for late reminders and tomorrow for
+    // early reminders, without wrapping their times onto the wrong date.
+    struct ScheduledDay {
+        prayer::Day times;
+        std::array<std::array<bool, 2>, prayer::kPrayerCount> fired{};
+    };
+    double MomentFor(std::size_t day, std::size_t index, bool isBefore) const;
 
     int dayKey_ = -1;
-    prayer::Day today_{};
-    prayer::Day tomorrow_{};
+    std::array<ScheduledDay, 3> days_{};
+    bool haveYesterday_ = false;
     Settings settings_{};
-    std::array<std::array<bool, 2>, prayer::kPrayerCount> fired_{};
 };
 
 }  // namespace di::notify

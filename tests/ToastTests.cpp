@@ -50,3 +50,8 @@ TEST_CASE("the notification identity is the one the installer writes", "[toast]"
     CHECK(di::notify::IdentityKeyPath() ==
           L"Software\\Classes\\AppUserModelId\\AdhamReda.DynamicIsland");
 }
+
+TEST_CASE("only the adhan player may make a sound for a reminder", "[toast]") {
+    const auto xml = di::notify::ToastXml(L"Fajr", L"05:16");
+    CHECK(xml.find(L"<audio silent=\"true\"/>") != std::wstring::npos);
+}

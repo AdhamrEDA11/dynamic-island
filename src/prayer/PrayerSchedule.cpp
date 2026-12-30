@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cwchar>
 #include <iterator>
+#include <limits>
 
 namespace di::prayer {
 namespace {
@@ -71,45 +72,33 @@ double TimeOf(const Day& day, Prayer prayer) { return TimeAt(day, static_cast<in
 Moment At(const Day& today, const Day& tomorrow, double localHours) {
     Moment moment;
 
-    // The prayer still to come today.
-    int nextIndex = -1;
-    for (int index = 0; index < kPrayerCount; ++index) {
-        const double time = TimeAt(today, index);
-        if (std::isfinite(time) && time > localHours) {
-            nextIndex = index;
-            break;
-        }
-    }
-
-    if (nextIndex < 0) {
-        // The day is over: the pill counts down to tomorrow's Fajr.
-        moment.next = Prayer::Fajr;
+    // Local clock order can differ from the display order, for example
+    // when Isha falls after midnight. Skip missing times on either date.
+    int next = NextPrayerIndex(today, localHours);
+    if (next < 0) {
         moment.nextIsTomorrow = true;
-        const double nextTime = tomorrow.fajr;
-        const double isha = today.isha;
-        moment.minutesToNext = MinutesBetween(localHours, nextTime);
-        moment.spanMinutes = std::isfinite(isha) ? MinutesBetween(isha, nextTime) : 0.0;
-        moment.progress = moment.spanMinutes > 0.0
-                              ? static_cast<float>(
-                                    std::clamp(1.0 - moment.minutesToNext / moment.spanMinutes, 0.0, 1.0))
-                              : 0.0f;
+        next = NextPrayerIndex(tomorrow, -1.0);
+    }
+    if (next < 0) {
+        moment.minutesToNext = std::numeric_limits<double>::quiet_NaN();
         return moment;
     }
-
-    moment.next = static_cast<Prayer>(nextIndex);
-    const double nextTime = TimeAt(today, nextIndex);
-    moment.minutesToNext = MinutesBetween(localHours, nextTime);
-
-    // The span is measured from the prayer before it, so the progress line shows
-    // how much of the wait is already behind the user.
-    const double previousTime = nextIndex > 0 ? TimeAt(today, nextIndex - 1) : 0.0;
-    moment.spanMinutes =
-        nextIndex > 0 ? MinutesBetween(previousTime, nextTime) : moment.minutesToNext;
+    moment.next = static_cast<Prayer>(next);
+    const double nextTime = moment.nextIsTomorrow ? 24.0 + TimeAt(tomorrow, next)
+                                                  : TimeAt(today, next);
+    moment.minutesToNext = (nextTime - localHours) * 60.0;
+    double previous = -1.0;
+    for (int index = 0; index < kPrayerCount; ++index) {
+        const double time = TimeAt(today, index);
+        if (std::isfinite(time) && time <= localHours && time > previous) {
+            previous = time;
+        }
+    }
+    moment.spanMinutes = previous >= 0.0 ? (nextTime - previous) * 60.0 : moment.minutesToNext;
     if (moment.spanMinutes > 0.0) {
         moment.progress = static_cast<float>(
             std::clamp(1.0 - moment.minutesToNext / moment.spanMinutes, 0.0, 1.0));
     }
-
     return moment;
 }
 

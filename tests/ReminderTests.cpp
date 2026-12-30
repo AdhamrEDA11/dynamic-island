@@ -346,3 +346,80 @@ TEST_CASE("demo IDs follow a portable copy and never escape the catalog", "[remi
     CHECK(di::notify::ChooseSoundFile({L"local.wav"}, Prayer::Fajr, {},
           ResolveSound("demo:aaqib-azeez", folder)) == L"local.wav");
 }
+
+TEST_CASE("the grace window crosses midnight without firing tomorrow evening early", "[reminders]") {
+    Settings settings;
+    settings.perPrayer.fill(false);
+    settings.perPrayer[5] = true;
+    di::prayer::Day late{};
+    late.isha = 23.0 + 59.0 / 60.0;
+    const double midnight = 0.5 / 60.0;
+
+    Schedule schedule;
+    schedule.SetDay(20261231, late, late, settings);
+    CHECK(schedule.Take(midnight).empty());
+    REQUIRE(CountFor(schedule.Take(late.isha), Prayer::Isha) == 1);
+    schedule.SetDay(20270101, late, late, settings);
+    CHECK(schedule.Take(midnight).empty());
+    CHECK_FALSE(schedule.Fired(Prayer::Isha, false));
+    CHECK(CountFor(schedule.Take(late.isha), Prayer::Isha) == 1);
+
+    Schedule asleep;
+    asleep.SetDay(20261231, late, late, settings);
+    asleep.SetDay(20270101, late, late, settings);
+    CHECK(CountFor(asleep.Take(midnight), Prayer::Isha) == 1);
+    CHECK(asleep.Take(midnight).empty());
+    CHECK(CountFor(asleep.Take(late.isha), Prayer::Isha) == 1);
+}
+
+TEST_CASE("a lead reminder before midnight belongs to tomorrow's prayer", "[reminders]") {
+    Settings settings;
+    settings.perPrayer.fill(false);
+    settings.perPrayer[0] = true;
+    settings.minutesBefore[0] = 15;
+    di::prayer::Day today{}, tomorrow{};
+    today.fajr = 0.1;
+    tomorrow.fajr = 14.0 / 60.0;
+    Schedule schedule;
+    schedule.SetDay(20280228, today, tomorrow, settings);
+    REQUIRE(CountFor(schedule.Take(today.fajr), Prayer::Fajr) == 1);
+    CHECK(schedule.NextDueAfter(23.0) == Approx(24.0 - 1.0 / 60.0));
+    CHECK(schedule.Take(23.85).empty());
+    const auto early = schedule.Take(23.99);
+    REQUIRE(early.size() == 1);
+    CHECK(early[0].isBefore);
+    CHECK(schedule.NextDueAfter(23.99) == Approx(tomorrow.fajr));
+    schedule.SetDay(20280229, tomorrow, today, settings);
+    CHECK(schedule.Take(0.0).empty());
+    CHECK(CountFor(schedule.Take(tomorrow.fajr), Prayer::Fajr) == 1);
+}
+
+TEST_CASE("a late wakeup announces a due prayer only once even with a short lead", "[reminders]") {
+    Settings settings;
+    settings.minutesBefore[0] = 1;
+    di::prayer::Day day{5, 6, 12, 16, 18, 20};
+    Schedule schedule;
+    schedule.SetDay(20270101, day, day, settings);
+    const auto due = schedule.Take(5.0);
+    REQUIRE(due.size() == 1);
+    CHECK_FALSE(due.front().isBefore);
+    CHECK(schedule.Take(5.005).empty());
+}
+
+TEST_CASE("the same audio rules apply at start and during playback", "[reminders]") {
+    Settings settings;
+    settings.quiet = {true, 23 * 60, 6 * 60};
+    CHECK(settings.AllowsAudio(Prayer::Isha, 22.999));
+    CHECK_FALSE(settings.AllowsAudio(Prayer::Isha, 23.0));
+    CHECK_FALSE(settings.AllowsAudio(Prayer::Fajr, 5.999));
+    CHECK(settings.AllowsAudio(Prayer::Fajr, 6.0));
+    CHECK_FALSE(settings.AllowsAudio(Prayer::Sunrise, 6.0));
+    settings.sound = false;
+    CHECK_FALSE(settings.AllowsAudio(Prayer::Fajr, 6.0));
+    settings.sound = true;
+    settings.silentMode = true;
+    CHECK_FALSE(settings.AllowsAudio(Prayer::Fajr, 6.0));
+    settings.silentMode = false;
+    settings.enabled = false;
+    CHECK_FALSE(settings.AllowsAudio(Prayer::Fajr, 6.0));
+}

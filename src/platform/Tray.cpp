@@ -82,7 +82,7 @@ bool TrayIcon::ShowBalloon(const std::wstring& title, const std::wstring& text) 
 
     NOTIFYICONDATAW data = MakeData(owner_, callback_);
     data.uFlags = NIF_INFO;
-    data.dwInfoFlags = NIIF_NONE;
+    data.dwInfoFlags = NIIF_NOSOUND;
 
     const size_t titleCount =
         std::min(title.size(), static_cast<size_t>(std::size(data.szInfoTitle)) - 1);

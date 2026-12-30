@@ -429,8 +429,8 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             return 0;
 
         case WM_TIMER:
-            if (wParam == kPreviewTimerId) {
-                CheckPreview();
+            if (wParam == kAudioTimerId) {
+                CheckAudio();
                 return 0;
             }
             if (wParam == kAnimationTimerId) {
@@ -483,6 +483,10 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
 
         case WM_DISPLAYCHANGE:
             OnDisplayChanged();
+            return 0;
+
+        case WM_TIMECHANGE:
+            OnClockTick();
             return 0;
 
         case WM_POWERBROADCAST:
@@ -1095,7 +1099,8 @@ HMENU App::BuildMenu() {
                 L"Adhan sound");
     AppendMenuW(menu, MF_STRING | (settings_.adhan.silentMode ? MF_CHECKED : MF_UNCHECKED),
                 kTraySilentMode, L"Silent mode");
-    AppendMenuW(menu, MF_STRING, kTrayTestAdhan, L"Test the adhan");
+    AppendMenuW(menu, MF_STRING, kTrayTestAdhan,
+                previewId_.empty() ? L"Test the adhan" : L"Stop preview");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kTrayExit, L"Exit");
 
@@ -1248,17 +1253,10 @@ void App::SetStartWithWindows(bool enabled) {
 void App::OnClockTick() {
     RefreshPrayerTimes();
     CheckReminders();
-    // A track change is invisible on the pill. The media event handler owns
-    // the session snapshot, so the clock only needs to redraw for time changes.
-    bool redraw = false;
-
-    const std::wstring next = CurrentClockText();
-    if (!next.empty() && next != clockText_) {
-        clockText_ = next;
-        redraw = true;
-    }
-
-    if (redraw && !settingsOpen_) {
+    // A prayer may become due between two ticks in the same clock minute.
+    // Update the countdown with the reminder, including after a clock change.
+    clockText_ = CurrentClockText();
+    if (!settingsOpen_ && IsWindowVisible(window_)) {
         RenderFrame();
     }
 }
@@ -1457,6 +1455,9 @@ void App::ApplyReminderSettings() {
     // The schedule holds its own copy, so a change from the tray menu applies at
     // once rather than at the next midnight.
     reminders_.SetDay(prayerDayKey_, prayerToday_, prayerTomorrow_, reminderSettings_);
+    if (playingReminder_) {
+        CheckAudio();
+    }
 }
 
 void App::LoadSoundFiles() {
@@ -1496,21 +1497,16 @@ void App::LoadSoundFiles() {
 }
 
 void App::PlayTestAdhan() {
-    StopPreview();
-    if (soundFiles_.empty()) {
-        LoadSoundFiles();
+    // Tray and Settings share one cancellable preview. Never interrupt a call
+    // from the scheduler or leave an untracked test playing in the background.
+    settingsStatus_.clear();
+    if (!previewId_.empty()) {
+        StopPreview();
+    } else if (const auto* test = settingsModel_.Find("testSound")) {
+        PreviewSound(*test);
     }
-
-    const std::wstring file = ChosenSoundFor(prayer::Prayer::Fajr);
-    if (file.empty()) {
-        Log::Warning("no adhan sound file to test with");
-        Notify(L"Adhan", L"No sound file found in the sounds folder.");
-        return;
-    }
-
-    const float volume = static_cast<float>(std::clamp(settings_.adhan.volume, 0, 100)) / 100.0f;
-    if (!adhan_.Play(file, volume)) {
-        Log::Warning("the test adhan could not be played: " + adhan_.LastError());
+    if (!settingsOpen_ && !settingsStatus_.empty()) {
+        Notify(L"Adhan", settingsStatus_);
     }
 }
 
@@ -1522,7 +1518,7 @@ std::wstring App::ChosenSoundFor(prayer::Prayer prayer) const {
 }
 
 void App::CheckReminders() {
-    if (!reminderSettings_.enabled) {
+    if (selfTest_ || !reminderSettings_.enabled) {
         return;
     }
 
@@ -1533,7 +1529,7 @@ void App::CheckReminders() {
 
 void App::AnnounceReminder(const notify::Event& event) {
     const std::wstring name = prayer::Name(event.prayer);
-    const double time = prayer::TimeOf(prayerToday_, event.prayer);
+    const double time = event.prayerTime;
 
     std::wstring title = name;
     if (event.isBefore) {
@@ -1552,7 +1548,7 @@ void App::AnnounceReminder(const notify::Event& event) {
     Log::Info("adhan reminder: " + Narrow(title) + (event.silent ? " (silent)" : "") +
               (event.minutesLate > 0 ? " late by " + std::to_string(event.minutesLate) + " min" : ""));
 
-    if (event.silent || !reminderSettings_.sound) {
+    if (event.silent || settings_.adhan.volume <= 0) {
         return;
     }
 
@@ -1571,7 +1567,10 @@ void App::AnnounceReminder(const notify::Event& event) {
     }
 
     const float volume = static_cast<float>(std::clamp(settings_.adhan.volume, 0, 100)) / 100.0f;
-    if (!adhan_.Play(file, volume)) {
+    if (adhan_.Play(file, volume)) {
+        playingReminder_ = event.prayer;
+        SetTimer(window_, kAudioTimerId, 250, nullptr);
+    } else {
         Log::Warning("the adhan could not be played: " + adhan_.LastError());
     }
 }
@@ -1580,9 +1579,8 @@ void App::OnResume() {
     // Timers do not run while the machine sleeps, so the day and the reminders are
     // re-checked the moment it wakes.
     Log::Info("the machine resumed; re-checking the day");
-    RefreshPrayerTimes();
-    CheckReminders();
-    RenderFrame();
+    CheckAudio();
+    OnClockTick();
 }
 
 void App::PumpFor(int milliseconds) {
@@ -1997,9 +1995,20 @@ int App::RunSelfTest() {
         Log::Error("self-test: a wav in the sounds folder was not found");
         return 14;
     }
+    HandleTrayCommand(kTrayTestAdhan);
+    if (previewId_ != "testSound") {
+        Log::Error("self-test: the tray did not start a cancellable preview");
+        return 14;
+    }
+    HandleTrayCommand(kTrayTestAdhan);
+    if (!previewId_.empty() || adhan_.IsPlaying()) {
+        Log::Error("self-test: the tray did not stop the preview");
+        return 14;
+    }
+    Log::Info("self-test: the tray started and stopped an audio preview");
     PlayTestAdhan();
     PumpFor(200);
-    adhan_.Stop();
+    StopPreview();
     std::error_code cleanupError;
     std::filesystem::remove(soundsFolder_ / "self-test.wav", cleanupError);
     Log::Info("self-test: found the WAV fixture and requested playback");
