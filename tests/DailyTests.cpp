@@ -24,6 +24,10 @@ TEST_CASE("offline places accept aliases and preserve three recent choices", "[c
     CHECK(ui::PlaceName({0, 0}) == L"Custom location");
     CHECK(prayer::FindCities(L"  meCCa ").at(0)->Name() == L"Makkah");
     CHECK(prayer::FindCities(L"القاهرة").at(0)->Name() == L"Cairo");
+    CHECK(prayer::FindCities(L"مَكَّـة").at(0)->Name() == L"Makkah");
+    CHECK(prayer::FindCities(L"MALMÖ").at(0)->Name() == L"Malmo");
+    CHECK(prayer::FindCities(L"SÃO PAULO").at(0)->Name() == L"Sao Paulo");
+    CHECK(prayer::FindCities(L"İSTANBUL").at(0)->Name() == L"Istanbul");
     CHECK(prayer::FindCities(L"nyc").at(0)->Name() == L"New York");
     CHECK(prayer::FindCities(L"no such city").empty());
     prayer::RecentPlaces history{};

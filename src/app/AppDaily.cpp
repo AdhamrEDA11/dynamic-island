@@ -56,7 +56,6 @@ void App::FillDailyView(ui::DailyView& view, double hours) const {
     } else if (view.hover.action == ui::Action::Palette) {
         view.date = L"Change theme and accent";
     }
-    view.calling = playingReminder_.has_value();
     const auto now = GetTickCount64();
     if (view.calling) view.audio = L"Stop adhan";
     else if (!previewId_.empty()) view.audio = L"Stop demo";
@@ -235,6 +234,11 @@ bool App::ToolKey(unsigned int key) {
     if (tool_.page == ui::Tool::Cities) {
         const int rows = ui::ToolPositions(BuildSettingsFrame().layout.shape, tool_.page).count;
         switch (key) {
+            case 'V':
+                if (GetKeyState(VK_CONTROL) >= 0) return false;
+                tool_.query += platform::PasteLine(window_, ui::ToolView::kMaxQuery - tool_.query.size());
+                FilterCities();
+                break;
             case VK_RETURN: ToolAction({City, tool_.selected}); return true;
             case VK_BACK:
                 if (!tool_.query.empty()) tool_.query.pop_back();

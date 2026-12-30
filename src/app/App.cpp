@@ -491,7 +491,8 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
 
         case WM_CHAR:
             if (tool_.page == ui::Tool::Cities && wParam >= 32 && wParam != 127 &&
-                wParam <= 0xffff && (wParam < 0xd800 || wParam > 0xdfff) && tool_.query.size() < 42) {
+                wParam <= 0xffff && (wParam < 0xd800 || wParam > 0xdfff) &&
+                tool_.query.size() < ui::ToolView::kMaxQuery) {
                 tool_.query.push_back(static_cast<wchar_t>(wParam));
                 FilterCities();
                 RenderFrame();
@@ -718,7 +719,7 @@ ui::Frame App::BuildFrame() const {
     const double hours = LocalHours();
     frame.prayer = &prayerView_;
     frame.dashboard = !settings_.window.classicPanel;
-    frame.daily.calling = playingReminder_.has_value();
+    frame.daily.calling = playingReminder_;
     frame.daily.muted = muteUntil_ > GetTickCount64();
     if (frame.dashboard && frame.layout.expandedContent > 0.0f) FillDailyView(frame.daily, hours);
     return frame;

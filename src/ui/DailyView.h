@@ -27,11 +27,12 @@ struct DailyView {
     std::optional<prayer::FastingInterval> fast;
     bool pinned = false;
     bool muted = false;
-    bool calling = false;
+    std::optional<prayer::Prayer> calling;
     Target hover;
 };
 
 struct ToolView {
+    static constexpr std::size_t kMaxQuery = 42;
     Tool page = Tool::None;
     std::wstring status;
     std::wstring query;

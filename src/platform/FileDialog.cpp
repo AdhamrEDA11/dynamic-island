@@ -79,6 +79,24 @@ bool CopyText(HWND owner, const std::wstring& text) {
     return copied;
 }
 
+std::wstring PasteLine(HWND owner, std::size_t limit) {
+    std::wstring text;
+    text.reserve(limit);
+    if (!OpenClipboard(owner)) return text;
+    if (auto handle = GetClipboardData(CF_UNICODETEXT)) {
+        const auto length = GlobalSize(handle) / sizeof(wchar_t);
+        if (const auto* data = static_cast<const wchar_t*>(GlobalLock(handle))) {
+            for (std::size_t i = 0; i < length && i < limit && data[i] >= 32; ++i) {
+                if (data[i] != 127 && (data[i] < 0xd800 || data[i] > 0xdfff))
+                    text.push_back(data[i]);
+            }
+            GlobalUnlock(handle);
+        }
+    }
+    CloseClipboard();
+    return text;
+}
+
 SaveResult SaveCalendar(HWND owner, const std::string& calendar) {
     Com<IFileSaveDialog> dialog;
     if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER,

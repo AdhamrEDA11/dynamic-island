@@ -146,9 +146,18 @@ constexpr City cities[] = {
 };
 
 std::wstring Normalize(std::wstring text) {
+    // Ignore Arabic vowel marks and tatweel in typed or pasted place names.
+    std::erase_if(text, [](wchar_t ch) {
+        return (ch >= 0x064B && ch <= 0x065F) || ch == 0x0640 || ch == 0x0670;
+    });
     for (auto& ch : text) {
         if (ch >= L'A' && ch <= L'Z') ch = static_cast<wchar_t>(ch + (L'a' - L'A'));
         if (ch == L'إ' || ch == L'أ' || ch == L'آ') ch = L'ا';
+        if (ch == L'İ' || ch == L'ı') ch = L'i';
+        if (ch == L'Ü' || ch == L'ü') ch = L'u';
+        if (ch == L'Ö' || ch == L'ö') ch = L'o';
+        if (ch == L'Ã' || ch == L'ã') ch = L'a';
+        if (ch == L'É' || ch == L'é') ch = L'e';
     }
     const auto first = text.find_first_not_of(L" \t");
     if (first == std::wstring::npos) return {};

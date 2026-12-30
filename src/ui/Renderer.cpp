@@ -558,8 +558,11 @@ void Renderer::DrawPillContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* 
         return cache.run;
     };
     const auto& wait = frame.prayer->countdown;
-    const auto& name = line(pillName_, frame.prayer->arabicName,
-                            DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
+    // Once a call starts, the timetable has usually moved on to the next
+    // prayer. Keep the audible call's own name beside the Adhan indicator.
+    const auto& name = frame.daily.calling
+        ? line(pillName_, prayer::ArabicName(*frame.daily.calling), DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)
+        : line(pillName_, frame.prayer->arabicName, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
     const auto& countdown = line(pillCountdown_, frame.daily.calling ? std::wstring(L"Adhan")
         : wait + (wait.find(L':') == std::wstring::npos ? L" د" : L" س"),
         DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
