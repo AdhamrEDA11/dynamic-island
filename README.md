@@ -6,7 +6,7 @@ A native Windows 10 and 11 widget that keeps prayer times and adhan reminders be
 
 [![release](https://img.shields.io/github/v/release/AdhamrEDA11/dynamic-island?style=flat-square&label=release&color=0f9d8f)](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.0)
 [![license](https://img.shields.io/github/license/AdhamrEDA11/dynamic-island?style=flat-square)](LICENSE)
-[![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-1f6feb?style=flat-square)](#requirements)
+[![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-1f6feb?style=flat-square)](#build-from-source)
 [![build](https://github.com/AdhamrEDA11/dynamic-island/actions/workflows/build.yml/badge.svg)](https://github.com/AdhamrEDA11/dynamic-island/actions/workflows/build.yml)
 [![downloads](https://img.shields.io/github/downloads/AdhamrEDA11/dynamic-island/total?style=flat-square)](https://github.com/AdhamrEDA11/dynamic-island/releases)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-00599c?style=flat-square)](CMakeLists.txt)
@@ -67,7 +67,7 @@ Every image below is a render of the Windows application itself, captured with s
 
 | Nothing playing | Three players at once |
 | --- | --- |
-| [![Panel with no media session and an Adhan demos row](docs/screenshots/panel-idle.png)](docs/screenshots/panel-idle.png) | [![Expanded panel with Spotify, Microsoft Edge and VLC](docs/screenshots/island.png)](docs/screenshots/island.png) |
+| [![Panel with no media session and an Adhan demos row](docs/screenshots/panel-idle.png)](docs/screenshots/panel-idle.png) | [![Expanded panel with Spotify, Microsoft Edge and VLC](docs/island.png)](docs/island.png) |
 | With no session open, the panel offers the adhan demos instead. | Select a player by name, or use `+N` for extra sessions. |
 
 **Prayer tools**
@@ -81,7 +81,7 @@ Every image below is a render of the Windows application itself, captured with s
 
 | Demo picker | Settings → Demos | Shortcut guide |
 | --- | --- | --- |
-| [![Demo picker with the selected voice, elapsed time and volume](docs/screenshots/playback.png)](docs/screenshots/playback.png) | [![Settings Demos page with four voices, Apply to and Adhan volume](docs/screenshots/voices.png)](docs/screenshots/voices.png) | [![On-island shortcut guide](docs/screenshots/shortcuts.png)](docs/screenshots/shortcuts.png) |
+| [![Demo picker with the selected voice, elapsed time and volume](docs/screenshots/playback.png)](docs/screenshots/playback.png) | [![Settings Demos page with four voices, Apply to and Adhan volume](docs/voices.png)](docs/voices.png) | [![On-island shortcut guide](docs/screenshots/shortcuts.png)](docs/screenshots/shortcuts.png) |
 | Play a recording, then assign it with **Use**. | Four voices, **Apply to** and the shared volume. | Press **F1** anywhere on the island or in Settings. |
 
 ## Install
