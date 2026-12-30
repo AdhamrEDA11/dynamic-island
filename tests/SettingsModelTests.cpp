@@ -130,6 +130,14 @@ TEST_CASE("a prayer row carries its own switch and lead time", "[settings-screen
     }
     CHECK(model.Settings().adhan.minutesBefore[0] == 60);
 
+    auto custom = model.Settings();
+    custom.adhan.minutesBefore[0] = 90;
+    model.Refresh(custom);
+    CHECK_FALSE(model.Adjust(1));
+    CHECK(model.Settings().adhan.minutesBefore[0] == 90);
+    CHECK(model.Adjust(-1));
+    CHECK(model.Settings().adhan.minutesBefore[0] == 85);
+
     // The switch is a separate target, and it only moves its own prayer.
     const auto before = model.Settings().adhan.perPrayer;
     CHECK(model.TogglePrayer(model.Focus()));

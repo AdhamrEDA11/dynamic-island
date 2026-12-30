@@ -29,6 +29,8 @@ TEST_CASE("offline places accept aliases and preserve three recent choices", "[c
     CHECK(prayer::FindCities(L"SÃO PAULO").at(0)->Name() == L"Sao Paulo");
     CHECK(prayer::FindCities(L"İSTANBUL").at(0)->Name() == L"Istanbul");
     CHECK(prayer::FindCities(L"nyc").at(0)->Name() == L"New York");
+    CHECK(prayer::FindCities(L"LA").at(0)->Name() == L"Los Angeles");
+    CHECK(ui::PlaceName({30.0444 + 1e-14, 31.2357}) == L"Cairo");
     CHECK(prayer::FindCities(L"no such city").empty());
     prayer::RecentPlaces history{};
     for (int index : {0, 1, 2, 3, 2}) prayer::RememberCity(history, *all.at(index));
@@ -117,6 +119,8 @@ TEST_CASE("city list bounds stay clickable on short screens", "[cities]") {
         const auto hit = ui::ToolHit(grid, view, {last.CenterX(), last.CenterY()});
         CHECK(hit.action == ui::Action::City);
         CHECK(hit.index == view.selected);
+        ui::MoveCity(view, 0, 1);
+        CHECK(view.scroll == view.selected);
         ui::MoveCity(view, -999, grid.count);
         CHECK(view.scroll == 0);
     }

@@ -434,9 +434,11 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
 
     if (row.kind == RowKind::Prayer) {
         const std::size_t index = static_cast<std::size_t>(std::stoi(row.id.substr(6)));
-        const int next = std::clamp(settings_.adhan.minutesBefore[index] + kMinutesStep * delta, 0,
-                                    kMinutesMax);
-        if (next == settings_.adhan.minutesBefore[index]) {
+        // JSON accepts longer lead times. Don't snap a custom value down
+        // to an hour when the user clicks + or asks for a five-minute edit.
+        const int current = settings_.adhan.minutesBefore[index];
+        const int next = std::clamp(current + kMinutesStep * delta, 0, std::max(kMinutesMax, current));
+        if (next == current) {
             return false;
         }
         settings_.adhan.minutesBefore[index] = next;

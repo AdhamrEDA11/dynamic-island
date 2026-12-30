@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <utility>
 
 #include "app/Log.h"
 #include "platform/FileDialog.h"
@@ -88,6 +89,7 @@ void App::SetTemporaryMute(bool muted) {
 }
 
 void App::OpenAt(ui::Tab tab, const std::string& row) {
+    toolHistory_.clear();
     tool_ = {};
     settingsMap_ = false;
     settingsModel_.SetTab(tab);
@@ -155,7 +157,12 @@ void App::FilterCities() {
 }
 
 void App::ShowTool(ui::Tool page) {
-    if (tool_.page == ui::Tool::None) returnToSettings_ = settingsOpen_;
+    if (tool_.page == ui::Tool::None) {
+        returnToSettings_ = settingsOpen_;
+        toolHistory_.clear();
+    } else {
+        toolHistory_.push_back(std::move(tool_));
+    }
     StopPreview();
     tool_ = {};
     tool_.page = page;
@@ -167,8 +174,15 @@ void App::ShowTool(ui::Tool page) {
 }
 
 void App::CloseTool() {
-    tool_ = {};
     settingsHover_ = settingsPressed_ = -1;
+    if (!toolHistory_.empty()) {
+        tool_ = std::move(toolHistory_.back());
+        toolHistory_.pop_back();
+        tool_.place = prayerSettings_.coordinates;
+        RenderFrame();
+        return;
+    }
+    tool_ = {};
     if (returnToSettings_) RenderFrame();
     else CloseSettings();
 }
@@ -202,9 +216,8 @@ void App::ToolAction(ui::Target target) {
             ui::MoveCity(tool_, target.action == Up ? -layout.count : layout.count, layout.count);
             break;
         case Map:
+            toolHistory_.push_back(std::move(tool_));
             tool_ = {};
-            settingsModel_.SetTab(ui::Tab::Prayer);
-            settingsScroll_ = 0;
             OpenMap();
             return;
         case City: {

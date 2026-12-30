@@ -173,7 +173,9 @@ std::wstring City::Name() const {
 
 const City* CityAt(Coordinates place) {
     for (const auto& city : cities) {
-        if (city.point == place) return &city;
+        // A + and - step can leave a few bits of floating point roundoff.
+        if (std::abs(city.point.latitude - place.latitude) < 1e-9 &&
+            std::abs(city.point.longitude - place.longitude) < 1e-9) return &city;
     }
     return nullptr;
 }
@@ -187,7 +189,7 @@ void RememberCity(RecentPlaces& recent, const City& city) {
 
 std::vector<const City*> FindCities(const std::wstring& query, const RecentPlaces& recent) {
     const auto needle = Normalize(query);
-    std::vector<const City*> result, other;
+    std::vector<const City*> result, aliases, prefixes, other;
     if (needle.empty()) {
         for (const auto& name : recent) {
             for (const auto& city : cities) {
@@ -198,13 +200,21 @@ std::vector<const City*> FindCities(const std::wstring& query, const RecentPlace
     }
     for (const auto& city : cities) {
         const auto name = Normalize(city.Name());
-        if (name.starts_with(needle)) {
-            if (!needle.empty() || std::find(recent.begin(), recent.end(), city.name) == recent.end())
+        if (needle.empty()) {
+            if (std::find(recent.begin(), recent.end(), city.name) == recent.end())
                 result.push_back(&city);
+        } else if (name == needle) {
+            result.push_back(&city);
+        } else if ((L" " + Normalize(city.aliases) + L" ").find(L" " + needle + L" ") != std::wstring::npos) {
+            aliases.push_back(&city);
+        } else if (name.starts_with(needle)) {
+            prefixes.push_back(&city);
         } else if (Normalize(name + L" " + city.country + L" " + city.aliases).find(needle) != std::wstring::npos) {
             other.push_back(&city);
         }
     }
+    result.insert(result.end(), aliases.begin(), aliases.end());
+    result.insert(result.end(), prefixes.begin(), prefixes.end());
     result.insert(result.end(), other.begin(), other.end());
     return result;
 }

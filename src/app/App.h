@@ -242,6 +242,7 @@ private:
     prayer::Corrections corrections_{};
     prayer::ZoneOffset zoneOffset_;
     ui::ToolView tool_;
+    std::vector<ui::ToolView> toolHistory_;
     ui::Target homeHover_;
     bool returnToSettings_ = false;
     bool shortcutActive_ = false;

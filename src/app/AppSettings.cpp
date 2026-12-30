@@ -51,12 +51,10 @@ void App::CloseSettings() {
     StopPreview();
     settingsMap_ = false;
     tool_ = {};
+    toolHistory_.clear();
     UpdatePanelSize();
     settingsOpen_ = false;
     settingsScroll_ = 0.0f;
-    if (hovered_ || pinned_) {
-        StartMediaTimer();
-    }
     UpdateExpansionState();
     RenderFrame();
 }
@@ -93,6 +91,13 @@ void App::OpenMap() {
 
 void App::CloseMap() {
     settingsMap_ = false;
+    if (!toolHistory_.empty()) {
+        // A map selection completes the location picker. Otherwise return
+        // to the same query, scroll position and keyboard selection.
+        if (toolHistory_.back().place != prayerSettings_.coordinates) toolHistory_.pop_back();
+        CloseTool();
+        return;
+    }
     RenderFrame();
 }
 
@@ -115,6 +120,7 @@ void App::ApplySettingsChange() {
         }
         if (before.adhan != settings_.adhan) {
             ApplyReminderSettings();
+            if (settings_.adhan.volume == 0) StopPreview();
             adhan_.SetVolume(static_cast<float>(settings_.adhan.volume) / 100.0f);
         }
         if (before.window.globalShortcut != settings_.window.globalShortcut) {

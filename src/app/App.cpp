@@ -445,6 +445,13 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             if (dragging_) {
                 EndDrag();
             }
+            // A leave notification during capture is consumed without
+            // collapsing. Re-arm tracking, or clear hover after a drag out.
+            if (hovered_ && !trackingLeave_) {
+                POINT cursor{};
+                if (GetCursorPos(&cursor) && WindowFromPoint(cursor) == window) OnMouseEnter();
+                else OnMouseLeave();
+            }
             return 0;
 
         case WM_TIMER:
@@ -465,7 +472,7 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 return 0;
             }
             if (wParam == kMediaTimerId) {
-                if (!settingsOpen_ && IsWindowVisible(window_)) {
+                if (mediaTimer_ && !settingsOpen_ && IsWindowVisible(window_)) {
                     mediaSource_.RequestPlaybackRefresh();
                 }
                 return 0;
@@ -478,7 +485,7 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             return 0;
 
         case WM_HOTKEY:
-            if (wParam == 1 && shortcutActive_) {
+            if (wParam == 1 && shortcutActive_ && IsWindowEnabled(window_)) {
                 if (settingsOpen_) CloseSettings();
                 pinned_ = true;
                 ShowWindow(window_, SW_SHOWNORMAL);
@@ -512,7 +519,7 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             // Holding an activation key must not toggle repeatedly, reopen a
             // file dialog or restart the preview worker. Navigation can repeat.
             if ((lParam & (1L << 30)) != 0 && (wParam == VK_RETURN || wParam == VK_SPACE ||
-                wParam == 'P' || wParam == VK_ESCAPE)) {
+                wParam == 'P' || wParam == VK_ESCAPE || GetKeyState(VK_CONTROL) < 0)) {
                 return 0;
             }
             if (settingsOpen_) {
@@ -535,6 +542,8 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 if (mediaController_->HasSessions()) {
                     if (wParam == VK_SPACE) {
                         mediaController_->TogglePlayback();
+                        UpdatePanelSize();
+                        RenderFrame();
                         return 0;
                     }
                     if (wParam == VK_LEFT || wParam == VK_RIGHT) {
@@ -542,6 +551,8 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                         if (timeline.Seekable()) {
                             const double target = timeline.positionSeconds + (wParam == VK_LEFT ? -10 : 10);
                             mediaController_->Seek(std::clamp(target, 0.0, timeline.durationSeconds));
+                            UpdatePanelSize();
+                            RenderFrame();
                         }
                         return 0;
                     }
@@ -776,7 +787,12 @@ void App::RenderFrame() {
 
     ID2D1RenderTarget* target = surface_.Target();
     target->BeginDraw();
-    renderer_.Draw(target, BuildFrame());
+    const auto frame = BuildFrame();
+    if (tool_.page == ui::Tool::Cities) {
+        // A change of work area or DPI can reduce the visible row count.
+        ui::MoveCity(tool_, 0, ui::ToolPositions(frame.layout.shape, tool_.page).count);
+    }
+    renderer_.Draw(target, frame);
     const HRESULT drawResult = target->EndDraw();
     if (FAILED(drawResult)) {
         if (!presentFailed_) {
@@ -799,6 +815,10 @@ void App::UpdateExpansionState() {
         return;
     }
     const float target = (hovered_ || pinned_) ? 1.0f : 0.0f;
+    // The panel can already be fully expanded after leaving settings or
+    // restoring a pinned island. Resume polling even without an animation.
+    if (target > 0.0f && IsWindowVisible(window_)) StartMediaTimer();
+    else StopMediaTimer();
     if (progress_.IsSettled() && std::abs(progress_.Target() - target) < 1e-4f) {
         return;
     }
@@ -810,13 +830,6 @@ void App::UpdateExpansionState() {
     } else {
         progress_.SetTarget(target, NowSeconds());
         StartAnimationTimer();
-    }
-
-    // Nothing in the panel needs re-reading while it is a pill.
-    if (target > 0.0f) {
-        StartMediaTimer();
-    } else {
-        StopMediaTimer();
     }
 }
 
@@ -1261,6 +1274,7 @@ void App::HandleTrayCommand(int command) {
             if (settingsOpen_ && (settingsMap_ || tool_.page != ui::Tool::None)) {
                 settingsMap_ = false;
                 tool_ = {};
+                toolHistory_.clear();
                 RenderFrame();
             }
             OpenSettings();
@@ -1336,12 +1350,15 @@ void App::HandleTrayCommand(int command) {
 void App::ToggleVisibility() {
     if (IsWindowVisible(window_) != FALSE) {
         StopPreview();
+        StopMediaTimer();
         ShowWindow(window_, SW_HIDE);
+        OnMouseLeave();
         Log::Info("island hidden from the tray");
         return;
     }
 
     ShowWindow(window_, SW_SHOWNOACTIVATE);
+    UpdateExpansionState();
     RenderFrame();
     Log::Info("island shown from the tray");
 }
@@ -1390,6 +1407,7 @@ void App::OnClockTick() {
     const auto previousName = prayerView_.nextName;
     const auto previousCountdown = prayerView_.countdown;
     const auto previousClock = clockText_;
+    const auto previousOffset = prayerSettings_.utcOffsetHours;
     const bool zoneChanged = !zoneOffset_;
     RefreshPrayerTimes();
     ArmClock();
@@ -1400,6 +1418,7 @@ void App::OnClockTick() {
     UpdatePrayerView();
     if (!settingsOpen_ && IsWindowVisible(window_) &&
         (previousDay != today_ || zoneChanged || previousClock != clockText_ ||
+         previousOffset != prayerSettings_.utcOffsetHours ||
          previousName != prayerView_.nextName || previousCountdown != prayerView_.countdown)) {
         RenderFrame();
     }
@@ -1429,6 +1448,7 @@ void App::OnMediaChanged() {
 
 void App::StartMediaTimer() {
     if (mediaTimer_ == 0 && window_ != nullptr) {
+        mediaSource_.RequestPlaybackRefresh();
         mediaTimer_ = SetTimer(window_, kMediaTimerId, kMediaIntervalMs, nullptr);
     }
 }
@@ -2103,13 +2123,22 @@ int App::RunSelfTest() {
         return 18;
     }
     if (!click(panel.qibla) || tool_.page != ui::Tool::Qibla ||
+        !click(week.secondary) || tool_.page != ui::Tool::Week ||
+        !click(week.back) || tool_.page != ui::Tool::Qibla ||
         !click(week.primary) || tool_.page != ui::Tool::Cities) {
         Log::Error("self-test: could not open location search through Qibla");
         return 18;
     }
     for (wchar_t ch : std::wstring(L"London")) SendMessageW(window_, WM_CHAR, ch, 0);
     const auto cities = ui::ToolPositions(BuildSettingsFrame().layout.shape, ui::Tool::Cities);
-    if (tool_.cities.empty() || !click(cities.Row(0)) || settingsOpen_ ||
+    if (!click(cities.primary) || !settingsMap_) {
+        Log::Error("self-test: city search could not open the map");
+        return 18;
+    }
+    SendMessageW(window_, WM_KEYDOWN, VK_ESCAPE, 0);
+    if (settingsMap_ || tool_.page != ui::Tool::Cities || tool_.query != L"London" ||
+        tool_.cities.empty() || !click(cities.Row(0)) || tool_.page != ui::Tool::Qibla ||
+        tool_.place != prayerSettings_.coordinates || !click(week.back) || settingsOpen_ ||
         ui::PlaceName(prayerSettings_.coordinates) != L"London" ||
         config::Load(configPath_).settings.prayer.recentCities.front() != "London") {
         Log::Error("self-test: city selection did not update the schedule and preferences");
@@ -2403,6 +2432,16 @@ int App::RunSelfTest() {
     }
     Log::Info("self-test: keyboard guide, fasting countdown and prayer shortcut passed");
     CloseSettings();
+    ToggleVisibility();
+    if (mediaTimer_ || IsWindowVisible(window_)) {
+        Log::Error("self-test: a hidden island is still polling for media");
+        return 19;
+    }
+    ToggleVisibility();
+    if (!mediaTimer_ || !IsWindowVisible(window_) || !pinned_) {
+        Log::Error("self-test: a restored pinned island did not resume media polling");
+        return 19;
+    }
     PumpFor(150);
     Log::Info("self-test: everything held");
     return 0;
