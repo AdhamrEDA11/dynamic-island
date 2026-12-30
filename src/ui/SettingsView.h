@@ -67,11 +67,7 @@ struct SettingsLayout {
     float maxScroll = 0.0f;
 };
 
-// `window` is the whole settings shape, `scroll` the distance the rows are
-// pushed up. The result is clamped, so the caller can keep a scroll position
-// across page changes without checking it.
-// The shape's height for the page on screen: tall enough for every row, so no
-// page is mostly empty and no page scrolls.
+// Preferred height before fitting the panel to the monitor's work area.
 float SettingsHeightFor(const SettingsModel& model);
 
 // How tall one row is: a row that names a file keeps a second line for it, so
@@ -83,6 +79,8 @@ SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, fl
 // The furthest the rows can scroll for this layout; 0 when they all fit.
 float ClampScroll(float scroll, const SettingsLayout& layout);
 float RevealRow(float scroll, const SettingsLayout& layout, int modelRow);
+// Keep focus on the closest fully visible, enabled row after scrolling.
+void FocusAfterScroll(SettingsModel& model, const SettingsLayout& layout);
 
 // What a click landed on.
 struct SettingsHit {

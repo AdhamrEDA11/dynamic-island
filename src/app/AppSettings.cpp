@@ -67,6 +67,19 @@ void App::ShowSettingsTab(ui::Tab tab) {
     }
 }
 
+void App::ScrollSettings(float delta) {
+    const auto frame = BuildSettingsFrame();
+    const auto& layout = frame.settingsLayout;
+    const float offset = ui::ClampScroll(settingsScroll_, layout);
+    settingsScroll_ = ui::ClampScroll(offset + delta, layout);
+    if (settingsScroll_ != offset) {
+        settingsHover_ = settingsPressed_ = -1;
+        ui::FocusAfterScroll(settingsModel_,
+            ui::ComputeSettingsLayout(settingsModel_, frame.layout.shape, settingsScroll_));
+        RenderFrame();
+    }
+}
+
 void App::OpenMap() {
     mapView_ = ui::ViewFor(settings_.prayer.latitude, settings_.prayer.longitude,
                            ui::map::kMaxSpanLon);
@@ -160,7 +173,11 @@ bool App::HandleSettingsClick(float x, float y) {
         } else if (hit.back) {
             CloseMap();
         } else if (hit.zoomIn || hit.zoomOut) {
-            mapView_ = ui::Zoomed(mapView_, hit.zoomIn ? 1 : -1);
+            // The world overview is centred on (0, 0). Zoom back into the
+            // selected location even after visiting that overview.
+            const auto selection = ui::ViewFor(settings_.prayer.latitude,
+                                                settings_.prayer.longitude, mapView_.spanLon);
+            mapView_ = ui::Zoomed(selection, hit.zoomIn ? 1 : -1);
             RenderFrame();
         } else if (hit.onMap) {
             auto changed = settings_;
@@ -240,6 +257,21 @@ bool App::HandleSettingsKey(unsigned int key) {
         CloseSettings();
         return true;
     }
+    if (step.scrollBy != 0.0f) {
+        ScrollSettings(step.scrollBy);
+        return true;
+    }
+    if (step.activate || step.adjust != 0) {
+        // A resize or a viewport full of disabled rows can hide focus.
+        // The first press brings it into view without editing it.
+        const auto layout = BuildSettingsFrame().settingsLayout;
+        const float reveal = ui::RevealRow(settingsScroll_, layout, settingsModel_.Focus());
+        if (reveal != ui::ClampScroll(settingsScroll_, layout)) {
+            settingsScroll_ = reveal;
+            RenderFrame();
+            return true;
+        }
+    }
     settingsStatus_.clear();
     if (step.moveFocus != 0) {
         settingsModel_.MoveFocus(step.moveFocus);
@@ -259,10 +291,10 @@ bool App::HandleSettingsKey(unsigned int key) {
             }
         }
     }
-    const auto layout = BuildSettingsFrame().settingsLayout;
-    settingsScroll_ = step.scrollBy != 0.0f
-        ? ui::ClampScroll(settingsScroll_ + step.scrollBy, layout)
-        : ui::RevealRow(settingsScroll_, layout, settingsModel_.Focus());
+    if (!settingsMap_) {
+        settingsScroll_ = ui::RevealRow(settingsScroll_, BuildSettingsFrame().settingsLayout,
+                                        settingsModel_.Focus());
+    }
     ApplySettingsChange();
     return true;
 }
@@ -301,7 +333,7 @@ void App::PreviewSound(const ui::Row& row) {
     } else {
         LoadSoundFiles();
         if (row.soundSlot == -1) {
-            path = notify::ChooseSoundFile(soundFiles_, prayer::Prayer::Fajr, {},
+            path = notify::ChooseSharedSound(soundFiles_,
                 notify::ResolveSound(settings_.adhan.soundFile, demosFolder_));
         } else {
             path = ChosenSoundFor(static_cast<prayer::Prayer>(std::max(0, row.soundSlot)));

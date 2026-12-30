@@ -379,6 +379,43 @@ TEST_CASE("short screens keep keyboard focus visible on later tabs", "[settings-
     CHECK(di::ui::RevealRow(end, layout, model.Focus()) == Approx(0));
 }
 
+TEST_CASE("manual scrolling keeps keyboard actions on visible settings", "[settings-view]") {
+    SettingsModel model = MakeModel();
+    model.SetTab(Tab::Sound);
+    const Rect small{22, 22, 406, 288};
+    const auto top = ComputeSettingsLayout(model, small, 0);
+    const int first = model.Focus();
+    REQUIRE(top.maxScroll > 0);
+    const auto bottom = ComputeSettingsLayout(model, small, top.maxScroll);
+    di::ui::FocusAfterScroll(model, bottom);
+    CHECK(model.Focus() != first);
+    const auto& row = bottom.rows[Position(bottom, model.Focus())];
+    CHECK(row.top >= bottom.viewport.top);
+    CHECK(row.bottom <= bottom.viewport.bottom);
+    REQUIRE(model.FocusRow(bottom.rowIndices.back()));
+    di::ui::FocusAfterScroll(model, bottom);
+    CHECK(model.Focus() == bottom.rowIndices.back());
+    di::ui::FocusAfterScroll(model, top);
+    CHECK(di::ui::RevealRow(0, top, model.Focus()) == 0);
+    CHECK(model.Settings() == Defaults());
+}
+
+TEST_CASE("scrolling skips disabled settings even when they fill the screen", "[settings-view]") {
+    auto settings = Defaults();
+    settings.adhan.enabled = false;
+    SettingsModel model(settings);
+    model.SetTab(Tab::Adhan);
+    const Rect small{0, 0, 384, 238};
+    const auto disabled = ComputeSettingsLayout(model, small, 80);
+    di::ui::FocusAfterScroll(model, disabled);
+    CHECK(model.Focus() == RowIndex(model, "adhanEnabled"));
+    CHECK(di::ui::RevealRow(80, disabled, model.Focus()) == 0);
+    const auto partial = ComputeSettingsLayout(model, small, 220);
+    di::ui::FocusAfterScroll(model, partial);
+    CHECK(model.Focus() == RowIndex(model, "playSound"));
+    CHECK(model.Settings() == settings);
+}
+
 TEST_CASE("playing a demo or sound is independent of assigning it", "[settings-view]") {
     SettingsModel model = MakeModel();
     for (const auto tab : {Tab::Sound, Tab::Demos}) {

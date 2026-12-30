@@ -207,7 +207,24 @@ float RevealRow(float scroll, const SettingsLayout& layout, int modelRow) {
     const Rect& line = layout.rows[static_cast<std::size_t>(it - layout.rowIndices.begin())];
     const float delta = std::min(0.0f, line.top - layout.viewport.top) +
                         std::max(0.0f, line.bottom - layout.viewport.bottom);
-    return ClampScroll(offset + delta, layout);
+    // Fractional DPI can leave a sub-pixel difference at the viewport edge.
+    return std::abs(delta) < 0.001f ? offset : ClampScroll(offset + delta, layout);
+}
+
+void FocusAfterScroll(SettingsModel& model, const SettingsLayout& layout) {
+    const int previous = model.Focus();
+    int nearest = static_cast<int>(model.Rows().size()) + 1;
+    for (std::size_t i = 0; i < layout.rows.size(); ++i) {
+        const Rect& row = layout.rows[i];
+        if (row.top < layout.viewport.top || row.bottom > layout.viewport.bottom) {
+            continue;
+        }
+        const int index = layout.rowIndices[i];
+        const int distance = std::abs(index - previous);
+        if (distance < nearest && model.FocusRow(index)) {
+            nearest = distance;
+        }
+    }
 }
 
 SettingsHit HitTestSettings(const SettingsLayout& layout, Point point) {

@@ -332,6 +332,12 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             if (GetCapture() == window) {
                 DragToCursor();
             } else if (settingsOpen_) {
+                if (!hovered_) {
+                    OnMouseEnter();
+                }
+                if (settingsMap_) {
+                    return 0;
+                }
                 POINT cursor{};
                 RECT windowRect{};
                 if (GetCursorPos(&cursor) != FALSE && GetWindowRect(window_, &windowRect) != FALSE) {
@@ -372,12 +378,8 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
 
         case WM_MOUSEWHEEL:
             if (settingsOpen_ && !settingsMap_) {
-                const auto layout = BuildSettingsFrame().settingsLayout;
                 const float steps = static_cast<float>(GET_WHEEL_DELTA_WPARAM(wParam)) / WHEEL_DELTA;
-                settingsScroll_ = ui::ClampScroll(ui::ClampScroll(settingsScroll_, layout) -
-                    steps * ui::settings::kWheelStep, layout);
-                settingsHover_ = -1;
-                RenderFrame();
+                ScrollSettings(-steps * ui::settings::kWheelStep);
                 return 0;
             }
             break;
@@ -453,6 +455,12 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             return 0;
 
         case WM_KEYDOWN:
+            // Holding an activation key must not toggle repeatedly, reopen a
+            // file dialog or restart the preview worker. Navigation can repeat.
+            if ((lParam & (1L << 30)) != 0 && (wParam == VK_RETURN || wParam == VK_SPACE ||
+                wParam == 'P' || wParam == VK_ESCAPE)) {
+                return 0;
+            }
             if (settingsOpen_) {
                 if (HandleSettingsKey(static_cast<unsigned int>(wParam))) {
                     return 0;
@@ -1964,7 +1972,7 @@ int App::RunSelfTest() {
     Log::Info("self-test: selected a demo and returned to automatic sound");
 
     // 7. A change on the adhan page reaches the file too.
-    settingsModel_.SetTab(ui::Tab::Adhan);
+    ShowSettingsTab(ui::Tab::Adhan);
     const bool volumeBefore = settingsModel_.Find("volume") != nullptr;
     if (!volumeBefore) {
         Log::Error("self-test: the adhan page has no volume row");
@@ -1972,15 +1980,16 @@ int App::RunSelfTest() {
     }
     while (settingsModel_.Find("volume") != nullptr &&
            settingsModel_.Rows()[static_cast<std::size_t>(settingsModel_.Focus())].id != "volume") {
-        if (!settingsModel_.MoveFocus(1)) {
+        const int previous = settingsModel_.Focus();
+        HandleSettingsKey(VK_DOWN);
+        if (settingsModel_.Focus() == previous) {
             break;
         }
     }
     const std::string volumeText = settingsModel_.Find("volume")->value;
     // Down rather than up: the volume starts at its maximum, where going up
     // changes nothing and would look like a failure of the saving.
-    settingsModel_.Adjust(-1);
-    ApplySettingsChange();
+    HandleSettingsKey(VK_LEFT);
     PumpFor(120);
     const config::LoadOutcome afterVolume = config::Load(configPath_);
     Log::Info("self-test: volume " + volumeText + " became " +
@@ -2019,13 +2028,8 @@ int App::RunSelfTest() {
     // 9. The place picker: its row opens the map, a click on the map moves the
     //    place, and the new coordinates reach the settings file.
     {
-        settingsModel_.SetTab(ui::Tab::Prayer);
-        while (settingsModel_.Rows()[static_cast<std::size_t>(settingsModel_.Focus())].id !=
-               "pickOnMap") {
-            if (!settingsModel_.MoveFocus(1)) {
-                break;
-            }
-        }
+        ShowSettingsTab(ui::Tab::Prayer);
+        HandleSettingsKey(VK_END);
 
         const ui::Frame prayer = BuildSettingsFrame();
         const auto position =
@@ -2072,6 +2076,13 @@ int App::RunSelfTest() {
 
         const ui::Frame done = BuildSettingsFrame();
         const ui::MapLayout doneLayout = ui::ComputeMapLayout(done.layout.shape);
+        if (!SelfTestClick(doneLayout.zoomIn.CenterX(), doneLayout.zoomIn.CenterY()) ||
+            !SelfTestClick(doneLayout.zoomOut.CenterX(), doneLayout.zoomOut.CenterY()) ||
+            !SelfTestClick(doneLayout.zoomIn.CenterX(), doneLayout.zoomIn.CenterY()) ||
+            mapView_.centerLat != lat || mapView_.centerLon != lon) {
+            Log::Error("self-test: zooming lost the selected location");
+            return 16;
+        }
         if (!SelfTestClick(doneLayout.back.CenterX(), doneLayout.back.CenterY()) || settingsMap_) {
             Log::Error("self-test: the map did not close");
             return 16;

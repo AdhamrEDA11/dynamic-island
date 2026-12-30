@@ -157,6 +157,7 @@ private:
     void PreviewSound(const ui::Row& row);
     void ActivateSetting(const ui::Row& row);
     void ShowSettingsTab(ui::Tab tab);
+    void ScrollSettings(float delta);
     float SettingsHeight() const;
     void OpenSettings();
     void CloseSettings();

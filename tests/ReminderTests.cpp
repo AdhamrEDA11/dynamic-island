@@ -206,6 +206,8 @@ TEST_CASE("the sound for a prayer is picked by name, then as the only file", "[r
 
     const std::vector<std::wstring> one{L"C:\\island\\sounds\\adhan.mp3"};
     CHECK(ChooseSoundFile(one, Prayer::Dhuhr) == L"C:\\island\\sounds\\adhan.mp3");
+    CHECK(di::notify::ChooseSharedSound(many, {}).empty());
+    CHECK(di::notify::ChooseSharedSound(one, {}) == one.front());
 
     CHECK(ChooseSoundFile({}, Prayer::Fajr).empty());
 
@@ -278,6 +280,7 @@ TEST_CASE("a prayer's own sound wins over the one chosen for every prayer", "[re
           fajrFile.wstring());
     // A prayer with no file of its own takes the one chosen for every prayer.
     CHECK(ChooseSoundFile(many, Prayer::Dhuhr, {}, everyFile.wstring()) == everyFile.wstring());
+    CHECK(di::notify::ChooseSharedSound(many, everyFile.wstring()) == everyFile.wstring());
     // Neither: the folder's own rule still applies.
     CHECK(ChooseSoundFile(many, Prayer::Isha, {}, {}) == L"C:\\island\\sounds\\isha.wav");
     // Two files in the folder and no choice: no guess for a prayer that has no

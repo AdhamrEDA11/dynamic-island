@@ -130,6 +130,13 @@ std::wstring ResolveSound(const std::string& choice, const std::filesystem::path
     return choice.starts_with("demo:") ? std::wstring{} : FromUtf8(choice);
 }
 
+std::wstring ChooseSharedSound(const std::vector<std::wstring>& files, const std::wstring& shared) {
+    if (PlayableFile(shared)) {
+        return shared;
+    }
+    return files.size() == 1 ? files.front() : std::wstring{};
+}
+
 std::wstring ChooseSoundFile(const std::vector<std::wstring>& files, prayer::Prayer prayer,
                              const std::wstring& chosen, const std::wstring& shared) {
     // What the user picked in the settings screen comes first - this prayer's own
