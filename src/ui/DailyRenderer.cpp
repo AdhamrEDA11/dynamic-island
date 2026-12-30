@@ -242,7 +242,7 @@ void Renderer::DrawDashboard(ID2D1RenderTarget* target, ID2D1SolidColorBrush* br
                gear + std::cos(a) * 7, cy + std::sin(a) * 7, white, 2);
     }
     c.Text({gear + 13, top + 12, h.settings.right - 3, top + 44}, L"Settings", pillFormat_.Get(), white);
-    const auto& prayer = frame.prayer;
+    const auto& prayer = *frame.prayer;
     c.Text({left, top + 48, left + 205, top + 68},
            (prayer.tomorrow ? L"Tomorrow  ·  " : L"Next  ·  ") + prayer.nextName, pillFormat_.Get(),
            Ink(0xf2f8ff));

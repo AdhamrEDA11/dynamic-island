@@ -40,7 +40,8 @@ struct Moment {
 };
 
 // The state at `localHours` of a day, given that day and the one after it.
-Moment At(const Day& today, const Day& tomorrow, double localHours);
+Moment At(const Day& today, const Day& tomorrow, double localHours,
+          const Day* yesterday = nullptr);
 
 // "1:13" for 73 minutes; the pill's countdown.
 std::wstring FormatCountdown(double minutes);

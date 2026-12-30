@@ -28,8 +28,9 @@ std::wstring Remaining(double minutes) {
 }  // namespace
 
 PrayerView BuildPrayerView(const prayer::Day& today, const prayer::Day& tomorrow,
-                           const prayer::Settings& settings, double localHours) {
-    const prayer::Moment moment = prayer::At(today, tomorrow, localHours);
+                           const prayer::Settings& settings, double localHours,
+                           const prayer::Day* yesterday) {
+    const prayer::Moment moment = prayer::At(today, tomorrow, localHours, yesterday);
 
     PrayerView view;
     view.arabicName = prayer::ArabicName(moment.next);

@@ -94,11 +94,13 @@ std::string Calendar(const Week& week, std::chrono::sys_seconds generated) {
             const double time = TimeOf(day, prayer);
             if (!std::isfinite(time)) continue;
             const auto start = date + std::chrono::minutes{std::llround(time * 60.0)};
-            const std::wstring name = Name(prayer);
+            // Name returns the six canonical ASCII prayer names.
+            std::string name;
+            for (const wchar_t* c = Name(prayer); *c; ++c) name.push_back(static_cast<char>(*c));
             text += "BEGIN:VEVENT\r\nUID:" + Stamp(date).substr(0, 8) + "-" + std::to_string(i) +
                 "@prayers.dynamicisland.local\r\nDTSTAMP:" + Stamp(generated) + "Z\r\nDTSTART:" +
                 Stamp(start) + "\r\nDURATION:PT1M\r\nTRANSP:TRANSPARENT\r\nSUMMARY:" +
-                std::string(name.begin(), name.end()) + "\r\nEND:VEVENT\r\n";
+                name + "\r\nEND:VEVENT\r\n";
         }
         date += std::chrono::days{1};
     }

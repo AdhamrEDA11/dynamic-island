@@ -229,6 +229,8 @@ private:
     std::wstring clockText_;
 
     prayer::Settings prayerSettings_;
+    ui::PrayerView prayerView_;
+    prayer::Day prayerYesterday_{};
     prayer::Day prayerToday_{};
     prayer::Day prayerTomorrow_{};
     int prayerDayKey_ = -1;

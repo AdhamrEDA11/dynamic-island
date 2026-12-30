@@ -154,3 +154,13 @@ TEST_CASE("the scene follows local sunrise and sunset", "[home]") {
     CHECK(ui::SkyFor(day, 18.1) == ui::Sky::Sunset);
     CHECK(ui::SkyFor(day, 23) == ui::Sky::Night);
 }
+
+TEST_CASE("pill progress continues overnight through the first prayer", "[schedule]") {
+    const prayer::Day yesterday{5, 6, 12, 15, 17, 19};
+    const prayer::Day today{5, 6, 12, 15, 17, 20};
+    const auto midnight = prayer::At(today, today, 0.0, &yesterday);
+    const auto morning = prayer::At(today, today, 4.0, &yesterday);
+    CHECK(midnight.progress == Approx(0.5f));
+    CHECK(morning.progress == Approx(0.9f));
+    CHECK(morning.minutesToNext == Approx(60.0));
+}

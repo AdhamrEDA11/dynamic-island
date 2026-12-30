@@ -447,7 +447,8 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     di::ui::Frame frame;
     frame.layout = di::ui::ComputeIslandLayout(metrics, preview.progress);
     frame.theme = theme;
-    frame.prayer = di::ui::SamplePrayerView();
+    auto prayer = di::ui::SamplePrayerView();
+    frame.prayer = &prayer;
     if (preview.hour >= 0) {
         using namespace std::chrono;
         const sys_days date = 2026y/December/25;
@@ -457,7 +458,7 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
         frame.daily.date = di::prayer::DateLabel(date);
         frame.daily.audio = L"Mute 1 hr";
         frame.daily.sky = di::ui::SkyFor(week.days[0], preview.hour);
-        frame.prayer = di::ui::BuildPrayerView(week.days[0], week.days[1], {}, preview.hour);
+        prayer = di::ui::BuildPrayerView(week.days[0], week.days[1], {}, preview.hour);
     }
     frame.skinKey = themeRequest.skin;
     frame.lightSurface = themeRequest.light;

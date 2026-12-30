@@ -37,7 +37,8 @@ struct PrayerView {
 
 // Builds the view for `localHours` of `today`.
 PrayerView BuildPrayerView(const prayer::Day& today, const prayer::Day& tomorrow,
-                           const prayer::Settings& settings, double localHours);
+                           const prayer::Settings& settings, double localHours,
+                           const prayer::Day* yesterday = nullptr);
 
 // A fixed day for the preview tool.
 PrayerView SamplePrayerView();

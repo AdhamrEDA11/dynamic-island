@@ -145,6 +145,9 @@ void Renderer::Release() {
     labelFormat_.Reset();
     subtitleFormat_.Reset();
     titleFormat_.Reset();
+    pillName_ = {};
+    pillCountdown_ = {};
+    pillClock_ = {};
     heroFormat_.Reset();
     smallCenter_.Reset();
     pillFormat_.Reset();
@@ -444,7 +447,7 @@ bool Renderer::Draw(ID2D1RenderTarget* target, const Frame& frame) {
         DrawMap(target, brush.Get(), frame);
     } else if (frame.settingsOpen) {
         DrawSettings(target, brush.Get(), frame);
-    } else {
+    } else if (frame.prayer) {
         DrawPillContent(target, brush.Get(), frame);
         if (frame.dashboard) {
             DrawDashboard(target, brush.Get(), frame);
@@ -543,13 +546,23 @@ void Renderer::DrawPillContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* 
     // space above it rather than in the whole pill.
     const float centerY = shape.top + (shape.Height() - kPillProgressInset) * 0.5f;
 
-    const std::wstring countdownText = frame.prayer.countdown + L" \u0633";
-    const TextRun name = BuildRun(frame.prayer.arabicName, pillFormat_.Get(),
-                                 DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
-    const TextRun countdown = BuildRun(countdownText, pillFormat_.Get(),
-                                       DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
-    const TextRun clock = BuildRun(frame.clock, pillFormat_.Get(),
-                                   DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
+    // DirectWrite layouts are independent of render targets. Keep only the
+    // three current strings, even while the layered window changes size.
+    const auto line = [this](CachedLine& cache, const std::wstring& text,
+                             DWRITE_READING_DIRECTION direction) -> const TextRun& {
+        if (cache.text != text || !cache.run.layout) {
+            cache.run = BuildRun(text, pillFormat_.Get(), direction);
+            cache.text = text;
+        }
+        return cache.run;
+    };
+    const auto& wait = frame.prayer->countdown;
+    const auto& name = line(pillName_, frame.prayer->arabicName,
+                            DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
+    const auto& countdown = line(pillCountdown_, frame.daily.calling ? std::wstring(L"Adhan")
+        : wait + (wait.find(L':') == std::wstring::npos ? L" د" : L" س"),
+        DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
+    const auto& clock = line(pillClock_, frame.clock, DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
 
     const float total = kPillIconSize + kPillGap + kPillDividerWidth + kPillGap + name.width +
                         kPillGap + countdown.width + kPillGap + kPillDividerWidth + kPillGap +
@@ -560,8 +573,12 @@ void Renderer::DrawPillContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* 
 
     // Prayer icon.
     target->SetTransform(D2D1::Matrix3x2F::Translation(x + kPillIconSize * 0.5f, centerY));
-    brush->SetColor(ToD2D(theme.icon, opacity));
+    brush->SetColor(ToD2D(frame.daily.calling ? theme.accent : theme.icon, opacity));
     target->FillGeometry(moonGlyph_.Get(), brush);
+    if (frame.daily.muted) {
+        brush->SetColor(ToD2D(theme.accent, opacity));
+        target->DrawLine(D2D1::Point2F(-7, -7), D2D1::Point2F(7, 7), brush, 1.8f);
+    }
     target->SetTransform(D2D1::Matrix3x2F::Identity());
     x += kPillIconSize + kPillGap;
 
@@ -609,7 +626,7 @@ void Renderer::DrawPillContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* 
     brush->SetColor(ToD2D(theme.track, opacity));
     target->FillRoundedRectangle(Rounded(track, kPillProgressHeight * 0.5f), brush);
 
-    const float filled = track.Width() * Clamp01(frame.prayer.progress);
+    const float filled = track.Width() * Clamp01(frame.prayer->progress);
     if (filled > kPillProgressHeight) {
         const Rect fill{track.left, track.top, track.left + filled, track.bottom};
         brush->SetColor(ToD2D(theme.accent, opacity));
@@ -952,7 +969,7 @@ void Renderer::DrawPanelContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush*
     target->FillRectangle(ToD2D(layout.divider), brush);
 
     // --- Prayer ------------------------------------------------------------
-    const PrayerView& prayer = frame.prayer;
+    const PrayerView& prayer = *frame.prayer;
 
     brush->SetColor(ToD2D(theme.textSecondary, opacity));
     const std::wstring heading = (prayer.tomorrow ? L"Tomorrow  ·  " : L"Next  ·  ") + prayer.nextName;

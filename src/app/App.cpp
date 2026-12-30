@@ -560,6 +560,7 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 if (pinned_) {
                     pinned_ = false;
                     UpdateExpansionState();
+                    RenderFrame();
                 }
                 return 0;
             }
@@ -710,7 +711,7 @@ ui::Frame App::BuildFrame() const {
 
     // The pill counts down to the next prayer, and the panel lists the day.
     const double hours = LocalHours();
-    frame.prayer = ui::BuildPrayerView(prayerToday_, prayerTomorrow_, prayerSettings_, hours);
+    frame.prayer = &prayerView_;
     frame.dashboard = !settings_.window.classicPanel;
     frame.daily.calling = playingReminder_.has_value();
     frame.daily.muted = muteUntil_ > GetTickCount64();
@@ -819,6 +820,9 @@ void App::StartAnimationTimer() {
 }
 
 void App::OnAnimationTick() {
+    // A drag starts from the window under the pointer. Resizing underneath
+    // it changes the anchor, and can turn a pill press into a button click.
+    if (GetCapture() == window_) return;
     progress_.Advance(NowSeconds());
     RenderFrame();
 
@@ -894,6 +898,7 @@ void App::OnLeftButtonUp() {
         if (!HandlePanelClick()) {
             pinned_ = !pinned_;
             UpdateExpansionState();
+            RenderFrame();
         }
     }
 
@@ -1247,6 +1252,11 @@ void App::HandleTrayCommand(int command) {
             break;
 
         case kTraySettings:
+            if (settingsOpen_ && (settingsMap_ || tool_.page != ui::Tool::None)) {
+                settingsMap_ = false;
+                tool_ = {};
+                RenderFrame();
+            }
             OpenSettings();
             break;
 
@@ -1362,12 +1372,21 @@ void App::SetStartWithWindows(bool enabled) {
 
 void App::OnClockTick() {
     if (muteUntil_ && GetTickCount64() >= muteUntil_) SetTemporaryMute(false);
+    const auto previousDay = today_;
+    const auto previousName = prayerView_.nextName;
+    const auto previousCountdown = prayerView_.countdown;
+    const auto previousClock = clockText_;
+    const bool zoneChanged = !zoneOffset_;
     RefreshPrayerTimes();
     CheckReminders();
-    // A prayer may become due between two ticks in the same clock minute.
-    // Update the countdown with the reminder, including after a clock change.
     clockText_ = CurrentClockText();
-    if (!settingsOpen_ && IsWindowVisible(window_)) {
+    // The animation and player can paint many frames between clock ticks.
+    // Shape the schedule once and share it across those frames.
+    prayerView_ = ui::BuildPrayerView(prayerToday_, prayerTomorrow_, prayerSettings_,
+                                      LocalHours(), &prayerYesterday_);
+    if (!settingsOpen_ && IsWindowVisible(window_) &&
+        (previousDay != today_ || zoneChanged || previousClock != clockText_ ||
+         previousName != prayerView_.nextName || previousCountdown != prayerView_.countdown)) {
         RenderFrame();
     }
 }
@@ -1572,9 +1591,13 @@ void App::RefreshPrayerTimes() {
         const auto wall = localDate + hours{local.wHour} + minutes{local.wMinute} + seconds{local.wSecond};
         return duration<double, std::ratio<3600>>(wall - instant).count();
     };
+    prayerYesterday_ = prayer::LocalDay(today_ - std::chrono::days{1}, prayerSettings_,
+                                        corrections_, zoneOffset_);
     prayerToday_ = prayer::LocalDay(today_, prayerSettings_, corrections_, zoneOffset_);
     prayerTomorrow_ = prayer::LocalDay(today_ + std::chrono::days{1}, prayerSettings_,
                                        corrections_, zoneOffset_);
+    prayerView_ = ui::BuildPrayerView(prayerToday_, prayerTomorrow_, prayerSettings_,
+                                      LocalHours(), &prayerYesterday_);
     if (tool_.page == ui::Tool::Week) {
         ChangeWeek(tool_.weekOffset);
         RenderFrame();
@@ -1911,7 +1934,9 @@ int App::RunSelfTest() {
     }
     RECT after{};
     GetWindowRect(window_, &after);
-    const int movedX = after.left - before.left;
+    // The window can grow immediately when Windows animations are disabled.
+    // Compare the same anchor we save for the next launch.
+    const int movedX = ((after.left + after.right) - (before.left + before.right)) / 2;
     Log::Info("self-test: the window moved " + std::to_string(movedX) + " px");
     if (movedX <= 0) {
         Log::Error("self-test: dragging did not move the window");

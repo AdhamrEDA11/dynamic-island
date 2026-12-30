@@ -69,7 +69,7 @@ const wchar_t* ArabicName(Prayer prayer) {
 
 double TimeOf(const Day& day, Prayer prayer) { return TimeAt(day, static_cast<int>(prayer)); }
 
-Moment At(const Day& today, const Day& tomorrow, double localHours) {
+Moment At(const Day& today, const Day& tomorrow, double localHours, const Day* yesterday) {
     Moment moment;
 
     // Local clock order can differ from the display order, for example
@@ -94,7 +94,18 @@ Moment At(const Day& today, const Day& tomorrow, double localHours) {
             previous = time;
         }
     }
-    moment.spanMinutes = previous >= 0.0 ? (nextTime - previous) * 60.0 : moment.minutesToNext;
+    if (previous < 0.0 && yesterday) {
+        // The interval that started at Isha continues past midnight.
+        for (int index = 0; index < kPrayerCount; ++index) {
+            const double time = TimeAt(*yesterday, index);
+            if (std::isfinite(time) && time > previous) previous = time;
+        }
+        if (previous >= 0.0) previous -= 24.0;
+        else previous = localHours;
+    } else if (previous < 0.0) {
+        previous = localHours;
+    }
+    moment.spanMinutes = (nextTime - previous) * 60.0;
     if (moment.spanMinutes > 0.0) {
         moment.progress = static_cast<float>(
             std::clamp(1.0 - moment.minutesToNext / moment.spanMinutes, 0.0, 1.0));

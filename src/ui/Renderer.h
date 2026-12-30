@@ -45,7 +45,8 @@ struct Frame {
 
     // The prayer half: the next prayer, the day's six times and the countdown the
     // pill shows.
-    PrayerView prayer;
+    // The application or preview owns this snapshot for the duration of Draw.
+    const PrayerView* prayer = nullptr;
 
     // What the appearance strip shows as chosen.
     std::string skinKey = "midnight";
@@ -165,6 +166,11 @@ private:
     Com<IDWriteFactory> textFactory_;
     Com<IWICImagingFactory> imaging_;
 
+    struct CachedLine {
+        std::wstring text;
+        TextRun run;
+    };
+    CachedLine pillName_, pillCountdown_, pillClock_;
     Com<IDWriteTextFormat> heroFormat_;
     Com<IDWriteTextFormat> smallCenter_;
     Com<IDWriteTextFormat> pillFormat_;
