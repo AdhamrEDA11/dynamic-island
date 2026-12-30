@@ -76,7 +76,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previousInstance, PWSTR comman
     }
 
     const auto outcome = selfTest ? di::config::LoadOutcome{} : di::config::Load(configPath);
-    di::Log::Info(std::string(DescribeLoadStatus(outcome.status)) + " " + configPath.string());
+    di::Log::Info(std::string(DescribeLoadStatus(outcome.status)) + " " + di::config::PathForLog(configPath));
 
     if (logOpened) {
         di::Log::Initialize(logPath, di::ParseLogLevel(outcome.settings.logging.level));

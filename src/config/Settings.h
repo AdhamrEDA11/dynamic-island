@@ -114,6 +114,9 @@ struct Settings {
 
 Settings Defaults();
 
+// Keep diagnostics independent of the user's Windows ANSI code page.
+std::string PathForLog(const std::filesystem::path& path);
+
 // %APPDATA%\DynamicIsland\config.json
 std::filesystem::path DefaultConfigPath();
 

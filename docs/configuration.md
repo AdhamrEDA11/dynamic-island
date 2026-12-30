@@ -74,7 +74,7 @@ Times use the current Windows UTC offset. The place picker draws public-domain N
 
 The six entries in each array follow **Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha**.
 
-- `enabled` controls the scheduler. `perPrayer` sets individual reminders and `minutesBefore` adds early reminders. A lead time of zero leaves just the scheduled reminder.
+- `enabled` controls the scheduler. `perPrayer` sets individual reminders and `minutesBefore` adds early reminders. A lead time of zero leaves just the scheduled reminder. Settings offers up to 60 minutes. The file accepts whole minutes up to 24 hours ahead.
 - `sound`, `silentMode` and `quietHours` control scheduled audio. `quietStart` and `quietEnd` use local 24-hour time and can cross midnight. Equal endpoints give an empty interval.
 - `volume` is a percentage shared by previews and scheduled audio.
 - `soundFile` is the shared choice. An entry in `prayerSounds` overrides it. An empty entry inherits the shared choice, and an empty or missing shared file allows [automatic matching](../README.md#how-a-reminder-picks-its-sound).

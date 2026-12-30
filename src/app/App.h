@@ -178,6 +178,7 @@ private:
 
     config::Settings settings_;
     std::filesystem::path configPath_;
+    bool savePending_ = false;
 
     HWND window_ = nullptr;
 

@@ -3,8 +3,12 @@
 #include <windows.h>
 #include <shlobj.h>
 
+#include <algorithm>
+#include <cmath>
 #include <fstream>
+#include <limits>
 #include <system_error>
+#include <type_traits>
 
 #include <nlohmann/json.hpp>
 
@@ -78,18 +82,46 @@ nlohmann::json ToJson(const Settings& settings) {
     };
 }
 
-// Reads a value only when the key exists with the right type, so a hand-edited
-// file with a typo keeps the default for that one field instead of resetting
-// everything.
+// JSON permits numbers much larger than a Windows int. Validate before
+// narrowing and keep other entries in a partially edited array intact.
+template <typename T>
+void ReadValue(const nlohmann::json& value, T& target) {
+    if constexpr (std::is_same_v<T, int>) {
+        if (!value.is_number()) {
+            return;
+        }
+        const double number = value.get<double>();
+        if (number >= std::numeric_limits<int>::min() &&
+            number <= std::numeric_limits<int>::max() && std::trunc(number) == number) {
+            target = static_cast<int>(number);
+        }
+    } else if constexpr (std::is_same_v<T, double>) {
+        if (value.is_number()) {
+            target = value.get<double>();
+        }
+    } else if constexpr (std::is_same_v<T, bool>) {
+        if (value.is_boolean()) {
+            target = value.get<bool>();
+        }
+    } else if (value.is_string()) {
+        target = value.get<std::string>();
+    }
+}
+
+template <typename T, std::size_t N>
+void ReadValue(const nlohmann::json& value, std::array<T, N>& target) {
+    if (value.is_array()) {
+        for (std::size_t i = 0; i < std::min(N, value.size()); ++i) {
+            ReadValue(value[i], target[i]);
+        }
+    }
+}
+
 template <typename T>
 void ReadIfPresent(const nlohmann::json& object, const char* key, T& target) {
     const auto it = object.find(key);
-    if (it != object.end() && !it->is_null()) {
-        try {
-            target = it->get<T>();
-        } catch (const nlohmann::json::exception&) {
-            // Leave the default in place.
-        }
+    if (it != object.end()) {
+        ReadValue(*it, target);
     }
 }
 
@@ -127,6 +159,12 @@ Settings FromJson(const nlohmann::json& root) {
         ReadIfPresent(*prayer, "highLatitude", settings.prayer.highLatitude);
         ReadIfPresent(*prayer, "latitude", settings.prayer.latitude);
         ReadIfPresent(*prayer, "longitude", settings.prayer.longitude);
+        if (std::abs(settings.prayer.latitude) > 90.0) {
+            settings.prayer.latitude = PrayerSettings{}.latitude;
+        }
+        if (std::abs(settings.prayer.longitude) > 180.0) {
+            settings.prayer.longitude = PrayerSettings{}.longitude;
+        }
     }
 
     const auto theme = root.find("theme");
@@ -134,6 +172,9 @@ Settings FromJson(const nlohmann::json& root) {
         ReadIfPresent(*theme, "skin", settings.theme.skin);
         ReadIfPresent(*theme, "light", settings.theme.light);
         ReadIfPresent(*theme, "accentHue", settings.theme.accentHue);
+        if (settings.theme.accentHue >= 360.0) {
+            settings.theme.accentHue = std::fmod(settings.theme.accentHue, 360.0);
+        }
     }
 
     const auto adhan = root.find("adhan");
@@ -149,6 +190,13 @@ Settings FromJson(const nlohmann::json& root) {
         ReadIfPresent(*adhan, "volume", settings.adhan.volume);
         ReadIfPresent(*adhan, "soundFile", settings.adhan.soundFile);
         ReadIfPresent(*adhan, "prayerSounds", settings.adhan.prayerSounds);
+        settings.adhan.volume = std::clamp(settings.adhan.volume, 0, 100);
+        for (int& minutes : settings.adhan.minutesBefore) {
+            // Hand-edited leads can be longer than the UI's one-hour range.
+            if (minutes < 0 || minutes > 24 * 60) {
+                minutes = 0;
+            }
+        }
     }
 
     const auto logging = root.find("logging");
@@ -160,6 +208,11 @@ Settings FromJson(const nlohmann::json& root) {
 }
 
 }  // namespace
+
+std::string PathForLog(const std::filesystem::path& path) {
+    const auto utf8 = path.u8string();
+    return {utf8.begin(), utf8.end()};
+}
 
 Settings Defaults() {
     Settings settings{};
@@ -189,6 +242,10 @@ LoadOutcome Load(const std::filesystem::path& path) {
 
     std::error_code fileError;
     const bool exists = !path.empty() && std::filesystem::exists(path, fileError);
+    if (fileError) {
+        outcome.status = LoadStatus::ParseError;
+        return outcome;
+    }
     if (!exists) {
         // First run: write the defaults out so the file can be edited by hand.
         if (Save(outcome.settings, path)) {
@@ -246,7 +303,7 @@ bool Save(const Settings& settings, const std::filesystem::path& path, std::stri
         std::filesystem::create_directories(path.parent_path(), directoryError);
         if (directoryError) {
             if (error != nullptr) {
-                *error = "cannot create " + path.parent_path().string() + ": " + directoryError.message();
+                *error = "cannot create " + PathForLog(path.parent_path()) + ": " + directoryError.message();
             }
             return false;
         }
@@ -261,16 +318,18 @@ bool Save(const Settings& settings, const std::filesystem::path& path, std::stri
         std::ofstream file(temporaryPath, std::ios::out | std::ios::trunc | std::ios::binary);
         if (!file.is_open()) {
             if (error != nullptr) {
-                *error = "cannot open " + temporaryPath.string() + " for writing";
+                *error = "cannot open " + PathForLog(temporaryPath) + " for writing";
             }
             return false;
         }
         file << ToJson(settings).dump(2) << '\n';
+        // The final buffered write can fail during close, for example on a
+        // full disk. Keep the original until the temporary file is complete.
+        file.close();
         if (!file.good()) {
             if (error != nullptr) {
-                *error = "cannot write " + temporaryPath.string();
+                *error = "cannot write " + PathForLog(temporaryPath);
             }
-            file.close();
             std::error_code ignored;
             std::filesystem::remove(temporaryPath, ignored);
             return false;
@@ -279,7 +338,8 @@ bool Save(const Settings& settings, const std::filesystem::path& path, std::stri
 
     if (MoveFileExW(temporaryPath.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING) == FALSE) {
         if (error != nullptr) {
-            *error = "cannot replace " + path.string() + " (error " + std::to_string(GetLastError()) + ")";
+            const DWORD code = GetLastError();
+            *error = "cannot replace " + PathForLog(path) + " (error " + std::to_string(code) + ")";
         }
         std::error_code ignored;
         std::filesystem::remove(temporaryPath, ignored);

@@ -82,20 +82,6 @@ prayer::HighLatitudeRule HighLatitudeFromKey(const std::string& key) {
     return prayer::HighLatitudeRule::AngleBased;
 }
 
-std::string Narrow(const std::wstring& text) {
-    if (text.empty()) {
-        return {};
-    }
-    const int length =
-        WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, nullptr, 0, nullptr, nullptr);
-    if (length <= 1) {
-        return {};
-    }
-    std::string narrow(static_cast<size_t>(length - 1), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, narrow.data(), length, nullptr, nullptr);
-    return narrow;
-}
-
 }  // namespace
 
 App::App(config::Settings settings, std::filesystem::path configPath, bool selfTest)
@@ -230,7 +216,7 @@ bool App::Create() {
               std::to_string(static_cast<int>(metrics_.collapsedHeight)) + " DIP, panel " +
               std::to_string(static_cast<int>(metrics_.expandedWidth)) + "x" +
               std::to_string(static_cast<int>(metrics_.expandedHeight)) + " DIP, font " +
-              Narrow(renderer_.FontFamily()));
+              notify::ToUtf8(renderer_.FontFamily()));
     return true;
 }
 
@@ -544,7 +530,9 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 KillTimer(window, kAnimationTimerId);
                 animationTimer_ = 0;
             }
-            PersistSettings();
+            if (savePending_) {
+                PersistSettings();
+            }
             PostQuitMessage(0);
             return 0;
 
@@ -1445,8 +1433,8 @@ void App::RefreshPrayerTimes() {
 
     Log::Info("prayer times for " + std::to_string(now.wYear) + "-" +
               std::to_string(now.wMonth) + "-" + std::to_string(now.wDay) + ": fajr " +
-              Narrow(prayer::FormatTime(prayerToday_.fajr)) + ", maghrib " +
-              Narrow(prayer::FormatTime(prayerToday_.maghrib)) + ", offset " +
+              notify::ToUtf8(prayer::FormatTime(prayerToday_.fajr)) + ", maghrib " +
+              notify::ToUtf8(prayer::FormatTime(prayerToday_.maghrib)) + ", offset " +
               std::to_string(offsetHours));
 }
 
@@ -1501,7 +1489,7 @@ void App::LoadSoundFiles() {
 
     std::sort(soundFiles_.begin(), soundFiles_.end());
     Log::Info(std::to_string(soundFiles_.size()) + " adhan sound file(s) found in " +
-              soundsFolder_.string());
+              config::PathForLog(soundsFolder_));
 }
 
 void App::PlayTestAdhan() {
@@ -1553,7 +1541,7 @@ void App::AnnounceReminder(const notify::Event& event) {
     const std::wstring text = prayer::ArabicName(event.prayer);
 
     Notify(title, text);
-    Log::Info("adhan reminder: " + Narrow(title) + (event.silent ? " (silent)" : "") +
+    Log::Info("adhan reminder: " + notify::ToUtf8(title) + (event.silent ? " (silent)" : "") +
               (event.minutesLate > 0 ? " late by " + std::to_string(event.minutesLate) + " min" : ""));
 
     if (event.silent || settings_.adhan.volume <= 0) {
@@ -2160,8 +2148,9 @@ void App::PersistSettings() {
     // Every change is written as it happens: the settings screen has no OK
     // button, so the file has to keep up with the screen.
     std::string error;
-    if (config::Save(settings_, configPath_, &error)) {
-        Log::Info("settings saved to " + configPath_.string());
+    savePending_ = !config::Save(settings_, configPath_, &error);
+    if (!savePending_) {
+        Log::Info("settings saved to " + config::PathForLog(configPath_));
     } else {
         settingsStatus_ = L"Could not save changes";
         Log::Error("could not save settings: " + error);

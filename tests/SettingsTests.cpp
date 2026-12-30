@@ -112,6 +112,57 @@ TEST_CASE("the prayer block survives a round-trip and a bad value", "[settings]"
     CHECK(patched.settings.prayer.latitude == Approx(di::config::Defaults().prayer.latitude));
 }
 
+TEST_CASE("invalid settings cannot corrupt neighboring prayer choices", "[settings]") {
+    TempDir directory;
+    const auto path = directory.file("config.json");
+    WriteAll(path, R"({
+        "window": {"expandedWidth": 1e80},
+        "theme": {"accentHue": 721.5},
+        "prayer": {"latitude": 92, "longitude": -35.5},
+        "adhan": {
+            "volume": -3,
+            "minutesBefore": [-1, 10, 1e90, 90, 2147483647, 5],
+            "perPrayer": [false, false, "oops", false],
+            "prayerSounds": ["demo:malmo-fajr", null, "demo:aaqib-azeez"]
+        }
+    })");
+    const auto loaded = di::config::Load(path);
+    REQUIRE(loaded.status == di::config::LoadStatus::Loaded);
+    const auto& settings = loaded.settings;
+    CHECK(settings.window.expandedWidth == di::config::Defaults().window.expandedWidth);
+    CHECK(settings.theme.accentHue == Approx(1.5));
+    CHECK(settings.prayer.latitude == Approx(di::config::Defaults().prayer.latitude));
+    CHECK(settings.prayer.longitude == Approx(-35.5));
+    CHECK(settings.adhan.volume == 0);
+    const std::array<int, 6> leads{0, 10, 0, 90, 0, 5};
+    CHECK(settings.adhan.minutesBefore == leads);
+    CHECK_FALSE(settings.adhan.perPrayer[0]);
+    CHECK(settings.adhan.perPrayer[2]);
+    CHECK_FALSE(settings.adhan.perPrayer[3]);
+    CHECK(settings.adhan.prayerSounds[0] == "demo:malmo-fajr");
+    CHECK(settings.adhan.prayerSounds[1].empty());
+    CHECK(settings.adhan.prayerSounds[2] == "demo:aaqib-azeez");
+}
+
+TEST_CASE("Unicode paths survive saving, logging and a failed replacement", "[settings]") {
+    TempDir directory;
+    const auto path = directory.file("preferences") / L"الأذان 音声.json";
+    REQUIRE(di::config::Save(di::config::Defaults(), path));
+    CHECK(di::config::PathForLog(path.filename()) == "الأذان 音声.json");
+    const auto original = ReadAll(path);
+    REQUIRE_FALSE(original.empty());
+    // A directory in the way of the staging file prevents any new write.
+    auto temporary = path;
+    temporary += ".tmp";
+    REQUIRE(std::filesystem::create_directory(temporary));
+    auto changed = di::config::Defaults();
+    changed.adhan.volume = 35;
+    std::string error;
+    CHECK_FALSE(di::config::Save(changed, path, &error));
+    CHECK(error.find("الأذان 音声.json") != std::string::npos);
+    CHECK(ReadAll(path) == original);
+}
+
 TEST_CASE("settings survive a save and load round-trip", "[settings]") {
     TempDir directory;
     const std::filesystem::path path = directory.file("config.json");
