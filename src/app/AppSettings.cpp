@@ -14,13 +14,14 @@ float App::SettingsHeight() const {
     if (settingsMap_) {
         return ui::map::kTotalHeight;
     }
-    const float desired = ui::SettingsHeightFor(settingsModel_);
+    const bool tool = tool_.page != ui::Tool::None;
+    const float desired = tool ? 414.0f : ui::SettingsHeightFor(settingsModel_);
     if (monitorIndex_ < 0 || monitorIndex_ >= static_cast<int>(monitors_.size())) {
         return desired;
     }
     const auto& monitor = monitors_[static_cast<std::size_t>(monitorIndex_)];
     const float available = static_cast<float>(monitor.WorkHeight()) * 96.0f / dpi_;
-    return std::min(desired, std::max(200.0f, available - 12.0f));
+    return std::min(desired, std::max(tool ? 310.0f : 200.0f, available - 12.0f));
 }
 
 void App::OpenSettings() {
@@ -33,6 +34,7 @@ void App::OpenSettings() {
         settingsScroll_ = 0.0f;
         settingsOpen_ = true;
         settingsHot_ = false;
+        homeHover_ = {};
         settingsHover_ = settingsPressed_ = -1;
         settingsStatus_.clear();
         StopMediaTimer();
@@ -48,6 +50,8 @@ void App::CloseSettings() {
     }
     StopPreview();
     settingsMap_ = false;
+    tool_ = {};
+    UpdatePanelSize();
     settingsOpen_ = false;
     settingsScroll_ = 0.0f;
     if (hovered_ || pinned_) {
@@ -109,6 +113,12 @@ void App::ApplySettingsChange() {
             ApplyReminderSettings();
             adhan_.SetVolume(static_cast<float>(settings_.adhan.volume) / 100.0f);
         }
+        if (before.window.globalShortcut != settings_.window.globalShortcut) {
+            SetShortcut(settings_.window.globalShortcut);
+        }
+        if (before.window.classicPanel != settings_.window.classicPanel) {
+            UpdatePanelSize();
+        }
         if (before.window.position != settings_.window.position) {
             ApplySavedPlacement();
         }
@@ -158,6 +168,17 @@ void App::ActivateSetting(const ui::Row& row) {
         auto changed = settings_;
         changed.window.position = {};
         settingsModel_.Refresh(changed);
+    } else if (row.id == "cities") {
+        ShowTool(ui::Tool::Cities);
+    } else if (row.id == "week") {
+        ShowTool(ui::Tool::Week);
+    } else if (row.id == "qibla") {
+        ShowTool(ui::Tool::Qibla);
+    } else if (row.id == "resetOffsets") {
+        auto changed = settings_;
+        changed.prayer.corrections = {};
+        settingsModel_.Refresh(changed);
+        settingsStatus_ = L"Time adjustments cleared";
     } else if (row.id == "pickOnMap") {
         OpenMap();
     }
@@ -165,6 +186,10 @@ void App::ActivateSetting(const ui::Row& row) {
 
 bool App::HandleSettingsClick(float x, float y) {
     const ui::Frame frame = BuildSettingsFrame();
+    if (tool_.page != ui::Tool::None) {
+        ToolAction(ui::ToolHit(ui::ToolPositions(frame.layout.shape, tool_.page), tool_, {x, y}));
+        return true;
+    }
     if (settingsMap_) {
         const auto layout = ui::ComputeMapLayout(frame.layout.shape);
         const auto hit = ui::HitTestMap(layout, mapView_, {x, y});
@@ -223,6 +248,7 @@ bool App::HandleSettingsClick(float x, float y) {
 }
 
 bool App::HandleSettingsKey(unsigned int key) {
+    if (tool_.page != ui::Tool::None) return ToolKey(key);
     if (settingsMap_) {
         if (key == VK_ESCAPE) {
             CloseMap();
@@ -291,7 +317,7 @@ bool App::HandleSettingsKey(unsigned int key) {
             }
         }
     }
-    if (!settingsMap_) {
+    if (!settingsMap_ && tool_.page == ui::Tool::None) {
         settingsScroll_ = ui::RevealRow(settingsScroll_, BuildSettingsFrame().settingsLayout,
                                         settingsModel_.Focus());
     }
@@ -354,9 +380,7 @@ void App::CheckAudio() {
         // independent from scheduled audio, including when silent mode is on.
         if (!adhan_.IsPlaying() || settings_.adhan.volume <= 0 ||
             !reminderSettings_.AllowsAudio(*playingReminder_, LocalHours())) {
-            KillTimer(window_, kAudioTimerId);
-            adhan_.Stop();
-            playingReminder_.reset();
+            StopReminder();
         }
         return;
     }

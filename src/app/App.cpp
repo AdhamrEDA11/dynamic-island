@@ -198,6 +198,8 @@ bool App::Create() {
     });
     mediaSource_.Start();
     mediaController_->Refresh();
+    UpdatePanelSize();
+    SetShortcut(settings_.window.globalShortcut);
 
     // The settings file is the source of truth for autostart; the registry is
     // brought in line with it, which also repairs a moved executable. A self test
@@ -321,6 +323,19 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 if (!hovered_) {
                     OnMouseEnter();
                 }
+                if (tool_.page != ui::Tool::None) {
+                    const float scale = static_cast<float>(dpi_) / 96.0f;
+                    const ui::Point point{static_cast<short>(LOWORD(lParam)) / scale,
+                                          static_cast<short>(HIWORD(lParam)) / scale};
+                    const auto layout = ui::ToolPositions(BuildSettingsFrame().layout.shape, tool_.page);
+                    const auto hit = ui::ToolHit(layout, tool_, point);
+                    if (hit.action != ui::Action::None) SetCursor(LoadCursorW(nullptr, IDC_HAND));
+                    if (hit.action == ui::Action::City && hit.index != tool_.selected) {
+                        tool_.selected = hit.index;
+                        RenderFrame();
+                    }
+                    return 0;
+                }
                 if (settingsMap_) {
                     return 0;
                 }
@@ -346,6 +361,16 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 const float scale = static_cast<float>(dpi_) / 96.0f;
                 const float x = static_cast<short>(LOWORD(lParam)) / scale;
                 const float y = static_cast<short>(HIWORD(lParam)) / scale;
+                if (!settings_.window.classicPanel) {
+                    const auto hit = progress_.Value() >= 0.99f
+                        ? ui::HomeHit(ui::HomePositions(island, {}), {x, y}) : ui::Target{};
+                    if (hit.action != ui::Action::None) SetCursor(LoadCursorW(nullptr, IDC_HAND));
+                    if (hit != homeHover_) {
+                        homeHover_ = hit;
+                        RenderFrame();
+                    }
+                    return 0;
+                }
                 const auto over = [&](const ui::Rect& button) {
                     return progress_.Value() >= 0.99f && x >= button.left &&
                         x <= button.right && y >= button.top && y <= button.bottom;
@@ -363,6 +388,12 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             return 0;
 
         case WM_MOUSEWHEEL:
+            if (tool_.page != ui::Tool::None) {
+                const bool up = GET_WHEEL_DELTA_WPARAM(wParam) > 0;
+                if (tool_.page == ui::Tool::Cities) ToolKey(up ? VK_UP : VK_DOWN);
+                if (tool_.page == ui::Tool::Week) ToolKey(up ? VK_LEFT : VK_RIGHT);
+                return 0;
+            }
             if (settingsOpen_ && !settingsMap_) {
                 const float steps = static_cast<float>(GET_WHEEL_DELTA_WPARAM(wParam)) / WHEEL_DELTA;
                 ScrollSettings(-steps * ui::settings::kWheelStep);
@@ -417,6 +448,10 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             return 0;
 
         case WM_TIMER:
+            if (wParam == kMuteTimerId) {
+                if (GetTickCount64() >= muteUntil_) SetTemporaryMute(false);
+                return 0;
+            }
             if (wParam == kAudioTimerId) {
                 CheckAudio();
                 return 0;
@@ -442,7 +477,33 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             OnMediaChanged();
             return 0;
 
+        case WM_HOTKEY:
+            if (wParam == 1 && shortcutActive_) {
+                if (settingsOpen_) CloseSettings();
+                pinned_ = true;
+                ShowWindow(window_, SW_SHOWNORMAL);
+                SetForegroundWindow(window_);
+                UpdateExpansionState();
+                RenderFrame();
+                return 0;
+            }
+            break;
+
+        case WM_CHAR:
+            if (tool_.page == ui::Tool::Cities && wParam >= 32 && wParam != 127 &&
+                wParam <= 0xffff && (wParam < 0xd800 || wParam > 0xdfff) && tool_.query.size() < 42) {
+                tool_.query.push_back(static_cast<wchar_t>(wParam));
+                FilterCities();
+                RenderFrame();
+                return 0;
+            }
+            break;
+
         case WM_KEYDOWN:
+            if (wParam == VK_ESCAPE && playingReminder_) {
+                StopReminder();
+                return 0;
+            }
             // Holding an activation key must not toggle repeatedly, reopen a
             // file dialog or restart the preview worker. Navigation can repeat.
             if ((lParam & (1L << 30)) != 0 && (wParam == VK_RETURN || wParam == VK_SPACE ||
@@ -454,6 +515,39 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                     return 0;
                 }
                 break;
+            }
+            if (GetKeyState(VK_CONTROL) < 0) {
+                if (wParam == 'L' || wParam == 'W' || wParam == 'Q') {
+                    ShowTool(wParam == 'L' ? ui::Tool::Cities :
+                            wParam == 'W' ? ui::Tool::Week : ui::Tool::Qibla);
+                    return 0;
+                }
+            } else if (progress_.Value() >= 0.99f && mediaController_) {
+                if (wParam == 'M' && (lParam & (1L << 30)) == 0) {
+                    HomeAction({ui::Action::Quiet});
+                    return 0;
+                }
+                if (mediaController_->HasSessions()) {
+                    if (wParam == VK_SPACE) {
+                        mediaController_->TogglePlayback();
+                        return 0;
+                    }
+                    if (wParam == VK_LEFT || wParam == VK_RIGHT) {
+                        const auto& timeline = mediaController_->Selected()->timeline;
+                        if (timeline.Seekable()) {
+                            const double target = timeline.positionSeconds + (wParam == VK_LEFT ? -10 : 10);
+                            mediaController_->Seek(std::clamp(target, 0.0, timeline.durationSeconds));
+                        }
+                        return 0;
+                    }
+                    if (wParam == VK_TAB) {
+                        if (GetKeyState(VK_SHIFT) < 0) mediaController_->SelectPrevious();
+                        else mediaController_->SelectNext();
+                        UpdatePanelSize();
+                        RenderFrame();
+                        return 0;
+                    }
+                }
             }
             // Ctrl and the comma, the shortcut every settings window answers to.
             if (wParam == VK_OEM_COMMA && (GetKeyState(VK_CONTROL) & 0x8000) != 0) {
@@ -482,6 +576,7 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             return 0;
 
         case WM_TIMECHANGE:
+            zoneOffset_ = {};
             OnClockTick();
             return 0;
 
@@ -516,6 +611,7 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             return 0;
 
         case WM_DESTROY:
+            if (shortcutActive_) UnregisterHotKey(window, 1);
             StopPreview();
             Log::Info("the island is closing");
             tray_.Remove();
@@ -573,6 +669,10 @@ ui::Frame App::BuildSettingsFrame() const {
     frame.lightSurface = settings_.theme.light;
     frame.accentHue = settings_.theme.accentHue;
     frame.settingsOpen = true;
+    if (tool_.page != ui::Tool::None) {
+        frame.tool = &tool_;
+        return frame;
+    }
     frame.settings = &settingsModel_;
     frame.settingsFocus = settingsModel_.Focus();
     frame.previewId = previewId_;
@@ -609,8 +709,12 @@ ui::Frame App::BuildFrame() const {
     }
 
     // The pill counts down to the next prayer, and the panel lists the day.
-    frame.prayer =
-        ui::BuildPrayerView(prayerToday_, prayerTomorrow_, prayerSettings_, LocalHours());
+    const double hours = LocalHours();
+    frame.prayer = ui::BuildPrayerView(prayerToday_, prayerTomorrow_, prayerSettings_, hours);
+    frame.dashboard = !settings_.window.classicPanel;
+    frame.daily.calling = playingReminder_.has_value();
+    frame.daily.muted = muteUntil_ > GetTickCount64();
+    if (frame.dashboard && frame.layout.expandedContent > 0.0f) FillDailyView(frame.daily, hours);
     return frame;
 }
 
@@ -644,8 +748,8 @@ void App::RenderFrame() {
         const int shapeTop = monitor.workTop + static_cast<int>(std::lround(placement_.top * scale));
         originX = shapeLeft - padding;
         originY = shapeTop - padding;
-        if (settingsOpen_) {
-            // Move only the settings surface. Closing returns to the saved anchor.
+        if (settingsOpen_ || progress_.Value() > 0.0f) {
+            // Keep controls in the work area without changing the saved pill anchor.
             originX = std::clamp(originX, monitor.workLeft - padding,
                 std::max(monitor.workLeft - padding, monitor.workRight - windowWidth + padding));
             originY = std::clamp(originY, monitor.workTop - padding,
@@ -690,8 +794,15 @@ void App::UpdateExpansionState() {
     if (progress_.IsSettled() && std::abs(progress_.Target() - target) < 1e-4f) {
         return;
     }
-    progress_.SetTarget(target, NowSeconds());
-    StartAnimationTimer();
+    BOOL animations = TRUE;
+    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations, 0);
+    if (settings_.window.reduceMotion || !animations) {
+        progress_ = ui::Progress(target);
+        RenderFrame();
+    } else {
+        progress_.SetTarget(target, NowSeconds());
+        StartAnimationTimer();
+    }
 
     // Nothing in the panel needs re-reading while it is a pill.
     if (target > 0.0f) {
@@ -732,7 +843,8 @@ void App::OnMouseEnter() {
 }
 
 void App::OnMouseLeave() {
-    if (settingsHot_ || settingsHover_ >= 0) {
+    if (settingsHot_ || settingsHover_ >= 0 || homeHover_.action != ui::Action::None) {
+        homeHover_ = {};
         settingsHot_ = false;
         settingsHover_ = -1;
         RenderFrame();
@@ -1096,7 +1208,7 @@ HMENU App::BuildMenu() {
     AppendMenuW(menu, MF_STRING | (settings_.adhan.silentMode ? MF_CHECKED : MF_UNCHECKED),
                 kTraySilentMode, L"Silent mode");
     AppendMenuW(menu, MF_STRING, kTrayTestAdhan,
-                previewId_.empty() ? L"Test the adhan" : L"Stop preview");
+                playingReminder_ ? L"Stop adhan" : previewId_.empty() ? L"Test the adhan" : L"Stop preview");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kTrayExit, L"Exit");
 
@@ -1169,7 +1281,9 @@ void App::HandleTrayCommand(int command) {
             break;
 
         case kTrayTestAdhan:
-            PlayTestAdhan();
+            if (playingReminder_) StopReminder();
+            else PlayTestAdhan();
+            RenderFrame();
             break;
 
         case kTrayExit:
@@ -1247,6 +1361,7 @@ void App::SetStartWithWindows(bool enabled) {
 }
 
 void App::OnClockTick() {
+    if (muteUntil_ && GetTickCount64() >= muteUntil_) SetTemporaryMute(false);
     RefreshPrayerTimes();
     CheckReminders();
     // A prayer may become due between two ticks in the same clock minute.
@@ -1273,8 +1388,9 @@ void App::OnMediaChanged() {
     if (!mediaController_) {
         return;
     }
-    if (mediaController_->Refresh() && !settingsOpen_ && progress_.Value() > 0.0f) {
-        RenderFrame();
+    if (mediaController_->Refresh()) {
+        UpdatePanelSize();
+        if (!settingsOpen_ && progress_.Value() > 0.0f && IsWindowVisible(window_)) RenderFrame();
     }
 }
 
@@ -1316,7 +1432,18 @@ bool App::HandlePanelClick() {
 
     const ui::IslandLayout island = ui::ComputeIslandLayout(metrics_, progress);
     const ui::MediaView view = ui::BuildMediaView(*mediaController_);
-    const ui::PanelLayout layout = ui::ComputePanelLayout(island, view);
+    ui::PanelLayout layout;
+    if (settings_.window.classicPanel) {
+        layout = ui::ComputePanelLayout(island, view);
+    } else {
+        const auto home = ui::HomePositions(island, view);
+        const auto target = ui::HomeHit(home, point);
+        if (target.action != ui::Action::None) {
+            HomeAction(target);
+            return true;
+        }
+        layout = home.media;
+    }
     const ui::PanelHit hit = ui::HitTestPanel(layout, point);
 
     switch (hit.target) {
@@ -1379,6 +1506,7 @@ bool App::HandlePanelClick() {
             return false;
     }
 
+    UpdatePanelSize();
     // The app's own answer arrives as an event; this redraws at once so a press
     // never feels unanswered.
     RenderFrame();
@@ -1414,20 +1542,43 @@ void App::RefreshPrayerTimes() {
     // Recomputed when the date changes or the offset changes; otherwise the day's
     // times stand.
     const int dayKey = now.wYear * 10000 + static_cast<int>(now.wMonth) * 100 + static_cast<int>(now.wDay);
-    if (dayKey == prayerDayKey_ && calculation == prayerSettings_) {
+    if (zoneOffset_ && dayKey == prayerDayKey_ && calculation == prayerSettings_ &&
+        corrections_ == settings_.prayer.corrections) {
         return;
     }
 
     prayerDayKey_ = dayKey;
     prayerSettings_ = calculation;
-    prayerToday_ = prayer::ComputeDay(now.wYear, now.wMonth, now.wDay, prayerSettings_);
-
-    const std::chrono::year_month_day today{
-        std::chrono::year{now.wYear}, std::chrono::month{now.wMonth}, std::chrono::day{now.wDay}};
-    const std::chrono::year_month_day next{std::chrono::sys_days{today} + std::chrono::days{1}};
-    prayerTomorrow_ = prayer::ComputeDay(static_cast<int>(next.year()),
-        static_cast<int>(static_cast<unsigned>(next.month())),
-        static_cast<int>(static_cast<unsigned>(next.day())), prayerSettings_);
+    corrections_ = settings_.prayer.corrections;
+    today_ = std::chrono::year{now.wYear} / std::chrono::month{now.wMonth} /
+             std::chrono::day{now.wDay};
+    DYNAMIC_TIME_ZONE_INFORMATION dynamicZone{};
+    const bool hasZone = GetDynamicTimeZoneInformation(&dynamicZone) != TIME_ZONE_ID_INVALID;
+    zoneOffset_ = [dynamicZone, hasZone, offsetHours](std::chrono::sys_seconds instant) {
+        using namespace std::chrono;
+        const auto utcDate = floor<days>(instant);
+        const year_month_day date{utcDate};
+        const hh_mm_ss time{instant - utcDate};
+        SYSTEMTIME utc{}, local{};
+        utc.wYear = static_cast<WORD>(int(date.year()));
+        utc.wMonth = static_cast<WORD>(unsigned(date.month()));
+        utc.wDay = static_cast<WORD>(unsigned(date.day()));
+        utc.wHour = static_cast<WORD>(time.hours().count());
+        utc.wMinute = static_cast<WORD>(time.minutes().count());
+        utc.wSecond = static_cast<WORD>(time.seconds().count());
+        if (!hasZone || !SystemTimeToTzSpecificLocalTimeEx(&dynamicZone, &utc, &local))
+            return offsetHours;
+        const sys_days localDate = year{local.wYear} / month{local.wMonth} / day{local.wDay};
+        const auto wall = localDate + hours{local.wHour} + minutes{local.wMinute} + seconds{local.wSecond};
+        return duration<double, std::ratio<3600>>(wall - instant).count();
+    };
+    prayerToday_ = prayer::LocalDay(today_, prayerSettings_, corrections_, zoneOffset_);
+    prayerTomorrow_ = prayer::LocalDay(today_ + std::chrono::days{1}, prayerSettings_,
+                                       corrections_, zoneOffset_);
+    if (tool_.page == ui::Tool::Week) {
+        ChangeWeek(tool_.weekOffset);
+        RenderFrame();
+    }
 
     reminders_.SetDay(prayerDayKey_, prayerToday_, prayerTomorrow_, reminderSettings_);
 
@@ -1441,7 +1592,7 @@ void App::RefreshPrayerTimes() {
 void App::ApplyReminderSettings() {
     reminderSettings_.enabled = settings_.adhan.enabled;
     reminderSettings_.sound = settings_.adhan.sound;
-    reminderSettings_.silentMode = settings_.adhan.silentMode;
+    reminderSettings_.silentMode = settings_.adhan.silentMode || muteUntil_ > GetTickCount64();
     reminderSettings_.perPrayer = settings_.adhan.perPrayer;
     reminderSettings_.minutesBefore = settings_.adhan.minutesBefore;
     reminderSettings_.quiet.enabled = settings_.adhan.quietHours;
@@ -1574,6 +1725,7 @@ void App::AnnounceReminder(const notify::Event& event) {
     const float volume = static_cast<float>(std::clamp(settings_.adhan.volume, 0, 100)) / 100.0f;
     if (adhan_.Play(file, volume)) {
         playingReminder_ = event.prayer;
+        RenderFrame();
         SetTimer(window_, kAudioTimerId, 250, nullptr);
     } else {
         Log::Warning("the adhan could not be played: " + adhan_.LastError());
@@ -1882,9 +2034,39 @@ int App::RunSelfTest() {
     SetCursorPos((after.left + after.right) / 2,
                  after.top + static_cast<int>((metrics_.shadowPadding + 18.0f) * dpi_ / 96.0f));
     PumpFor(500);
-    const auto panel = ui::ComputePanelLayout(BuildFrame().layout, {});
+    const auto panel = ui::HomePositions(BuildFrame().layout, {});
+    const auto click = [this](ui::Rect r) { return SelfTestClick(r.CenterX(), r.CenterY()); };
+    if (!click(panel.quiet) || !muteUntil_ || !reminderSettings_.silentMode ||
+        settings_.adhan.silentMode || !click(panel.quiet) || muteUntil_ || reminderSettings_.silentMode) {
+        Log::Error("self-test: temporary mute failed or changed permanent preferences");
+        return 18;
+    }
+    if (!click(panel.week) || tool_.page != ui::Tool::Week) {
+        Log::Error("self-test: the timetable did not open");
+        return 18;
+    }
+    const auto week = ui::ToolPositions(BuildSettingsFrame().layout.shape, ui::Tool::Week);
+    if (!click(week.next) || tool_.week.first != today_ + std::chrono::days{7} ||
+        !click(week.centre) || tool_.week.first != today_ || !click(week.back) || settingsOpen_) {
+        Log::Error("self-test: week navigation failed");
+        return 18;
+    }
+    if (!click(panel.qibla) || tool_.page != ui::Tool::Qibla ||
+        !click(week.primary) || tool_.page != ui::Tool::Cities) {
+        Log::Error("self-test: could not open location search through Qibla");
+        return 18;
+    }
+    for (wchar_t ch : std::wstring(L"London")) SendMessageW(window_, WM_CHAR, ch, 0);
+    const auto cities = ui::ToolPositions(BuildSettingsFrame().layout.shape, ui::Tool::Cities);
+    if (tool_.cities.empty() || !click(cities.Row(0)) || settingsOpen_ ||
+        ui::PlaceName(prayerSettings_.coordinates) != L"London" ||
+        config::Load(configPath_).settings.prayer.recentCities.front() != "London") {
+        Log::Error("self-test: city selection did not update the schedule and preferences");
+        return 18;
+    }
+    Log::Info("self-test: mute, week navigation, Qibla and offline location search passed");
     if (progress_.Value() < 0.99f ||
-        !SelfTestClick(panel.settingsButton.CenterX(), panel.settingsButton.CenterY()) ||
+        !SelfTestClick(panel.settings.CenterX(), panel.settings.CenterY()) ||
         !settingsOpen_) {
         Log::Error("self-test: the Settings button did not open settings");
         return 9;

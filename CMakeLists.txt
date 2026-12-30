@@ -35,6 +35,7 @@ include(cmake/CompilerWarnings.cmake)
 add_library(dynamic_island_core STATIC
     src/app/App.cpp
     src/app/AppSettings.cpp
+    src/app/AppDaily.cpp
     src/app/Log.cpp
     src/app/SingleInstance.cpp
     src/config/Settings.cpp

@@ -14,4 +14,8 @@ namespace di::platform {
 // island rather than behind it.
 std::wstring PickSoundFile(HWND owner);
 
+enum class SaveResult { Saved, Cancelled, Failed };
+SaveResult SaveCalendar(HWND owner, const std::string& calendar);
+bool CopyText(HWND owner, const std::wstring& text);
+
 }  // namespace di::platform

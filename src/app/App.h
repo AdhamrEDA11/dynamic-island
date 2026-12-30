@@ -167,6 +167,19 @@ private:
     void StartMediaTimer();
     void StopMediaTimer();
 
+    void UpdatePanelSize();
+    void SetShortcut(bool enabled);
+    void ShowTool(ui::Tool page);
+    void CloseTool();
+    void ChangeWeek(int offset);
+    void FilterCities();
+    void ToolAction(ui::Target target);
+    bool ToolKey(unsigned int key);
+    void HomeAction(ui::Target target);
+    void OpenAt(ui::Tab tab, const std::string& row = {});
+    void StopReminder();
+    void SetTemporaryMute(bool muted);
+    void FillDailyView(ui::DailyView& view, double hours) const;
     ui::Frame BuildFrame() const;
     ui::Frame BuildSettingsFrame() const;
     // The window's size in DIPs, which depends on which screen is showing.
@@ -219,6 +232,15 @@ private:
     prayer::Day prayerToday_{};
     prayer::Day prayerTomorrow_{};
     int prayerDayKey_ = -1;
+    prayer::Date today_{};
+    prayer::Corrections corrections_{};
+    prayer::ZoneOffset zoneOffset_;
+    ui::ToolView tool_;
+    ui::Target homeHover_;
+    bool returnToSettings_ = false;
+    bool shortcutActive_ = false;
+    ULONGLONG muteUntil_ = 0;
+    static constexpr UINT_PTR kMuteTimerId = 5;
 
     notify::Schedule reminders_;
     notify::Settings reminderSettings_;
