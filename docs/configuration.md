@@ -13,6 +13,9 @@ The island loads `%APPDATA%\DynamicIsland\config.json` at startup. Exit from the
     "expandedWidth": 404,
     "expandedHeight": 344,
     "alwaysOnTop": true,
+    "classicPanel": false,
+    "reduceMotion": false,
+    "globalShortcut": false,
     "position": {
       "saved": false,
       "centerX": 0,
@@ -44,7 +47,10 @@ The island loads `%APPDATA%\DynamicIsland\config.json` at startup. Exit from the
     "asr": "standard",
     "highLatitude": "angle_based",
     "latitude": 30.0444,
-    "longitude": 31.2357
+    "longitude": 31.2357,
+    "corrections": [0, 0, 0, 0, 0, 0],
+    "fastingCountdown": false,
+    "recentCities": ["", "", ""]
   },
   "logging": { "level": "info" }
 }
@@ -52,9 +58,12 @@ The island loads `%APPDATA%\DynamicIsland\config.json` at startup. Exit from the
 
 ## Window and appearance
 
-Window dimensions and offsets use device-independent pixels at 96 DPI. The app enforces a minimum open panel size of 384 × 336 to fit all controls. The collapsed pill keeps its own dimensions. Dragging saves the monitor device name, horizontal centre and top edge relative to that monitor’s work area. **App → Reset position** restores automatic placement.
+Window dimensions and offsets use device-independent pixels at 96 DPI. The dashboard starts at 318 units tall and grows to fit the optional fasting row and active media controls. An `expandedHeight` above the default sets a minimum. The minimum width is 384. The app scales oversized content to fit the monitor’s work area. Dragging saves the monitor device name, horizontal centre and top edge relative to that work area. **App → Reset position** restores automatic placement.
 
 - `window.alwaysOnTop` keeps the widget above other windows.
+- `window.classicPanel` restores the previous media-first layout and colour strip. The three planning tools remain in **Settings → Prayer**. The fasting row appears only on the dashboard.
+- `window.reduceMotion` switches instantly between the pill and panel. The app also follows the Windows animation preference.
+- `window.globalShortcut` requests Ctrl + Alt + I to show and pin the widget from anywhere. A conflict leaves the shortcut inactive.
 - `startup.startWithWindows` controls the current user's Windows Run entry.
 - `theme.skin` accepts `midnight`, `graphite`, `ocean`, `plum` and `ember`. Set `light` to true for a light surface. `accentHue` is in degrees. A negative value follows the Windows accent.
 - `logging.level` supports `debug`, `info`, `warning` and `error`.
@@ -67,8 +76,11 @@ Window dimensions and offsets use device-independent pixels at 96 DPI. The app e
 | `asr` | `standard` or `hanafi` |
 | `highLatitude` | `none`, `middle_of_the_night`, `one_seventh`, `angle_based` |
 | `latitude`, `longitude` | Decimal degrees, positive north and east |
+| `corrections` | Six signed whole minutes from −30 to +30 in Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha order. Applies before any early alerts |
+| `fastingCountdown` | Show the time to Maghrib during the fast and to Fajr overnight |
+| `recentCities` | Up to three names selected in offline city search, most recent first. Clear them in **App → Recent cities** without changing your coordinates |
 
-Times use the current Windows UTC offset. The place picker draws public-domain Natural Earth coastlines locally. Use the coordinate rows for adjustments in steps of 0.01°.
+The app resolves Windows time-zone offsets for individual prayer times, including days that cross a daylight saving change. Choosing a city keeps the PC’s time zone. The place picker draws public-domain Natural Earth coastlines locally. Use the coordinate rows for adjustments in steps of 0.01°. The city list, location search, timetable and Qibla calculation work offline.
 
 ## Adhan
 
@@ -77,6 +89,7 @@ The six entries in each array follow **Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha*
 - `enabled` controls the scheduler. `perPrayer` sets individual reminders and `minutesBefore` adds early reminders. A lead time of zero leaves just the scheduled reminder. Settings offers up to 60 minutes. The file accepts whole minutes up to 24 hours ahead.
 - `sound`, `silentMode` and `quietHours` control scheduled audio. `quietStart` and `quietEnd` use local 24-hour time and can cross midnight. Equal endpoints give an empty interval.
 - `volume` is a percentage shared by previews and scheduled audio.
+- **Mute 1 hr** lasts only in the current session. It keeps visual reminders and explicit previews available and leaves saved audio preferences alone.
 - `soundFile` is the shared choice. An entry in `prayerSounds` overrides it. An empty entry inherits the shared choice, and an empty or missing shared file allows [automatic matching](../README.md#how-a-reminder-picks-its-sound).
 
 Use a full file path with escaped backslashes or one of the portable demo keys. For example, these two fields set the solo voice as the default and the Malmö Fajr call for dawn.

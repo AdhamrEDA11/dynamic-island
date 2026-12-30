@@ -1,10 +1,10 @@
 # Dynamic Island for Windows
 
-A native Windows 10 and 11 widget for media controls, local prayer times and adhan reminders. The compact pill shows the next prayer in Arabic, the countdown and the local clock. Hover to expand it, then **left-click Settings** below the next prayer. The button stays visible even when nothing is playing.
+A native Windows 10 and 11 widget for prayer times, adhan reminders and media controls. The pill shows the next prayer in Arabic, the countdown and the local clock. Hover over it, then **left-click Settings in the upper right**. You can open Settings and the four adhan demos whether or not a player is running.
 
 <p>
-  <img src="docs/island.png" width="49%" alt="Expanded island with media controls, prayer times and the Settings button">
-  <img src="docs/voices.png" width="44%" alt="The Demos tab with four recordings, playback controls and a prayer selector">
+  <img src="docs/screenshots/home.png" width="48%" alt="Cairo dashboard with Settings at the top, six prayer times and three media players">
+  <img src="docs/screenshots/evening.png" width="49%" alt="Sunset dashboard with an optional countdown to iftar and no media player">
 </p>
 
 These screens come from the Windows renderer with sample media and a fixed day in Cairo.
@@ -18,16 +18,32 @@ Use a successful [Windows build](https://github.com/AdhamrEDA11/dynamic-island/a
 - **DynamicIsland-adhan-demos** contains just the four MP3s and their credits.
 - **DynamicIsland-x64-Release** contains just the executable. Use one of the packages above for the bundled recordings.
 
-**On first run**, open **Settings → Prayer**. The initial location is Cairo. Choose **Pick on map**, click your location, zoom in to refine it, then use **Back**. The coordinates and calculation method take effect immediately. Times use your PC’s time zone and daylight saving offset, even if you choose a location in a different zone. Check the results against your local timetable.
+**On first run**, click **Cairo** at the top left and type a city or country. Search works offline with 133 city centres and includes Arabic names for many cities. Click a result or use the arrow keys and Enter. For a more precise location, choose **Pick on map**, zoom in and click your neighbourhood. You can fine-tune coordinates in **Settings → Prayer**.
+
+**Times follow the PC’s time zone**, including Windows daylight saving rules. Choosing a city changes the coordinates and keeps that time zone. Check your calculation method, Asr school and high-latitude rule against a local timetable. Under **Prayer**, adjust an individual time by up to 30 minutes in either direction. This changes the schedule, countdown, export and reminder. An early alert under **Adhan** leaves the scheduled time in place.
 
 **Start with Windows** is enabled by default. You can turn it off under **Settings → App**. Both builds use the same per-user preferences.
 
+## Plan your day
+
+| [Offline city search](docs/screenshots/cities.png) | [Seven-day timetable](docs/screenshots/week.png) | [Qibla direction](docs/screenshots/qibla.png) |
+| --- | --- | --- |
+| ![Search by name or use the map](docs/screenshots/cities.png) | ![Seven days of local times with copy and calendar export](docs/screenshots/week.png) | ![True-north bearing and distance to the Kaaba](docs/screenshots/qibla.png) |
+
+- **View week** starts today. Use the arrows or wheel to move by seven days, up to 52 weeks either way. Click the date to return to today. **Copy week** puts a tab-separated table on the clipboard. **Save calendar** writes a local `.ics` file with the six daily times including sunrise. Missing times are skipped. Events last one minute, leave you free and have no built-in alarms. The file uses local wall times and leaves out your location.
+- **Qibla** shows the great-circle bearing and distance to the Kaaba. Align N with true north. This is a static guide and uses no device sensors.
+- **Settings → Prayer → Fasting countdown** adds a progress bar from Fajr to Maghrib and a countdown to iftar. Overnight it shows the wait for Fajr. The feature starts off and adds no reminders. If a boundary is missing or out of order, the dashboard reports that the interval is unavailable.
+- **Hover over a time** to see its alert and any lead time. Click it to open that row in Adhan settings. The skyline follows local [dawn](docs/screenshots/morning.png), day, sunset and [night](docs/screenshots/night.png).
+- **Mute 1 hr** temporarily silences scheduled audio while visual reminders continue. Click the remaining minutes to resume sooner. The mute expires automatically and resets on exit. During a call, click **Stop adhan** or use the tray menu. Silent mode and quiet hours are separate saved preferences.
+
 ## Try the adhan voices
 
-Open **Settings → Demos** or click **Adhan demos** directly on the idle panel.
+Click **Adhan demos** on the dashboard or open **Settings → Demos**.
+
+<img src="docs/screenshots/playback.png" width="420" alt="Demo picker showing the selected voice, elapsed playback time and volume">
 
 1. Set **Adhan volume** to a comfortable level. This volume also applies to reminders.
-2. Press **Play** to listen, **Stop** to end a preview or **Play** on another recording to switch. Previews are explicit, so they work during quiet hours and silent mode. Leaving the page stops the preview.
+2. Press **Play** to listen, **Stop** to end a preview or **Play** on another recording to switch. The active row shows elapsed time and progress. Previews work during quiet hours and silent mode. Leaving the page stops playback.
 3. Click **Apply to** to cycle through **All prayers** and the individual times. Press **Use** beside a voice to assign it. Listening alone leaves your choices untouched.
 4. Open **Sound** to see your choices, preview a prayer, **Choose** a local file or clear an assignment with **Auto**. **All prayers** sets the shared default and preserves individual overrides.
 
@@ -48,21 +64,33 @@ The separate `demos\` folder keeps the recordings opt-in. A fresh install with n
 
 ## Everyday controls
 
-- Click unused space to pin or unpin the panel. Drag to move it. Position and monitor are saved in display-independent units. The tray icon shows or hides the island, and its menu includes Settings and Exit.
+- Click **Pin** or unused space to keep the panel open. Drag to move it. Position and monitor are saved in display-independent units. The tray icon shows or hides the island, and its menu includes Settings and Exit.
 - Select a player by name. Use **+N** to cycle through extra sessions in the last slot. Track details and artwork come from Windows media sessions. Transport and seeking depend on what each app supports.
-- Pick a palette, accent and light or dark surface from the bottom strip. Use **Look** for the full hue control.
+- Click the colour circles to open **Look** and change the palette, accent or light surface. **Settings → App** includes reduced motion, the [classic panel](docs/screenshots/panel-after.png), a way to clear the three recent cities and an optional global shortcut. Disabling animations in Windows also disables the expansion animation.
 - **Adhan** controls reminders, per-prayer lead times, audio, silent mode, volume and overnight quiet hours. Sunrise starts disabled. Keep the app running for reminders. On resume, the scheduler allows up to two minutes for a missed reminder. Windows toasts fall back to the tray when unavailable.
 
-| Keyboard while the island has focus | Action |
+| Dashboard shortcut | Action |
 | --- | --- |
+| Ctrl + Alt + I | Show and pin the island from another app. Enable this in **App** first |
+| F1 | Open the [shortcut guide](docs/screenshots/shortcuts.png) on the island or in Settings |
 | Ctrl + , | Open Settings |
+| Ctrl + L / W / Q | Search cities / open week / open Qibla |
+| M | Activate the audio button on the expanded panel |
+| Space or ← / → | Play or pause media, or seek ten seconds |
+| Tab / Shift + Tab | Select the next / previous player |
+| Esc | Stop a scheduled call or unpin the panel |
+
+In the timetable, use **← / →** to change week, **Home** for today, **Ctrl + C** to copy and **Ctrl + S** to save. In city search, use **Ctrl + V** to paste a name and **Delete** to clear the query. All shortcuts except the optional global one require focus.
+
+| Settings shortcut | Action |
+| --- | --- |
 | Tab / Shift + Tab | Next / previous page |
 | ↑ / ↓ or Home / End | Move through enabled controls |
 | ← / → | Adjust a value. Left clears a file choice in Sound |
 | Enter | Activate the row or assign the focused demo |
 | P | Preview or stop the focused sound. Space also previews a demo |
 | Page Up / Page Down or mouse wheel | Scroll on shorter displays |
-| Esc | Leave the map, close Settings or unpin the panel |
+| Esc | Stop an active adhan, return from a tool or close Settings |
 
 ## Configuration
 
@@ -93,7 +121,7 @@ To render sample PNGs with Direct2D, run `build\bin\Release\DynamicIslandPreview
 | [src/ui](src/ui) | Shared layout and hit testing, animation, themes, map, Direct2D and DirectWrite rendering |
 | [src/media](src/media) | Media session selection, controls, artwork cache and fake source |
 | [src/platform](src/platform) | Windows media events, Media Foundation and XAudio2 playback, tray, startup and displays |
-| [src/prayer](src/prayer) and [src/notify](src/notify) | Offline solar calculations, daily schedule, reminder rules, sound selection and toasts |
+| [src/prayer](src/prayer) and [src/notify](src/notify) | Offline solar calculations, locations, Qibla, calendar, fasting intervals, reminder rules, sound selection and toasts |
 | [src/config](src/config) and [src/core](src/core) | JSON persistence and shared helpers |
 | [tests](tests) and [tools](tools) | Catch2 suites, renderer previews and coastline data tooling |
 | [assets/adhan](assets/adhan), [packaging](packaging) and [installer](installer) | Audio, attribution, portable files and Inno Setup |
