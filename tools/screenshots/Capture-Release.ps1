@@ -14,6 +14,30 @@ public static class IslandDesktop {
     [StructLayout(LayoutKind.Sequential)]
     public struct Rect { public int Left, Top, Right, Bottom; }
 
+    // Ask the disposable desktop for an advertised display mode tall enough
+    // for the entire Prayer tab. No registry changes or custom display modes.
+    [StructLayout(LayoutKind.Explicit, Size = 220)]
+    public struct DisplayMode {
+        [FieldOffset(68)] public ushort Size;
+        [FieldOffset(72)] public uint Fields;
+        [FieldOffset(172)] public int Width;
+        [FieldOffset(176)] public int Height;
+    }
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    private static extern bool EnumDisplaySettings(string device, int i, ref DisplayMode mode);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    private static extern int ChangeDisplaySettings(ref DisplayMode mode, int flags);
+    public static bool SelectTallDesktop() {
+        var mode = new DisplayMode { Size = 220 };
+        if (EnumDisplaySettings(null, -1, ref mode) && mode.Height >= 960) return true;
+        for (int i = 0; EnumDisplaySettings(null, i, ref mode); ++i) {
+            if (mode.Height < 960 || mode.Width < 1024) continue;
+            mode.Fields = 0x180000; // DM_PELSWIDTH | DM_PELSHEIGHT
+            if (ChangeDisplaySettings(ref mode, 0) == 0) return true;
+        }
+        return false;
+    }
+
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)]
     public static extern IntPtr FindWindow(string name, string title);
@@ -54,6 +78,8 @@ function Save-IslandScreenshot([string]$name) {
     [Windows.Forms.Application]::DoEvents()
     Start-Sleep -Milliseconds 300
     $bounds = Get-IslandRect
+    # A short desktop may clip part of the shadow above the screen.
+    $bounds.Top = [Math]::Max(0, $bounds.Top)
     $width = $bounds.Right - $bounds.Left
     $height = $bounds.Bottom - $bounds.Top
     Write-Host "$name $width x $height"
@@ -83,6 +109,9 @@ function Save-IslandScreenshot([string]$name) {
 }
 
 [void][IslandDesktop]::SetThreadDpiAwarenessContext(-4)
+Write-Host "Tall desktop available: $([IslandDesktop]::SelectTallDesktop())"
+Start-Sleep -Milliseconds 700
+Write-Host "Desktop: $([Windows.Forms.Screen]::PrimaryScreen.Bounds)"
 $backdrop = [Windows.Forms.Form]::new()
 $backdrop.FormBorderStyle = 'None'
 $backdrop.StartPosition = 'Manual'
