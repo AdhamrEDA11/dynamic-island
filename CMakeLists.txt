@@ -122,6 +122,15 @@ add_executable(DynamicIsland WIN32
 target_link_libraries(DynamicIsland PRIVATE dynamic_island_core)
 dynamic_island_set_warnings(DynamicIsland)
 
+# Keep optional recordings outside sounds/, which is scanned for automatic playback.
+add_custom_target(adhan_demos
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/adhan"
+            "${CMAKE_BINARY_DIR}/bin/$<CONFIG>/demos"
+    VERBATIM
+)
+add_dependencies(DynamicIsland adhan_demos)
+
 if(DYNAMIC_ISLAND_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)

@@ -81,6 +81,7 @@ jobs:
 
           Copy-Item "build\bin\Release\DynamicIsland.exe" $staging
           Copy-Item "LICENSE" $staging
+          Copy-Item "build\bin\Release\demos" $staging -Recurse
           Copy-Item "packaging\sounds-readme.txt" (Join-Path $staging "sounds\README.txt")
 
           # The self test writes a tone into the sounds folder to prove the folder is
@@ -95,6 +96,13 @@ jobs:
           $zip = "build\DynamicIsland-$version-win64-portable.zip"
           if (Test-Path $zip) { Remove-Item $zip }
           Compress-Archive -Path (Join-Path $staging "*") -DestinationPath $zip
+          Expand-Archive -Path $zip -DestinationPath "build\unpacked"
+          foreach ($asset in Get-ChildItem "assets\adhan" -File) {
+            $copy = Join-Path "build\unpacked\demos" $asset.Name
+            if ((Get-FileHash $copy).Hash -ne (Get-FileHash $asset.FullName).Hash) {
+              throw "Missing or changed portable demo asset $($asset.Name)"
+            }
+          }
           Write-Host "portable build: $((Get-Item $zip).Length) bytes"
 
       - name: Upload the portable build
@@ -142,6 +150,12 @@ jobs:
           $exe = Join-Path $target "DynamicIsland.exe"
           if (-not (Test-Path $exe)) { throw "the program is not where the installer put it" }
           if (-not (Test-Path (Join-Path $target "unins000.exe"))) { throw "there is no uninstaller" }
+          foreach ($asset in Get-ChildItem "assets\adhan" -File) {
+            $copy = Join-Path "$target\demos" $asset.Name
+            if ((Get-FileHash $copy).Hash -ne (Get-FileHash $asset.FullName).Hash) {
+              throw "Missing or changed installed demo asset $($asset.Name)"
+            }
+          }
           $shortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Dynamic Island\Dynamic Island.lnk"
           if (-not (Test-Path $shortcut)) { throw "there is no Start menu shortcut" }
           Write-Host "installed $((Get-Item $exe).Length) bytes to $target, with a Start menu shortcut"
@@ -156,6 +170,7 @@ jobs:
             Start-Sleep -Seconds 1
           }
           if (Test-Path $exe) { throw "the program survived the uninstall" }
+          if (Test-Path "$target\demos\*") { throw "the bundled demos survived uninstall" }
           Write-Host "the installer put everything in place and took it away again."
 
       - name: Upload the installer

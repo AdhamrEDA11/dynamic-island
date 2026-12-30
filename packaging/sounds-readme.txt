@@ -1,14 +1,13 @@
-Adhan audio goes in this folder.
+Open the island and left-click Settings.
 
-Any format Windows can decode works: mp3, wav, m4a, wma, flac, aac.
+Demos    Listen to the four included calls. Select a prayer or All prayers,
+         then click Use to assign the recording. Credits are in the adjacent
+         demos folder. The Malmo recording is a Fajr call.
+Sound    Choose your own file for any prayer or for all prayers.
+         Auto clears the choice for that row.
+Adhan    Adjust reminders, volume, silent mode and quiet hours.
 
-Two ways to choose what plays:
-
-  1. Drop a file in here and name it after the prayer - fajr.mp3, adhan-maghrib.wav -
-     and that prayer uses it. One file with no prayer in its name is used for all of
-     them.
-  2. Open the island's settings, the Sound page, and choose the file for every prayer
-     or for one prayer. What you pick there wins over this folder while the file is
-     still where you left it.
-
-No audio ships with the program: the adhan is a recording each person supplies.
+An individual choice wins over the shared choice. If neither is available,
+the island checks this sounds folder for a prayer name (fajr.mp3 or
+adhan-maghrib.wav, for example). A single file here works for every prayer.
+Supported extensions are mp3, wav, m4a, wma, flac and aac.

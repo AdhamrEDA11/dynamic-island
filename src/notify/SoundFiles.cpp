@@ -1,4 +1,5 @@
 #include "notify/SoundFiles.h"
+#include "notify/DemoSounds.h"
 
 #include <windows.h>
 
@@ -120,6 +121,13 @@ std::string ToUtf8(const std::wstring& text) {
         return {};
     }
     return utf8;
+}
+
+std::wstring ResolveSound(const std::string& choice, const std::filesystem::path& demos) {
+    if (const DemoSound* demo = FindDemo(choice)) {
+        return demos.empty() ? std::wstring{} : (demos / demo->file).wstring();
+    }
+    return choice.starts_with("demo:") ? std::wstring{} : FromUtf8(choice);
 }
 
 std::wstring ChooseSoundFile(const std::vector<std::wstring>& files, prayer::Prayer prayer,
