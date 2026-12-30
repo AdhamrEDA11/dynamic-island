@@ -1,0 +1,47 @@
+name: Capture released Windows app
+
+on:
+  push:
+    branches: [release/v0.2.0-screenshots]
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    env:
+      VERSION: 0.2.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verify and unpack the public portable release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:VERSION -notmatch '^\d+\.\d+\.\d+$') { throw 'Expected a numeric version' }
+          $zip = "DynamicIsland-$env:VERSION-win64-portable.zip"
+          gh release download "v$env:VERSION" --pattern $zip --pattern SHA256SUMS.txt
+          if ($LASTEXITCODE) { throw 'Could not download the published release' }
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash
+          if ((Get-Content SHA256SUMS.txt) -notcontains "$hash  $zip") { throw 'Checksum mismatch' }
+          if ($hash -ne '1c112c93151aa95d0a718ad7d8537579bf743efd3e81a5661eebd94dd5ddab02') { throw 'Different release artifact' }
+          Write-Host "$zip SHA256 $hash"
+          Expand-Archive -LiteralPath $zip -DestinationPath build\release
+          $exe = Get-Item build\release\DynamicIsland.exe
+          if ($exe.VersionInfo.ProductVersion -ne $env:VERSION) { throw 'Unexpected build version' }
+          Write-Host "DynamicIsland.exe SHA256 $((Get-FileHash $exe.FullName).Hash)"
+
+      - name: Drive the live widget and capture its window
+        shell: pwsh
+        run: ./tools/screenshots/Capture-Release.ps1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: DynamicIsland-screenshots
+          path: build/screenshots/*.png
+          if-no-files-found: error
