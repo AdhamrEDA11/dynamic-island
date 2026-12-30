@@ -6,7 +6,11 @@
 #include <string>
 #include <utility>
 
+#include "media/MediaTypes.h"
+#include "notify/DemoSounds.h"
+#include "notify/Reminders.h"
 #include "notify/SoundFiles.h"
+#include "prayer/PrayerSchedule.h"
 #include "prayer/PrayerTimes.h"
 #include "ui/Theme.h"
 
@@ -34,24 +38,14 @@ std::string FormatNumber(double value, int places) {
     return buffer;
 }
 
-// Which prayer a sound row stands for: -1 for the one that covers every prayer,
-// 0 to 5 for a single prayer, and -2 for anything else. The ids are the model's
-// own, so the screen and the window agree on which row means what.
-int SoundPrayerIndex(const std::string& id) {
-    if (id.rfind("sound", 0) != 0 || id.size() != 6 || id[5] < '0' || id[5] > '5') {
-        return -2;
-    }
-    return id[5] - '0';
-}
-
-// The chosen adhan file as its row shows it: "Auto" until one is picked, then
-// the file's own name. The whole name is kept here; the row trims it with an
-// ellipsis at the width of its column, so how much shows is the layout's call.
 std::wstring SoundNote(const std::string& path) {
     if (path.empty()) {
         return L"Auto";
     }
 
+    if (const auto* demo = notify::FindDemo(path)) {
+        return std::wstring(L"Demo  ·  ") + demo->title;
+    }
     const std::wstring wide = notify::FromUtf8(path);
     const std::size_t slash = wide.find_last_of(L"\\/");
     std::wstring name = slash == std::wstring::npos ? wide : wide.substr(slash + 1);
@@ -93,16 +87,26 @@ void SettingsModel::BuildRows() {
     line("asr", RowKind::Choice, Tab::Prayer, {"standard", "hanafi"});
     line("highLatitude", RowKind::Choice, Tab::Prayer,
          {"none", "middle_of_the_night", "one_seventh", "angle_based"});
+    line("cities", RowKind::Action, Tab::Prayer);
+    line("week", RowKind::Action, Tab::Prayer);
+    line("qibla", RowKind::Action, Tab::Prayer);
+    line("fastingCountdown", RowKind::Toggle, Tab::Prayer);
     line("latitude", RowKind::Number, Tab::Prayer);
     line("longitude", RowKind::Number, Tab::Prayer);
     // The same place, picked on a map instead of typed in: the numbers stay, for
     // fine tuning what a click can only get close to.
+    for (int index = 0; index < 6; ++index) {
+        line(("adjust" + std::to_string(index)).c_str(), RowKind::Number, Tab::Prayer);
+    }
+    line("resetOffsets", RowKind::Action, Tab::Prayer);
     line("pickOnMap", RowKind::Action, Tab::Prayer);
 
     line("adhanEnabled", RowKind::Toggle, Tab::Adhan);
     for (int index = 0; index < 6; ++index) {
         line(("prayer" + std::to_string(index)).c_str(), RowKind::Prayer, Tab::Adhan);
     }
+    line("playSound", RowKind::Toggle, Tab::Adhan);
+    line("silentMode", RowKind::Toggle, Tab::Adhan);
     line("volume", RowKind::Number, Tab::Adhan);
     line("quietHours", RowKind::Toggle, Tab::Adhan);
     line("quietStart", RowKind::Time, Tab::Adhan);
@@ -113,12 +117,27 @@ void SettingsModel::BuildRows() {
     // it. A page of its own, because six more rows would make the Adhan page
     // scroll.
     line("adhanSound", RowKind::Action, Tab::Sound);
+    rows_.back().soundSlot = -1;
     for (int index = 0; index < 6; ++index) {
         line(("sound" + std::to_string(index)).c_str(), RowKind::Action, Tab::Sound);
+        rows_.back().soundSlot = index;
     }
+
+    line("demoTarget", RowKind::Choice, Tab::Demos,
+         {"all", "fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"});
+    for (const auto& demo : notify::kDemoSounds) {
+        line(demo.key, RowKind::Demo, Tab::Demos);
+        rows_.back().note = std::wstring(demo.detail) + L"  ·  " + media::FormatDuration(demo.seconds);
+    }
+    line("demoVolume", RowKind::Number, Tab::Demos);
 
     line("startWithWindows", RowKind::Toggle, Tab::App);
     line("alwaysOnTop", RowKind::Toggle, Tab::App);
+    line("classicPanel", RowKind::Toggle, Tab::App);
+    line("reduceMotion", RowKind::Toggle, Tab::App);
+    line("globalShortcut", RowKind::Toggle, Tab::App);
+    line("shortcuts", RowKind::Action, Tab::App);
+    line("clearCities", RowKind::Action, Tab::App);
     line("resetPosition", RowKind::Action, Tab::App);
 }
 
@@ -144,32 +163,53 @@ void SettingsModel::SyncValues() {
         } else if (row.id == "highLatitude") {
             const auto it =
                 std::find(row.options.begin(), row.options.end(), settings_.prayer.highLatitude);
-            row.option = it == row.options.end() ? 0 : static_cast<int>(it - row.options.begin());
+            // Match the calculation engine's angle-based fallback.
+            row.option = it == row.options.end() ? static_cast<int>(row.options.size()) - 1
+                                                  : static_cast<int>(it - row.options.begin());
             row.value = row.options[static_cast<std::size_t>(row.option)];
         } else if (row.id == "latitude") {
             row.value = FormatNumber(settings_.prayer.latitude, 2);
         } else if (row.id == "longitude") {
             row.value = FormatNumber(settings_.prayer.longitude, 2);
+        } else if (row.id.starts_with("adjust")) {
+            row.number = settings_.prayer.corrections[static_cast<std::size_t>(row.id.back() - '0')];
+            row.value = std::to_string(row.number);
+        } else if (row.id == "fastingCountdown") {
+            row.value = settings_.prayer.fastingCountdown ? "on" : "off";
+        } else if (row.id == "classicPanel") {
+            row.value = settings_.window.classicPanel ? "on" : "off";
+        } else if (row.id == "reduceMotion") {
+            row.value = settings_.window.reduceMotion ? "on" : "off";
+        } else if (row.id == "globalShortcut") {
+            row.value = settings_.window.globalShortcut ? "on" : "off";
         } else if (row.id == "adhanEnabled") {
             row.value = settings_.adhan.enabled ? "on" : "off";
         } else if (row.kind == RowKind::Prayer && row.id.rfind("prayer", 0) == 0) {
             const std::size_t index = static_cast<std::size_t>(std::stoi(row.id.substr(6)));
             row.value = settings_.adhan.perPrayer[index] ? "on" : "off";
             row.number = settings_.adhan.minutesBefore[index];
-        } else if (row.id == "volume") {
+        } else if (row.id == "playSound") {
+            row.value = settings_.adhan.sound ? "on" : "off";
+        } else if (row.id == "silentMode") {
+            row.value = settings_.adhan.silentMode ? "on" : "off";
+        } else if (row.id == "volume" || row.id == "demoVolume") {
             row.value = std::to_string(settings_.adhan.volume);
         } else if (row.id == "quietHours") {
             row.value = settings_.adhan.quietHours ? "on" : "off";
-        } else if (row.id == "quietStart") {
-            row.value = settings_.adhan.quietStart;
-        } else if (row.id == "quietEnd") {
-            row.value = settings_.adhan.quietEnd;
-        } else if (row.id == "adhanSound") {
-            row.value = settings_.adhan.soundFile.empty() ? "auto" : "chosen";
-            row.note = SoundNote(settings_.adhan.soundFile);
-        } else if (row.kind == RowKind::Action && SoundPrayerIndex(row.id) >= 0) {
-            const std::string& path = settings_.adhan.prayerSounds[static_cast<std::size_t>(
-                SoundPrayerIndex(row.id))];
+        } else if (row.kind == RowKind::Time) {
+            const bool start = row.id == "quietStart";
+            row.value = start ? settings_.adhan.quietStart : settings_.adhan.quietEnd;
+            if (notify::ParseClockTime(row.value, -1) < 0) row.value = start ? "23:00" : "06:00";
+        } else if (row.id == "demoTarget") {
+            row.option = demoTarget_;
+            row.value = row.options[static_cast<std::size_t>(demoTarget_)];
+        } else if (row.kind == RowKind::Demo) {
+            const auto& assigned = demoTarget_ == 0 ? settings_.adhan.soundFile
+                : settings_.adhan.prayerSounds[static_cast<std::size_t>(demoTarget_ - 1)];
+            row.value = assigned == row.id ? "selected" : "";
+        } else if (row.soundSlot >= -1) {
+            const auto& path = row.soundSlot < 0 ? settings_.adhan.soundFile
+                : settings_.adhan.prayerSounds[static_cast<std::size_t>(row.soundSlot)];
             row.value = path.empty() ? "auto" : "chosen";
             row.note = SoundNote(path);
         } else if (row.id == "startWithWindows") {
@@ -218,13 +258,29 @@ std::wstring SettingsModel::DisplayFor(const Row& row) const {
         }
         return L"None";
     }
-    if (row.id == "resetPosition") {
+    if (row.id.starts_with("adjust")) {
+        return (row.number > 0 ? L"+" : L"") + std::to_wstring(row.number) + L" min";
+    }
+    if (row.id == "cities") return L"Search";
+    if (row.id == "week" || row.id == "qibla" || row.id == "shortcuts") return L"Open";
+    if (row.id == "clearCities") return L"Clear";
+    if (row.id == "resetPosition" || row.id == "resetOffsets") {
         return L"Reset";
     }
     if (row.id == "testSound") {
         return L"Play";
     }
-    if (row.id == "adhanSound" || SoundPrayerIndex(row.id) >= 0) {
+    if (row.id == "demoTarget") {
+        return demoTarget_ == 0 ? L"All prayers"
+            : prayer::Name(static_cast<prayer::Prayer>(demoTarget_ - 1));
+    }
+    if (row.id == "volume" || row.id == "demoVolume") {
+        return std::to_wstring(settings_.adhan.volume) + L"%";
+    }
+    if (row.kind == RowKind::Demo) {
+        return row.value == "selected" ? L"Selected" : L"Use";
+    }
+    if (row.soundSlot >= -1) {
         return L"Choose";
     }
     if (row.id == "pickOnMap") {
@@ -242,6 +298,9 @@ std::wstring SettingsModel::DisplayFor(const Row& row) const {
 void SettingsModel::Refresh(const config::Settings& settings) {
     settings_ = settings;
     SyncValues();
+    if (!FocusRow(focus_)) {
+        FocusFirst();
+    }
 }
 
 std::vector<int> SettingsModel::TabRows() const {
@@ -275,6 +334,33 @@ void SettingsModel::FocusFirst() {
     }
 }
 
+bool SettingsModel::FocusRow(int index) {
+    if (index < 0 || index >= static_cast<int>(rows_.size())) {
+        return false;
+    }
+    const Row& row = rows_[static_cast<std::size_t>(index)];
+    if (!row.enabled || !Focusable(row) || row.tab != static_cast<int>(tab_)) {
+        return false;
+    }
+    focus_ = index;
+    return true;
+}
+
+bool SettingsModel::UseDemo(const std::string& key) {
+    if (!notify::FindDemo(key)) {
+        return false;
+    }
+    auto& assigned = demoTarget_ == 0 ? settings_.adhan.soundFile
+        : settings_.adhan.prayerSounds[static_cast<std::size_t>(demoTarget_ - 1)];
+    if (assigned == key) {
+        return false;
+    }
+    assigned = key;
+    changed_ = true;
+    SyncValues();
+    return true;
+}
+
 bool SettingsModel::MoveFocus(int delta) {
     if (rows_.empty() || delta == 0) {
         return false;
@@ -295,7 +381,8 @@ bool SettingsModel::MoveFocus(int delta) {
         do {
             next += step;
             if (next < 0 || next >= static_cast<int>(indices.size())) {
-                return false;  // the ends do not wrap: the page does not jump
+                const int last = indices[static_cast<std::size_t>(at)];
+                return last != focus_ && FocusRow(last);
             }
         } while (!Focusable(rows_[static_cast<std::size_t>(indices[static_cast<std::size_t>(next)])]) ||
                  !rows_[static_cast<std::size_t>(indices[static_cast<std::size_t>(next)])].enabled);
@@ -332,7 +419,9 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
             return false;
         }
         row.option = next;
-        if (row.id == "skin") {
+        if (row.id == "demoTarget") {
+            demoTarget_ = next;
+        } else if (row.id == "skin") {
             settings_.theme.skin = row.options[static_cast<std::size_t>(next)];
         } else if (row.id == "method") {
             settings_.prayer.method = row.options[static_cast<std::size_t>(next)];
@@ -347,9 +436,11 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
 
     if (row.kind == RowKind::Prayer) {
         const std::size_t index = static_cast<std::size_t>(std::stoi(row.id.substr(6)));
-        const int next = std::clamp(settings_.adhan.minutesBefore[index] + kMinutesStep * delta, 0,
-                                    kMinutesMax);
-        if (next == settings_.adhan.minutesBefore[index]) {
+        // JSON accepts longer lead times. Don't snap a custom value down
+        // to an hour when the user clicks + or asks for a five-minute edit.
+        const int current = settings_.adhan.minutesBefore[index];
+        const int next = std::clamp(current + kMinutesStep * delta, 0, std::max(kMinutesMax, current));
+        if (next == current) {
             return false;
         }
         settings_.adhan.minutesBefore[index] = next;
@@ -361,10 +452,22 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
             settings_.theme.light = !settings_.theme.light;
         } else if (row.id == "adhanEnabled") {
             settings_.adhan.enabled = !settings_.adhan.enabled;
+        } else if (row.id == "playSound") {
+            settings_.adhan.sound = !settings_.adhan.sound;
+        } else if (row.id == "silentMode") {
+            settings_.adhan.silentMode = !settings_.adhan.silentMode;
         } else if (row.id == "quietHours") {
             settings_.adhan.quietHours = !settings_.adhan.quietHours;
         } else if (row.id == "startWithWindows") {
             settings_.startup.startWithWindows = !settings_.startup.startWithWindows;
+        } else if (row.id == "fastingCountdown") {
+            settings_.prayer.fastingCountdown = !settings_.prayer.fastingCountdown;
+        } else if (row.id == "classicPanel") {
+            settings_.window.classicPanel = !settings_.window.classicPanel;
+        } else if (row.id == "reduceMotion") {
+            settings_.window.reduceMotion = !settings_.window.reduceMotion;
+        } else if (row.id == "globalShortcut") {
+            settings_.window.globalShortcut = !settings_.window.globalShortcut;
         } else if (row.id == "alwaysOnTop") {
             settings_.window.alwaysOnTop = !settings_.window.alwaysOnTop;
         } else {
@@ -374,13 +477,18 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
     }
 
     if (row.kind == RowKind::Number) {
-        if (row.id == "latitude") {
+        if (row.id.starts_with("adjust")) {
+            auto& minutes = settings_.prayer.corrections[static_cast<std::size_t>(row.id.back() - '0')];
+            const int next = std::clamp(minutes + delta, -30, 30);
+            if (next == minutes) return false;
+            minutes = next;
+        } else if (row.id == "latitude") {
             settings_.prayer.latitude =
                 std::clamp(settings_.prayer.latitude + kCoordinateStep * delta, -90.0, 90.0);
         } else if (row.id == "longitude") {
             settings_.prayer.longitude =
                 std::clamp(settings_.prayer.longitude + kCoordinateStep * delta, -180.0, 180.0);
-        } else if (row.id == "volume") {
+        } else if (row.id == "volume" || row.id == "demoVolume") {
             settings_.adhan.volume = std::clamp(settings_.adhan.volume + 5 * delta, 0, 100);
         } else {
             return false;
@@ -409,23 +517,11 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
     if (row.kind == RowKind::Time) {
         std::string& value =
             row.id == "quietStart" ? settings_.adhan.quietStart : settings_.adhan.quietEnd;
-        int hour = 0;
-        int minute = 0;
-        if (std::sscanf(value.c_str(), "%d:%d", &hour, &minute) != 2) {
-            hour = 0;
-            minute = 0;
-        }
-        minute += kMinutesStep * delta;
-        while (minute < 0) {
-            minute += 60;
-            hour = (hour + 23) % 24;
-        }
-        while (minute >= 60) {
-            minute -= 60;
-            hour = (hour + 1) % 24;
-        }
+        constexpr int day = 24 * 60;
+        const int updated = notify::ParseClockTime(row.value, 0) + kMinutesStep * (delta % day);
+        const int minutes = (updated % day + day) % day;
         char buffer[8]{};
-        std::snprintf(buffer, sizeof(buffer), "%02d:%02d", hour, minute);
+        std::snprintf(buffer, sizeof(buffer), "%02d:%02d", minutes / 60, minutes % 60);
         value = buffer;
         return true;
     }
@@ -438,7 +534,7 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
                 settings_.adhan.soundFile.clear();
                 return true;
             }
-            const int prayer = SoundPrayerIndex(row.id);
+            const int prayer = row.soundSlot;
             if (prayer >= 0) {
                 std::string& path =
                     settings_.adhan.prayerSounds[static_cast<std::size_t>(prayer)];
@@ -465,7 +561,9 @@ bool SettingsModel::Adjust(int delta) {
     if (!AdjustRow(row, delta)) {
         return false;
     }
-    changed_ = true;
+    if (row.id != "demoTarget") {
+        changed_ = true;
+    }
     SyncValues();
     return true;
 }

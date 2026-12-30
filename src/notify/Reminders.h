@@ -4,8 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "prayer/PrayerSchedule.h"
-#include "prayer/PrayerTimes.h"
+#include "prayer/Planner.h"
 
 namespace di::notify {
 
@@ -45,6 +44,8 @@ struct Settings {
     // one that wakes up a minute late should.
     int graceMinutes = 2;
 
+    bool AllowsAudio(prayer::Prayer prayer, double localHours) const;
+
     bool operator==(const Settings&) const = default;
 };
 
@@ -57,6 +58,10 @@ struct Event {
     bool silent = false;
     // How many minutes late this fire is; 0 when it is on time.
     int minutesLate = 0;
+    // Remaining lead at delivery, rounded up after waking from sleep.
+    int minutesUntilPrayer = 0;
+    // Time on the prayer's own date, even for a late notification after midnight.
+    double prayerTime = 0.0;
 };
 
 // Decides what to remind about, and remembers what already happened.
@@ -70,7 +75,8 @@ public:
     // Starts a new day. The fired record is kept per day, so yesterday's Fajr
     // cannot block today's.
     void SetDay(int dayKey, const prayer::Day& today, const prayer::Day& tomorrow,
-                const Settings& settings);
+                const Settings& settings, const prayer::LocalClock& clock = {},
+                const prayer::Day* dayAfterTomorrow = nullptr);
 
     // Every reminder due at `localHours` that has not fired yet, marked as fired.
     std::vector<Event> Take(double localHours);
@@ -80,20 +86,29 @@ public:
     // when nothing is armed at all. Used to arm a single timer.
     double NextDueAfter(double localHours) const;
 
+    // Wake at the next clock minute, prayer transition or early alert,
+    // whichever comes first. A muted or disabled tile can still change.
+    unsigned NextWakeMilliseconds(double localHours) const;
+
     bool Fired(prayer::Prayer prayer, bool isBefore) const;
 
     int DayKey() const { return dayKey_; }
 
 private:
-    // The moment a reminder for `prayer` is due, in local hours, or NaN when that
-    // reminder is switched off.
-    double MomentFor(int prayerIndex, bool isBefore) const;
+    // Index 1 is today. A 24-hour lead can cross two midnights if
+    // tomorrow is a short day because the clocks advance.
+    struct ScheduledDay {
+        prayer::Day times;
+        prayer::Day elapsed;
+        std::array<std::array<bool, 2>, prayer::kPrayerCount> fired{};
+    };
+    double MomentFor(std::size_t day, std::size_t index, bool isBefore) const;
 
     int dayKey_ = -1;
-    prayer::Day today_{};
-    prayer::Day tomorrow_{};
+    std::array<ScheduledDay, 4> days_{};
+    std::size_t dayCount_ = 3;
+    bool haveYesterday_ = false;
     Settings settings_{};
-    std::array<std::array<bool, 2>, prayer::kPrayerCount> fired_{};
 };
 
 }  // namespace di::notify

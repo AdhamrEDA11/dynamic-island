@@ -11,13 +11,16 @@
 #include <catch2/catch.hpp>
 
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <vector>
 
 #include "media/FakeMediaSource.h"
 #include "media/MediaController.h"
 #include "media/MediaTypes.h"
+#include "media/SessionBindings.h"
 #include "media/SessionStore.h"
+#include "ui/MediaView.h"
 
 namespace {
 
@@ -100,6 +103,20 @@ TEST_CASE("a track change updates the metadata and keeps the session order", "[m
     CHECK_FALSE(controller.Refresh());
 }
 
+TEST_CASE("removing a row by its own id keeps a later selection", "[media]") {
+    SessionStore store;
+    store.Apply({MakeSession("first", L"Edge", L"Playing"),
+                 MakeSession("second", L"Edge", L"Closing", PlaybackState::Paused),
+                 MakeSession("third", L"Edge", L"Selected", PlaybackState::Paused)});
+    REQUIRE(store.Select("third"));
+    REQUIRE(store.Remove(store.Sessions()[1].id));
+    REQUIRE(store.Selected() != nullptr);
+    CHECK(store.Selected()->id == "third");
+    REQUIRE(store.Remove(store.Selected()->id));
+    REQUIRE(store.Selected() != nullptr);
+    CHECK(store.Selected()->id == "first");
+}
+
 TEST_CASE("closing the selected session hands the panel to what is still playing", "[media]") {
     FakeMediaSource source;
     MediaController controller(source);
@@ -145,6 +162,37 @@ TEST_CASE("a session that reports no timeline offers no seek", "[media]") {
     CHECK(controller.SeekFraction(0.25f) == CommandResult::Done);
     REQUIRE(source.Seeks().size() == 1);
     CHECK(source.Seeks().front().positionSeconds == Approx(25.0));
+    CHECK(controller.SeekFraction(std::numeric_limits<float>::quiet_NaN()) == CommandResult::Unsupported);
+    CHECK(controller.Seek(std::numeric_limits<double>::infinity()) == CommandResult::Unsupported);
+    CHECK(source.Seeks().size() == 1);
+    CHECK(controller.Seek(220) == CommandResult::Done);
+    CHECK(source.Seeks().back().positionSeconds == Approx(100));
+}
+
+TEST_CASE("seek requests preserve the player's timeline origin and transport controls", "[media]") {
+    constexpr std::int64_t second = 10'000'000;
+    const auto clip = Timeline::FromTicks(80 * second, 100 * second, 85 * second, true);
+    CHECK(clip.Progress() == Approx(0.25));
+    CHECK(clip.SeekTicks(10.5) == 90 * second + second / 2);
+    CHECK(clip.SeekTicks(-1) == 80 * second);
+    CHECK(clip.SeekTicks(45) == 100 * second);
+    CHECK_FALSE(clip.SeekTicks(std::numeric_limits<double>::quiet_NaN()));
+    const auto live = Timeline::FromTicks(-second, second, 5 * second, false);
+    CHECK(live.positionSeconds == 2);
+    CHECK_FALSE(live.Seekable());
+    CHECK_FALSE(live.SeekTicks(0));
+    CHECK(Timeline::FromTicks(-second, second, 0, true).SeekTicks(0.25) == -7'500'000);
+}
+
+TEST_CASE("malformed player timelines are safe to display and scrub", "[media]") {
+    using Ticks = std::numeric_limits<std::int64_t>;
+    CHECK_FALSE(Timeline::FromTicks(Ticks::min(), Ticks::max(), 1, true).Seekable());
+    CHECK_FALSE(Timeline::FromTicks(0, Ticks::max(), 1, true).Seekable());
+    CHECK_FALSE(Timeline::FromTicks(1, 0, 0, true).Seekable());
+    const Timeline invalid{true, std::numeric_limits<double>::quiet_NaN(), 12};
+    CHECK_FALSE(invalid.Seekable());
+    CHECK(invalid.Progress() == 0);
+    CHECK(di::media::FormatDuration(std::numeric_limits<double>::max()) == L"--:--");
 }
 
 TEST_CASE("a session that closes mid-update is dropped instead of breaking the panel", "[media]") {
@@ -414,4 +462,78 @@ TEST_CASE("the subtitle joins artist and album, and copes with either missing", 
 
     track.artist.clear();
     CHECK(di::media::TrackSubtitle(track) == L"Album");
+}
+
+TEST_CASE("the overflow button makes every session selectable", "[media][panel]") {
+    FakeMediaSource source;
+    MediaController controller(source);
+    source.SetSessions({MakeSession("a", L"A", L"First"), MakeSession("b", L"B", L"Second"),
+                        MakeSession("c", L"C", L"Third"), MakeSession("d", L"D", L"Fourth"),
+                        MakeSession("e", L"E", L"Fifth")});
+    REQUIRE(controller.Refresh());
+    auto view = di::ui::BuildMediaView(controller);
+    for (const auto* expected : {"d", "e", "c"}) {
+        REQUIRE(view.hiddenSessions == 2);
+        REQUIRE(view.nextHiddenId == expected);
+        REQUIRE(controller.SelectSession(view.nextHiddenId));
+        view = di::ui::BuildMediaView(controller);
+        REQUIRE(view.chips.size() == 3);
+        CHECK(view.chips.back().selected);
+        CHECK(view.chips.back().id == expected);
+        CHECK(view.chips.back().appName == view.appName);
+    }
+    REQUIRE(controller.SelectSession(view.chips.front().id));
+    source.RemoveSession("d");
+    source.RemoveSession("e");
+    REQUIRE(controller.Refresh());
+    view = di::ui::BuildMediaView(controller);
+    CHECK(view.nextHiddenId.empty());
+    CHECK(view.hiddenSessions == 0);
+    CHECK(view.chips.front().selected);
+}
+
+TEST_CASE("background covers cannot evict the visible session or churn the cache", "[media]") {
+    FakeMediaSource source;
+    MediaController controller(source);
+    std::vector<SessionState> sessions;
+    for (std::size_t i = 0; i <= ArtworkCache::kMaxEntries; ++i) {
+        const auto id = "player" + std::to_string(i);
+        auto session = MakeSession(id, L"Player", L"Song");
+        session.artworkKey = "art-" + id;
+        source.SetArtwork(id, session.artworkKey, Bytes(20, static_cast<std::uint8_t>(i)));
+        sessions.push_back(session);
+    }
+    source.SetSessions(sessions);
+    REQUIRE(controller.Refresh());
+    REQUIRE(controller.SelectedArtwork() != nullptr);
+    const int fetches = source.ArtworkFetchCount();
+    CHECK_FALSE(controller.Refresh());
+    CHECK(source.ArtworkFetchCount() == fetches);
+    REQUIRE(controller.SelectSession(sessions.back().id));
+    REQUIRE(controller.SelectedArtwork() != nullptr);
+    CHECK(controller.SelectedArtwork()->front() == ArtworkCache::kMaxEntries);
+    REQUIRE(controller.SelectNext());
+    REQUIRE(controller.SelectedArtwork() != nullptr);
+    CHECK(controller.SelectedArtwork()->front() == 0);
+}
+
+TEST_CASE("closing or reordering browser tabs keeps controls bound to the same player", "[media]") {
+    di::media::SessionBindings<int> bindings;
+    bindings.Update({{"browser", 101}, {"browser", 102}});
+    REQUIRE(bindings.Active().size() == 2);
+    const auto first = bindings.Active().begin()->first;
+    const auto second = bindings.Active().rbegin()->first;
+    bindings.Update({{"browser", 102}, {"browser", 101}});
+    CHECK(bindings.Active().at(first).session == 101);
+    CHECK(bindings.Active().at(second).session == 102);
+    bindings.Update({{"browser", 102}});
+    REQUIRE(bindings.Active().size() == 1);
+    CHECK_FALSE(bindings.Active().contains(first));
+    CHECK(bindings.Active().at(second).session == 102);
+    bindings.Update({{"browser", 103}, {"browser", 102}});
+    CHECK_FALSE(bindings.Active().contains(first));
+    CHECK(bindings.Active().at(second).session == 102);
+    bindings.Update({});
+    bindings.Update({{"browser", 102}});
+    CHECK_FALSE(bindings.Active().contains(second));
 }

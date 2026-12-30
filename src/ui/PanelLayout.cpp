@@ -20,6 +20,18 @@ Rect Circle(const Point& center, float radius) {
 
 }  // namespace
 
+Rect SettingsButton(const IslandLayout& island) {
+    // Keep the action anchored below the next prayer, even when there is no media.
+    const float left = island.shape.left + panel::kPadding;
+    const float bottom = island.shape.top + panel::kPrayerTop + 6 * panel::kPrayerRowStep - 6.0f;
+    return Rect{left, bottom - 34.0f, left + 120.0f, bottom};
+}
+
+Rect DemosButton(const IslandLayout& island) {
+    return Rect{island.shape.left + panel::kPadding, island.shape.top + 75.0f,
+                island.shape.right - panel::kPadding, island.shape.top + 109.0f};
+}
+
 PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& media) {
     PanelLayout layout;
     layout.hasSession = media.hasSession;
@@ -47,7 +59,7 @@ PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& medi
     layout.previous = Circle(Point{previousCenter, controlCenterY}, panel::kControlRadius);
 
     const float textLeft = layout.artwork.right + panel::kTextGap;
-    const float textRight = layout.previous.left - panel::kTextGap;
+    const float textRight = media.hasSession ? layout.previous.left - panel::kTextGap : right;
 
     layout.appName = Rect{textLeft, top + 12.0f, textRight, top + 24.0f};
     layout.title = Rect{textLeft, top + 25.0f, textRight, top + 43.0f};
@@ -72,10 +84,11 @@ PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& medi
         const float rowBottom = rowTop + panel::kChipHeight;
 
         const std::size_t shown = media.chips.size();
-        const std::size_t total = shown + (media.hiddenSessions > 0 ? 1u : 0u);
-        const float gaps = static_cast<float>(total - 1) * panel::kChipGap;
+        constexpr float moreWidth = 40.0f;
+        const float gaps = static_cast<float>(shown - 1) * panel::kChipGap;
+        const float extra = media.hiddenSessions > 0 ? moreWidth + panel::kChipGap : 0.0f;
         const float chipWidth =
-            std::min(panel::kChipMaxWidth, (contentWidth - gaps) / static_cast<float>(total));
+            std::min(panel::kChipMaxWidth, (contentWidth - gaps - extra) / static_cast<float>(shown));
 
         float x = left;
         for (std::size_t i = 0; i < shown; ++i) {
@@ -83,7 +96,7 @@ PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& medi
             x += chipWidth + panel::kChipGap;
         }
         if (media.hiddenSessions > 0) {
-            layout.moreChip = Rect{x, rowTop, x + chipWidth, rowBottom};
+            layout.moreChip = Rect{x, rowTop, x + moreWidth, rowBottom};
         }
     }
 
@@ -95,6 +108,12 @@ PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& medi
                               top + panel::kPrayerTop + 58.0f};
     layout.prayerCaption = Rect{left, top + panel::kPrayerTop + 60.0f, left + 160.0f,
                                 top + panel::kPrayerTop + 76.0f};
+
+    layout.remaining = layout.prayerCaption.Offset(0.0f, 25.0f);
+    layout.settingsButton = SettingsButton(island);
+    if (!media.hasSession) {
+        layout.demosButton = DemosButton(island);
+    }
 
     // The day's six times, one row each: Fajr through Isha.
     const float prayerRowWidth = 184.0f;
@@ -140,6 +159,15 @@ PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& medi
 
 PanelHit HitTestPanel(const PanelLayout& layout, Point point) {
     PanelHit hit;
+    if (!IsEmpty(layout.settingsButton) && Contains(layout.settingsButton, point)) {
+        hit.target = PanelTarget::Settings;
+        return hit;
+    }
+
+    if (!IsEmpty(layout.demosButton) && Contains(layout.demosButton, point)) {
+        hit.target = PanelTarget::Demos;
+        return hit;
+    }
 
     if (layout.hasSession) {
         if (Contains(layout.play, point)) {
@@ -175,6 +203,11 @@ PanelHit HitTestPanel(const PanelLayout& layout, Point point) {
             hit.chipIndex = i;
             return hit;
         }
+    }
+
+    if (!IsEmpty(layout.moreChip) && Contains(layout.moreChip, point)) {
+        hit.target = PanelTarget::MoreSessions;
+        return hit;
     }
 
     for (std::size_t i = 0; i < layout.skinSwatches.size(); ++i) {

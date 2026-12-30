@@ -1,5 +1,7 @@
 #include "notify/Reminders.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <string>
@@ -7,26 +9,10 @@
 namespace di::notify {
 namespace {
 
-constexpr double kMinutesPerDay = 24.0 * 60.0;
-
-double FixHours(double hours) {
-    double fixed = std::fmod(hours, 24.0);
-    if (fixed < 0.0) {
-        fixed += 24.0;
-    }
-    return fixed;
-}
-
-// Minutes from `from` to `to`, wrapping past midnight into 0..1440.
-double MinutesFrom(double from, double to) {
-    double difference = to - from;
-    while (difference < 0.0) {
-        difference += 24.0;
-    }
-    while (difference >= 24.0) {
-        difference -= 24.0;
-    }
-    return difference * 60.0;
+std::chrono::sys_days Date(int key) {
+    using namespace std::chrono;
+    return year{key / 10000} / month{static_cast<unsigned>(key / 100 % 100)} /
+           day{static_cast<unsigned>(key % 100)};
 }
 
 }  // namespace
@@ -78,117 +64,123 @@ bool QuietHours::Contains(int minutesOfDay) const {
     return minute >= start || minute < end;
 }
 
+bool Settings::AllowsAudio(prayer::Prayer prayer, double localHours) const {
+    const auto index = static_cast<std::size_t>(prayer);
+    // A clock minute converted to hours and back can land just below an integer.
+    const int minute = static_cast<int>(std::floor(localHours * 60.0 + 1e-9));
+    return enabled && sound && !silentMode && index < perPrayer.size() &&
+           perPrayer[index] && !quiet.Contains(minute);
+}
+
 void Schedule::SetDay(int dayKey, const prayer::Day& today, const prayer::Day& tomorrow,
-                      const Settings& settings) {
+                      const Settings& settings, const prayer::LocalClock& clock,
+                      const prayer::Day* dayAfterTomorrow) {
     if (dayKey != dayKey_) {
-        // A new day starts with a clean record of what has fired.
-        for (std::array<bool, 2>& prayerFired : fired_) {
-            prayerFired = {false, false};
+        haveYesterday_ = dayKey_ > 0 && Date(dayKey_) + std::chrono::days{1} == Date(dayKey);
+        if (haveYesterday_) {
+            days_[0] = days_[1];
+            days_[1] = days_[2];
+            days_[2] = days_[3];
+            days_[3] = {};
+        } else {
+            days_ = {};
         }
         dayKey_ = dayKey;
     }
-    today_ = today;
-    tomorrow_ = tomorrow;
+    days_[1].times = today;
+    days_[2].times = tomorrow;
+    // Calculate lead times and lateness in elapsed minutes. Retain the
+    // wall times for notification text and for quiet hours.
+    if (haveYesterday_) days_[0].elapsed = clock.ElapsedDay(days_[0].times, -1);
+    days_[1].elapsed = clock.ElapsedDay(today);
+    days_[2].elapsed = clock.ElapsedDay(tomorrow, 1);
+    dayCount_ = dayAfterTomorrow ? 4 : 3;
+    if (dayAfterTomorrow) {
+        days_[3].times = *dayAfterTomorrow;
+        days_[3].elapsed = clock.ElapsedDay(*dayAfterTomorrow, 2);
+    }
     settings_ = settings;
 }
 
-double Schedule::MomentFor(int prayerIndex, bool isBefore) const {
-    if (!settings_.enabled || prayerIndex < 0 || prayerIndex >= prayer::kPrayerCount) {
+double Schedule::MomentFor(std::size_t day, std::size_t index, bool isBefore) const {
+    const auto& record = days_[day];
+    const int lead = isBefore ? settings_.minutesBefore[index] : 0;
+    if (!settings_.enabled || !settings_.perPrayer[index] || record.fired[index][isBefore] ||
+        (isBefore && lead <= 0)) {
         return std::numeric_limits<double>::quiet_NaN();
     }
-    if (!settings_.perPrayer[static_cast<std::size_t>(prayerIndex)]) {
-        return std::numeric_limits<double>::quiet_NaN();
-    }
-
-    const double time = prayer::TimeOf(today_, static_cast<prayer::Prayer>(prayerIndex));
-    if (!std::isfinite(time)) {
-        // The sun never reaches this angle today; there is nothing to remind
-        // about rather than a made-up time.
-        return std::numeric_limits<double>::quiet_NaN();
-    }
-
-    if (!isBefore) {
-        return time;
-    }
-
-    const int before = settings_.minutesBefore[static_cast<std::size_t>(prayerIndex)];
-    if (before <= 0) {
-        return std::numeric_limits<double>::quiet_NaN();
-    }
-    return FixHours(time - static_cast<double>(before) / 60.0);
+    // Preserve the date offset so 23:59 tonight is never 1 minute late at 00:00.
+    const double time = prayer::TimeOf(record.elapsed, static_cast<prayer::Prayer>(index));
+    return (static_cast<double>(day) - 1.0) * 24.0 + time - lead / 60.0;
 }
 
 std::vector<Event> Schedule::Take(double localHours) {
     std::vector<Event> due;
-
-    const int minuteOfDay = static_cast<int>(std::floor(localHours * 60.0)) % 1440;
-    const bool quiet = settings_.silentMode || settings_.quiet.Contains(minuteOfDay);
-
-    for (int index = 0; index < prayer::kPrayerCount; ++index) {
-        for (int variant = 0; variant < 2; ++variant) {
-            const bool isBefore = variant == 1;
-            if (fired_[static_cast<std::size_t>(index)][static_cast<std::size_t>(variant)]) {
-                continue;
+    for (std::size_t day = haveYesterday_ ? 0 : 1; day < dayCount_; ++day) {
+        for (std::size_t index = 0; index < settings_.perPrayer.size(); ++index) {
+            for (const bool early : {false, true}) {
+                const double moment = MomentFor(day, index, early);
+                const double late = (localHours - moment) * 60.0;
+                if (!std::isfinite(late) || late < -1e-9 || late > settings_.graceMinutes + 1e-9) {
+                    continue;
+                }
+                days_[day].fired[index][early] = true;
+                // On resume, do not announce an early warning for a prayer already due.
+                if (early && late >= settings_.minutesBefore[index] - 1e-9) {
+                    continue;
+                }
+                Event event;
+                event.prayer = static_cast<prayer::Prayer>(index);
+                event.prayerTime = prayer::TimeOf(days_[day].times, event.prayer);
+                event.isBefore = early;
+                event.silent = !settings_.AllowsAudio(event.prayer, localHours);
+                event.minutesLate = static_cast<int>(std::lround(late));
+                if (early) {
+                    event.minutesUntilPrayer = static_cast<int>(
+                        std::ceil(settings_.minutesBefore[index] - late - 1e-9));
+                }
+                due.push_back(event);
             }
-
-            const double moment = MomentFor(index, isBefore);
-            if (!std::isfinite(moment)) {
-                continue;
-            }
-
-            // How long ago the moment was. A moment still in the future wraps to
-            // nearly a whole day, which is larger than the grace window.
-            const double late = MinutesFrom(moment, localHours);
-            if (late > static_cast<double>(settings_.graceMinutes)) {
-                continue;
-            }
-
-            fired_[static_cast<std::size_t>(index)][static_cast<std::size_t>(variant)] = true;
-
-            Event event;
-            event.prayer = static_cast<prayer::Prayer>(index);
-            event.isBefore = isBefore;
-            event.silent = quiet || !settings_.sound;
-            event.minutesLate = static_cast<int>(std::lround(late));
-            due.push_back(event);
         }
     }
-
     return due;
 }
 
 double Schedule::NextDueAfter(double localHours) const {
     double soonest = std::numeric_limits<double>::infinity();
-
-    for (int index = 0; index < prayer::kPrayerCount; ++index) {
-        for (int variant = 0; variant < 2; ++variant) {
-            const bool isBefore = variant == 1;
-            if (fired_[static_cast<std::size_t>(index)][static_cast<std::size_t>(variant)]) {
-                continue;
-            }
-            const double moment = MomentFor(index, isBefore);
-            if (!std::isfinite(moment)) {
-                continue;
-            }
-            const double until = MinutesFrom(localHours, moment);
-            if (until > 0.0 && until < soonest) {
-                soonest = until;
+    for (std::size_t day = 1; day < dayCount_; ++day) {
+        for (std::size_t index = 0; index < settings_.perPrayer.size(); ++index) {
+            for (const bool early : {false, true}) {
+                const double moment = MomentFor(day, index, early);
+                if (moment > localHours && moment < soonest) {
+                    soonest = moment;
+                }
             }
         }
     }
+    return std::isfinite(soonest) ? std::fmod(soonest, 24.0) : -1.0;
+}
 
-    if (!std::isfinite(soonest)) {
-        return -1.0;
+unsigned Schedule::NextWakeMilliseconds(double localHours) const {
+    if (!std::isfinite(localHours)) return 60000;
+    const double now = localHours * 60.0;
+    double next = std::floor(now + 1e-9) + 1.0;
+    const int transition = prayer::NextPrayerIndex(days_[1].elapsed, localHours);
+    if (transition >= 0) {
+        const auto prayer = static_cast<prayer::Prayer>(transition);
+        next = std::min(next, prayer::TimeOf(days_[1].elapsed, prayer) * 60.0);
     }
-    return FixHours(localHours + soonest / 60.0);
+    const double due = NextDueAfter(localHours);
+    if (due > localHours) next = std::min(next, due * 60.0);
+    // Avoid spinning at floating-point boundaries and allow Windows' timer
+    // to land just after the minute, even on clocks with coarse resolution.
+    return static_cast<unsigned>(std::clamp(std::ceil((next - now) * 60000.0) + 16.0,
+                                            16.0, 60016.0));
 }
 
 bool Schedule::Fired(prayer::Prayer prayer, bool isBefore) const {
-    const std::size_t index = static_cast<std::size_t>(static_cast<int>(prayer));
-    if (index >= prayer::kPrayerCount) {
-        return false;
-    }
-    return fired_[index][isBefore ? 1u : 0u];
+    const auto index = static_cast<std::size_t>(prayer);
+    return index < days_[1].fired.size() && days_[1].fired[index][isBefore];
 }
 
 }  // namespace di::notify

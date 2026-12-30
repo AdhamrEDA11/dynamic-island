@@ -34,6 +34,8 @@ include(cmake/CompilerWarnings.cmake)
 # tests and the preview tool link exactly the code the application runs.
 add_library(dynamic_island_core STATIC
     src/app/App.cpp
+    src/app/AppSettings.cpp
+    src/app/AppDaily.cpp
     src/app/Log.cpp
     src/app/SingleInstance.cpp
     src/config/Settings.cpp
@@ -56,6 +58,8 @@ add_library(dynamic_island_core STATIC
     src/notify/SoundFiles.cpp
     src/notify/Toast.cpp
     src/prayer/PrayerSchedule.cpp
+    src/prayer/Planner.cpp
+    src/prayer/Places.cpp
     src/prayer/PrayerTimes.cpp
     src/prayer/Solar.cpp
     src/ui/Animation.cpp
@@ -67,6 +71,8 @@ add_library(dynamic_island_core STATIC
     src/ui/SettingsModel.cpp
     src/ui/SettingsView.cpp
     src/ui/PrayerView.cpp
+    src/ui/DailyView.cpp
+    src/ui/DailyRenderer.cpp
     src/ui/Renderer.cpp
     src/ui/Surface.cpp
     src/ui/Theme.cpp
@@ -121,6 +127,15 @@ add_executable(DynamicIsland WIN32
 )
 target_link_libraries(DynamicIsland PRIVATE dynamic_island_core)
 dynamic_island_set_warnings(DynamicIsland)
+
+# Keep optional recordings outside sounds/, which is scanned for automatic playback.
+add_custom_target(adhan_demos
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets/adhan"
+            "${CMAKE_BINARY_DIR}/bin/$<CONFIG>/demos"
+    VERBATIM
+)
+add_dependencies(DynamicIsland adhan_demos)
 
 if(DYNAMIC_ISLAND_BUILD_TESTS)
     enable_testing()

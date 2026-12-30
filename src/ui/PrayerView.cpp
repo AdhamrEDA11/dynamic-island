@@ -3,15 +3,48 @@
 #include <cmath>
 
 namespace di::ui {
+namespace {
+
+std::wstring Remaining(double minutes, const std::wstring& prefix = L"In ") {
+    if (!std::isfinite(minutes) || minutes < 0.0) {
+        return L"Time unavailable";
+    }
+    const int total = static_cast<int>(minutes);
+    if (total == 0) {
+        return prefix == L"In " ? L"Less than a minute" : prefix + L"<1 min";
+    }
+    const int hours = total / 60;
+    const int rest = total % 60;
+    std::wstring result = prefix;
+    if (hours) {
+        result += std::to_wstring(hours) + L" hr";
+    }
+    if (rest) {
+        result += (hours ? L" " : L"") + std::to_wstring(rest) + L" min";
+    }
+    return result;
+}
+
+}  // namespace
+
+std::wstring FastingText(const prayer::FastingInterval& span) {
+    return Remaining(span.remainingMinutes, span.daylight ? L"Iftar in " : L"Fajr in ");
+}
 
 PrayerView BuildPrayerView(const prayer::Day& today, const prayer::Day& tomorrow,
-                           const prayer::Settings& settings, double localHours) {
-    const prayer::Moment moment = prayer::At(today, tomorrow, localHours);
+                           const prayer::Settings& settings, double localHours,
+                           const prayer::Day* yesterday, const prayer::LocalClock& clock) {
+    const auto relative = clock.ElapsedDay(today);
+    const auto previous = yesterday ? clock.ElapsedDay(*yesterday, -1) : prayer::Day{};
+    const auto moment = prayer::At(relative, clock.ElapsedDay(tomorrow, 1), localHours,
+                                   yesterday ? &previous : nullptr);
 
     PrayerView view;
     view.arabicName = prayer::ArabicName(moment.next);
     view.countdown = prayer::FormatCountdown(moment.minutesToNext);
     view.progress = moment.progress;
+    view.tomorrow = moment.nextIsTomorrow;
+    view.remaining = Remaining(moment.minutesToNext);
 
     const prayer::Day& day = moment.nextIsTomorrow ? tomorrow : today;
     view.nextName = prayer::Name(moment.next);
@@ -27,7 +60,7 @@ PrayerView BuildPrayerView(const prayer::Day& today, const prayer::Day& tomorrow
         row.name = prayer::Name(prayer);
         row.time = prayer::FormatTime(time);
         row.isNext = !moment.nextIsTomorrow && index == static_cast<int>(moment.next);
-        row.isPast = std::isfinite(time) && time <= localHours;
+        row.isPast = std::isfinite(time) && prayer::TimeOf(relative, prayer) <= localHours;
         view.rows.push_back(std::move(row));
     }
 

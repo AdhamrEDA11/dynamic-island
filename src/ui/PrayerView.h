@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-#include "prayer/PrayerSchedule.h"
+#include "prayer/Planner.h"
 #include "prayer/PrayerTimes.h"
 
 namespace di::ui {
@@ -26,6 +26,8 @@ struct PrayerView {
 
     // The panel: the same prayer by its English name and time, with the method
     // that produced the times named underneath.
+    bool tomorrow = false;
+    std::wstring remaining;
     std::wstring nextName;
     std::wstring nextTime;
     std::wstring caption;
@@ -35,10 +37,14 @@ struct PrayerView {
 
 // Builds the view for `localHours` of `today`.
 PrayerView BuildPrayerView(const prayer::Day& today, const prayer::Day& tomorrow,
-                           const prayer::Settings& settings, double localHours);
+                           const prayer::Settings& settings, double localHours,
+                           const prayer::Day* yesterday = nullptr,
+                           const prayer::LocalClock& clock = {});
 
-// A fixed day, for the preview tool and for the first frame before the engine
-// has run.
+// A fixed day for the preview tool.
 PrayerView SamplePrayerView();
+
+// The optional fasting row follows the next-prayer countdown's rounding.
+std::wstring FastingText(const prayer::FastingInterval& span);
 
 }  // namespace di::ui

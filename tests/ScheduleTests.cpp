@@ -3,6 +3,7 @@
 
 #include <catch2/catch.hpp>
 
+#include <limits>
 #include <string>
 
 #include "prayer/PrayerSchedule.h"
@@ -131,4 +132,43 @@ TEST_CASE("a day whose twilight never comes still fills the list", "[schedule]")
     // The sun never rises, so that row says so instead of showing a made-up time.
     CHECK(view.rows[1].time == L"--:--");
     CHECK(view.rows[0].time != L"--:--");
+}
+
+TEST_CASE("the panel spells out the countdown and identifies tomorrow", "[schedule]") {
+    const auto settings = Cairo(2.0);
+    const auto today = di::prayer::ComputeDay(2026, 12, 25, settings);
+    const auto tomorrow = di::prayer::ComputeDay(2026, 12, 26, settings);
+    const auto view = [&](double now) {
+        return di::ui::BuildPrayerView(today, tomorrow, settings, now);
+    };
+    CHECK(view(today.dhuhr - 1.25).remaining == L"In 1 hr 15 min");
+    CHECK(view(today.dhuhr - 0.5).remaining == L"In 30 min");
+    CHECK(view(today.dhuhr - 0.01).remaining == L"Less than a minute");
+    CHECK_FALSE(view(today.isha - 0.25).tomorrow);
+    CHECK(view(today.isha + 0.25).tomorrow);
+}
+
+TEST_CASE("next prayer follows local clock order when a time wraps past midnight", "[schedule]") {
+    const di::prayer::Day day{5.0, 6.0, 12.0, 16.0, 22.0, 0.5};
+    CHECK(di::prayer::NextPrayerIndex(day, 0.25) == 5);
+    const auto evening = di::prayer::At(day, day, 23.0);
+    CHECK(evening.nextIsTomorrow);
+    CHECK(evening.next == di::prayer::Prayer::Isha);
+    CHECK(evening.minutesToNext == Approx(90.0));
+    CHECK(evening.progress == Approx(0.4f));
+    const auto midnight = di::prayer::At(day, day, 0.25);
+    CHECK(midnight.next == di::prayer::Prayer::Isha);
+    CHECK_FALSE(midnight.nextIsTomorrow);
+    CHECK(midnight.minutesToNext == Approx(15.0));
+}
+
+TEST_CASE("the countdown skips missing twilight times on both days", "[schedule]") {
+    const double missing = std::numeric_limits<double>::quiet_NaN();
+    const di::prayer::Day day{missing, 4.0, 12.0, 16.0, 22.0, missing};
+    const auto view = di::ui::BuildPrayerView(day, day, Cairo(2.0), 23.0);
+    CHECK(view.tomorrow);
+    CHECK(view.nextName == L"Sunrise");
+    CHECK(view.nextTime == L"04:00");
+    CHECK(view.remaining == L"In 5 hr");
+    CHECK(di::prayer::At(day, day, 23.0).progress == Approx(1.0f / 6.0f));
 }

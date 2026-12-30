@@ -8,6 +8,8 @@
 #include <utility>
 #include <vector>
 
+#include "media/MediaTypes.h"
+#include "notify/DemoSounds.h"
 #include "ui/LandOutline.h"
 #include "ui/LandOutlineFine.h"
 
@@ -58,6 +60,20 @@ D2D1_ROUNDED_RECT Rounded(const Rect& rect, float radius) {
 
 // Picks the first font family the system actually has, so the island looks the
 // same on Windows 10 (no Segoe UI Variable) as on Windows 11.
+// Direct2D keeps this small gear crisp without relying on a symbol font.
+void DrawGear(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, float x, float y) {
+    const auto center = D2D1::Point2F(x, y);
+    target->DrawEllipse(D2D1::Ellipse(center, 5.7f, 5.7f), brush, 1.8f);
+    target->DrawEllipse(D2D1::Ellipse(center, 2.0f, 2.0f), brush, 1.4f);
+    for (int tooth = 0; tooth < 8; ++tooth) {
+        const float angle = tooth * 0.78539816f;
+        const float dx = std::cos(angle);
+        const float dy = std::sin(angle);
+        target->DrawLine(D2D1::Point2F(x + 5.6f * dx, y + 5.6f * dy),
+                         D2D1::Point2F(x + 8.0f * dx, y + 8.0f * dy), brush, 2.4f);
+    }
+}
+
 std::wstring PickFontFamily(IDWriteFactory* factory) {
     IDWriteFontCollection* collection = nullptr;
     if (FAILED(factory->GetSystemFontCollection(&collection, FALSE)) || collection == nullptr) {
@@ -130,6 +146,11 @@ void Renderer::Release() {
     labelFormat_.Reset();
     subtitleFormat_.Reset();
     titleFormat_.Reset();
+    pillName_ = {};
+    pillCountdown_ = {};
+    pillClock_ = {};
+    heroFormat_.Reset();
+    smallCenter_.Reset();
     pillFormat_.Reset();
 
     textFactory_.Reset();
@@ -183,7 +204,11 @@ bool Renderer::CreateTextFormats() {
         return true;
     };
 
-    return create(12.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING,
+    return create(39.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING,
+                  DWRITE_PARAGRAPH_ALIGNMENT_CENTER, heroFormat_) &&
+           create(10.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER,
+                  DWRITE_PARAGRAPH_ALIGNMENT_CENTER, smallCenter_) &&
+           create(12.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING,
                   DWRITE_PARAGRAPH_ALIGNMENT_CENTER, pillFormat_) &&
            create(14.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING,
                   DWRITE_PARAGRAPH_ALIGNMENT_NEAR, titleFormat_) &&
@@ -199,7 +224,7 @@ bool Renderer::CreateTextFormats() {
                   DWRITE_PARAGRAPH_ALIGNMENT_NEAR, captionRightFormat_) &&
            create(10.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING,
                   DWRITE_PARAGRAPH_ALIGNMENT_CENTER, chipFormat_) &&
-           create(11.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER,
+           create(12.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER,
                   DWRITE_PARAGRAPH_ALIGNMENT_CENTER, actionFormat_) &&
            create(30.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING,
                   DWRITE_PARAGRAPH_ALIGNMENT_NEAR, countdownFormat_);
@@ -417,13 +442,19 @@ bool Renderer::Draw(ID2D1RenderTarget* target, const Frame& frame) {
         clipped = true;
     }
 
-    if (frame.mapOpen) {
+    if (frame.tool) {
+        DrawTool(target, brush.Get(), frame);
+    } else if (frame.mapOpen) {
         DrawMap(target, brush.Get(), frame);
     } else if (frame.settingsOpen) {
         DrawSettings(target, brush.Get(), frame);
-    } else {
+    } else if (frame.prayer) {
         DrawPillContent(target, brush.Get(), frame);
-        DrawPanelContent(target, brush.Get(), frame);
+        if (frame.dashboard) {
+            DrawDashboard(target, brush.Get(), frame);
+        } else {
+            DrawPanelContent(target, brush.Get(), frame);
+        }
     }
 
     if (clipped) {
@@ -516,13 +547,26 @@ void Renderer::DrawPillContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* 
     // space above it rather than in the whole pill.
     const float centerY = shape.top + (shape.Height() - kPillProgressInset) * 0.5f;
 
-    const std::wstring countdownText = frame.prayer.countdown + L" \u0633";
-    const TextRun name = BuildRun(frame.prayer.arabicName, pillFormat_.Get(),
-                                 DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
-    const TextRun countdown = BuildRun(countdownText, pillFormat_.Get(),
-                                       DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
-    const TextRun clock = BuildRun(frame.clock, pillFormat_.Get(),
-                                   DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
+    // DirectWrite layouts are independent of render targets. Keep only the
+    // three current strings, even while the layered window changes size.
+    const auto line = [this](CachedLine& cache, const std::wstring& text,
+                             DWRITE_READING_DIRECTION direction) -> const TextRun& {
+        if (cache.text != text || !cache.run.layout) {
+            cache.run = BuildRun(text, pillFormat_.Get(), direction);
+            cache.text = text;
+        }
+        return cache.run;
+    };
+    const auto& wait = frame.prayer->countdown;
+    // Once a call starts, the timetable has usually moved on to the next
+    // prayer. Keep the audible call's own name beside the Adhan indicator.
+    const auto& name = frame.daily.calling
+        ? line(pillName_, prayer::ArabicName(*frame.daily.calling), DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)
+        : line(pillName_, frame.prayer->arabicName, DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
+    const auto& countdown = line(pillCountdown_, frame.daily.calling ? std::wstring(L"Adhan")
+        : wait + (wait.find(L':') == std::wstring::npos ? L" د" : L" س"),
+        DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
+    const auto& clock = line(pillClock_, frame.clock, DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
 
     const float total = kPillIconSize + kPillGap + kPillDividerWidth + kPillGap + name.width +
                         kPillGap + countdown.width + kPillGap + kPillDividerWidth + kPillGap +
@@ -533,8 +577,12 @@ void Renderer::DrawPillContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* 
 
     // Prayer icon.
     target->SetTransform(D2D1::Matrix3x2F::Translation(x + kPillIconSize * 0.5f, centerY));
-    brush->SetColor(ToD2D(theme.icon, opacity));
+    brush->SetColor(ToD2D(frame.daily.calling ? theme.accent : theme.icon, opacity));
     target->FillGeometry(moonGlyph_.Get(), brush);
+    if (frame.daily.muted) {
+        brush->SetColor(ToD2D(theme.accent, opacity));
+        target->DrawLine(D2D1::Point2F(-7, -7), D2D1::Point2F(7, 7), brush, 1.8f);
+    }
     target->SetTransform(D2D1::Matrix3x2F::Identity());
     x += kPillIconSize + kPillGap;
 
@@ -582,7 +630,7 @@ void Renderer::DrawPillContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* 
     brush->SetColor(ToD2D(theme.track, opacity));
     target->FillRoundedRectangle(Rounded(track, kPillProgressHeight * 0.5f), brush);
 
-    const float filled = track.Width() * Clamp01(frame.prayer.progress);
+    const float filled = track.Width() * Clamp01(frame.prayer->progress);
     if (filled > kPillProgressHeight) {
         const Rect fill{track.left, track.top, track.left + filled, track.bottom};
         brush->SetColor(ToD2D(theme.accent, opacity));
@@ -611,6 +659,9 @@ ID2D1Bitmap* Renderer::ArtworkBitmap(ID2D1RenderTarget* target, const std::strin
     // A picture that will not decode is remembered. Retrying it on every frame
     // would cost real CPU for a cover that is never going to appear.
     const auto fail = [this, &key]() -> ID2D1Bitmap* {
+        if (undecodable_.size() >= media::ArtworkCache::kMaxEntries) {
+            undecodable_.clear();
+        }
         undecodable_.insert(key);
         if (artworkFailure_) {
             artworkFailure_(key);
@@ -659,6 +710,9 @@ ID2D1Bitmap* Renderer::ArtworkBitmap(ID2D1RenderTarget* target, const std::strin
     entry.target.Attach(target);
     ID2D1Bitmap* result = bitmap.Get();
     entry.bitmap = std::move(bitmap);
+    // Only the selected session is drawn. Old bitmaps also own their render
+    // targets, so retaining one per track would retain previous window surfaces.
+    artwork_.clear();
     artwork_[key] = std::move(entry);
     return result;
 }
@@ -692,7 +746,7 @@ void Renderer::DrawArtwork(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brus
             (size.width + sourceWidth) * 0.5f, (size.height + sourceHeight) * 0.5f);
         const D2D1_RECT_F destination = ToD2D(area);
 
-        target->DrawBitmap(bitmap, &destination, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
+        target->DrawBitmap(bitmap, &destination, opacity, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR,
                            &source);
 
         if (clipped) {
@@ -778,6 +832,29 @@ void Renderer::DrawMediaBlock(ID2D1RenderTarget* target, ID2D1SolidColorBrush* b
                       subtitleFormat_.Get(), ToD2D(layout.subtitle), brush);
 
     if (!media.hasSession) {
+        const auto& button = layout.demosButton;
+        const float mid = button.CenterY();
+        brush->SetColor(ToD2D(theme.controlFill, opacity));
+        target->FillRoundedRectangle(Rounded(button, 10.0f), brush);
+        brush->SetColor(ToD2D(theme.accent, opacity));
+        float x = button.left + 15.0f;
+        for (float half : {2.0f, 5.0f, 8.0f, 4.0f, 2.0f}) {
+            target->FillRoundedRectangle(Rounded(Rect{x, mid - half, x + 2.0f, mid + half}, 1.0f), brush);
+            x += 4.0f;
+        }
+        brush->SetColor(ToD2D(theme.textPrimary, opacity));
+        const Rect title{button.left + 43.0f, button.top, button.right - 100.0f, button.bottom};
+        target->DrawTextW(L"Adhan demos", 11, pillFormat_.Get(), ToD2D(title), brush);
+        brush->SetColor(ToD2D(theme.textSecondary, opacity));
+        const auto voices = std::to_wstring(notify::kDemoSounds.size()) + L" voices";
+        const Rect count{button.right - 95.0f, mid - 7.0f, button.right - 30.0f, mid + 7.0f};
+        target->DrawTextW(voices.c_str(), static_cast<UINT32>(voices.size()),
+                          captionRightFormat_.Get(), ToD2D(count), brush);
+        const float tip = button.right - 14.0f;
+        for (float offset : {-4.0f, 4.0f}) {
+            target->DrawLine(D2D1::Point2F(tip - 4.0f, mid + offset),
+                             D2D1::Point2F(tip, mid), brush, 1.5f);
+        }
         return;
     }
 
@@ -874,7 +951,7 @@ void Renderer::DrawMediaBlock(ID2D1RenderTarget* target, ID2D1SolidColorBrush* b
 
         const std::wstring more = L"+" + std::to_wstring(media.hiddenSessions);
         brush->SetColor(ToD2D(theme.textSecondary, opacity));
-        target->DrawTextW(more.c_str(), static_cast<UINT32>(more.size()), chipFormat_.Get(),
+        target->DrawTextW(more.c_str(), static_cast<UINT32>(more.size()), actionFormat_.Get(),
                           ToD2D(layout.moreChip), brush);
     }
 }
@@ -896,10 +973,12 @@ void Renderer::DrawPanelContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush*
     target->FillRectangle(ToD2D(layout.divider), brush);
 
     // --- Prayer ------------------------------------------------------------
-    const PrayerView& prayer = frame.prayer;
+    const PrayerView& prayer = *frame.prayer;
 
     brush->SetColor(ToD2D(theme.textSecondary, opacity));
-    target->DrawTextW(L"NEXT PRAYER", 11, labelFormat_.Get(), ToD2D(layout.prayerLabel), brush);
+    const std::wstring heading = (prayer.tomorrow ? L"Tomorrow  ·  " : L"Next  ·  ") + prayer.nextName;
+    target->DrawTextW(heading.c_str(), static_cast<UINT32>(heading.size()), pillFormat_.Get(),
+                      ToD2D(layout.prayerLabel), brush);
 
     // The next prayer's time, in the size a clock would use.
     brush->SetColor(ToD2D(theme.textPrimary, opacity));
@@ -911,8 +990,21 @@ void Renderer::DrawPanelContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush*
     target->DrawTextW(prayer.caption.c_str(), static_cast<UINT32>(prayer.caption.size()),
                       captionFormat_.Get(), ToD2D(layout.prayerCaption), brush);
 
-    // The day's six times, with the next one lit and the ones already past
-    // stepped back.
+    const std::wstring& remaining = prayer.remaining;
+    brush->SetColor(ToD2D(theme.textPrimary, opacity));
+    target->DrawTextW(remaining.c_str(), static_cast<UINT32>(remaining.size()), pillFormat_.Get(),
+                      ToD2D(layout.remaining), brush);
+
+    const Rect& button = layout.settingsButton;
+    brush->SetColor(ToD2D(theme.accent, opacity * (frame.settingsHot ? 0.28f : 0.13f)));
+    target->FillRoundedRectangle(Rounded(button, 11.0f), brush);
+    brush->SetColor(ToD2D(theme.accent, opacity * (frame.settingsHot ? 0.90f : 0.45f)));
+    target->DrawRoundedRectangle(Rounded(button.Inset(0.5f), 10.5f), brush, 1.0f);
+    brush->SetColor(ToD2D(theme.textPrimary, opacity));
+    DrawGear(target, brush, button.left + 24.0f, button.CenterY());
+    const Rect label{button.left + 41.0f, button.top, button.right, button.bottom};
+    target->DrawTextW(L"Settings", 8, pillFormat_.Get(), ToD2D(label), brush);
+
     for (std::size_t i = 0; i < layout.prayerRows.size() && i < prayer.rows.size(); ++i) {
         const Rect& row = layout.prayerRows[i];
         const PrayerRow& entry = prayer.rows[i];
@@ -923,8 +1015,8 @@ void Renderer::DrawPanelContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush*
                               opacity * (entry.isNext ? 0.18f : 0.16f)));
         target->FillRoundedRectangle(Rounded(row, 5.0f), brush);
 
-        const float textAlpha = entry.isNext ? 1.0f : (entry.isPast ? 0.5f : 0.8f);
-        const Rect textArea{row.left + 9.0f, row.top + 1.0f, row.right - 9.0f, row.bottom - 1.0f};
+        const float textAlpha = entry.isNext ? 1.0f : (entry.isPast ? 0.74f : 1.0f);
+        const Rect textArea{row.left + 9.0f, row.top + 4.0f, row.right - 9.0f, row.bottom};
 
         brush->SetColor(ToD2D(entry.isNext ? theme.textPrimary : theme.textSecondary,
                               opacity * textAlpha));
@@ -952,55 +1044,60 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
     const Rect& shape = frame.layout.shape;
 
     // The title, and the page tabs under it.
-    const Rect header{shape.left + settings::kPadding, shape.top + 4.0f,
-                      shape.right - settings::kPadding - settings::kCloseSize,
-                      shape.top + settings::kHeaderHeight - 6.0f};
-    brush->SetColor(ToD2D(theme.textPrimary, 1.0f));
-    target->DrawTextW(L"SETTINGS", 8, titleFormat_.Get(), ToD2D(header), brush);
-
-    // A hairline between the title and the tabs, so they read as two bands.
-    brush->SetColor(ToD2D(theme.divider, 0.45f));
-    target->FillRectangle(
-        ToD2D(Rect{shape.left + settings::kPadding, shape.top + settings::kHeaderHeight - 1.0f,
-                   shape.right - settings::kPadding, shape.top + settings::kHeaderHeight}),
-        brush);
-
-    // The close button: a drawn cross, no font glyph, so it stays crisp.
-    {
-        const Rect& close = layout.close;
-        const float inset = close.Width() * 0.28f;
-        brush->SetColor(ToD2D(theme.textSecondary, 0.95f));
-        target->DrawLine(D2D1::Point2F(close.left + inset, close.top + inset),
-                         D2D1::Point2F(close.right - inset, close.bottom - inset), brush, 1.8f);
-        target->DrawLine(D2D1::Point2F(close.right - inset, close.top + inset),
-                         D2D1::Point2F(close.left + inset, close.bottom - inset), brush, 1.8f);
+    const Rect header{shape.left + settings::kPadding, shape.top, layout.close.left - 6.0f,
+                      shape.top + settings::kHeaderHeight};
+    brush->SetColor(ToD2D(theme.textPrimary));
+    DrawGear(target, brush, header.left + 10.0f, header.CenterY());
+    target->DrawTextW(L"Settings", 8, pillFormat_.Get(), ToD2D(header.Offset(27.0f, 0.0f)), brush);
+    const Rect hint{header.left + 90.0f, header.CenterY() - 8.0f,
+                    header.right - 4.0f, header.CenterY() + 10.0f};
+    const wchar_t* help = L"Tab to switch pages";
+    switch (model->CurrentTab()) {
+        case Tab::Sound: help = L"Try built-in voices in Demos"; break;
+        case Tab::Demos: help = L"Play to listen, Use to save"; break;
+        case Tab::Adhan: help = L"Minutes before each prayer"; break;
+        case Tab::Prayer: help = L"Times use your PC’s time zone"; break;
+        default: break;
     }
+    const auto status = frame.settingsStatus.empty() ? help : frame.settingsStatus.c_str();
+    brush->SetColor(ToD2D(theme.textSecondary));
+    target->DrawTextW(status, static_cast<UINT32>(std::wcslen(status)), captionRightFormat_.Get(),
+                      ToD2D(hint), brush);
+    const Rect& close = layout.close;
+    brush->SetColor(ToD2D(theme.controlFill));
+    target->FillRoundedRectangle(Rounded(close, 14.0f), brush);
+    const Rect cross = close.Inset(9.0f);
+    brush->SetColor(ToD2D(theme.textPrimary));
+    target->DrawLine(D2D1::Point2F(cross.left, cross.top),
+                     D2D1::Point2F(cross.right, cross.bottom), brush, 1.6f);
+    target->DrawLine(D2D1::Point2F(cross.right, cross.top),
+                     D2D1::Point2F(cross.left, cross.bottom), brush, 1.6f);
 
-    const int currentTab = static_cast<int>(model->CurrentTab());
+    const Rect tabs{layout.viewport.left, header.bottom, layout.viewport.right,
+                    header.bottom + settings::kTabHeight};
+    brush->SetColor(ToD2D(theme.controlFill));
+    target->FillRoundedRectangle(Rounded(tabs, 10.0f), brush);
     for (std::size_t index = 0; index < layout.tabs.size(); ++index) {
         const Rect& tab = layout.tabs[index];
-        const bool chosen = static_cast<int>(index) == currentTab;
+        const bool selected = index == static_cast<std::size_t>(model->CurrentTab());
+        if (selected) {
+            brush->SetColor(ToD2D(theme.accent, 0.22f));
+            target->FillRoundedRectangle(Rounded(tab.Inset(3.0f), 8.0f), brush);
+        }
         const wchar_t* title = TabTitle(static_cast<Tab>(index));
-        const Rect text{tab.left, tab.top + 6.0f, tab.right, tab.bottom - 4.0f};
-        brush->SetColor(ToD2D(chosen ? theme.textPrimary : theme.textSecondary,
-                              chosen ? 1.0f : 0.7f));
-        target->DrawTextW(title, static_cast<UINT32>(std::wcslen(title)), chipFormat_.Get(),
-                          ToD2D(text), brush);
-    }
-    // The bar under the chosen tab is as wide as its word, with round ends, so
-    // it marks the word rather than the whole column.
-    if (currentTab >= 0 && currentTab < static_cast<int>(layout.tabs.size())) {
-        const Rect& tab = layout.tabs[static_cast<std::size_t>(currentTab)];
-        const wchar_t* title = TabTitle(static_cast<Tab>(currentTab));
-        const TextRun run =
-            BuildRun(title, chipFormat_.Get(), DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
-        const float width = run.width > 0.0f ? run.width : tab.Width() * 0.5f;
-        const float left = tab.CenterX() - width * 0.5f;
-        brush->SetColor(ToD2D(theme.accent, 0.95f));
-        target->FillRoundedRectangle(
-            Rounded(Rect{left, tab.bottom - 3.0f, left + width, tab.bottom}, 1.5f), brush);
+        brush->SetColor(ToD2D(selected ? theme.textPrimary : theme.textSecondary));
+        target->DrawTextW(title, static_cast<UINT32>(std::wcslen(title)), actionFormat_.Get(),
+                          ToD2D(tab), brush);
     }
 
+    const auto button = [&](const Rect& rect, const std::wstring& text, bool active) {
+        brush->SetColor(active ? ToD2D(theme.accent, 0.22f) : ToD2D(theme.controlFill));
+        target->FillRoundedRectangle(Rounded(rect, 8.0f), brush);
+        brush->SetColor(ToD2D(theme.textPrimary));
+        target->DrawTextW(text.c_str(), static_cast<UINT32>(text.size()), actionFormat_.Get(),
+                          ToD2D(rect), brush);
+    };
+    target->PushAxisAlignedClip(ToD2D(layout.viewport), D2D1_ANTIALIAS_MODE_ALIASED);
     const std::vector<Row>& rows = model->Rows();
     for (std::size_t position = 0; position < layout.rows.size(); ++position) {
         const Rect& line = layout.rows[position];
@@ -1016,7 +1113,7 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                 brush->SetColor(ToD2D(theme.controlFill, 0.55f));
                 target->FillRoundedRectangle(Rounded(line, 7.0f), brush);
             } else if (rowIndex == frame.settingsHover) {
-                brush->SetColor(ToD2D(theme.controlFill, 0.32f));
+                brush->SetColor(ToD2D(theme.controlFill, 1.0f));
                 target->FillRoundedRectangle(Rounded(line, 7.0f), brush);
             }
         }
@@ -1037,10 +1134,11 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
         const float labelCenterY =
             row.note.empty() ? line.CenterY() : line.top + settings::kNoteTopLine;
         const Rect labelArea{line.left + 10.0f, labelCenterY - kTextHeight * 0.5f,
-                             layout.values[position].left, labelCenterY + kTextHeight * 0.5f};
+                             row.soundSlot >= -1 ? layout.tertiary[position].left - 6.0f
+                                                  : layout.values[position].left, labelCenterY + kTextHeight * 0.5f};
         brush->SetColor(ToD2D(theme.textPrimary, 0.92f * rowAlpha));
         const wchar_t* label = RowLabel(row.id);
-        target->DrawTextW(label, static_cast<UINT32>(std::wcslen(label)), captionFormat_.Get(),
+        target->DrawTextW(label, static_cast<UINT32>(std::wcslen(label)), pillFormat_.Get(),
                           ToD2D(labelArea), brush);
 
         const Rect& valueArea = layout.values[position];
@@ -1073,13 +1171,13 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                                      1.3f);
                 }
 
-                const bool on = row.value == "on";
+                const bool on = row.value == "on" || row.value == "light";
                 brush->SetColor(ToD2D(on ? theme.accent : theme.controlFill,
                                       (on ? 1.0f : 0.9f) * controlAlpha));
                 target->FillRoundedRectangle(Rounded(control, control.Height() * 0.5f), brush);
                 const float knobX = on ? control.right - control.Height() * 0.5f
                                        : control.left + control.Height() * 0.5f;
-                brush->SetColor(ToD2D(on ? theme.surfaceBottom : theme.textSecondary, 1.0f));
+                brush->SetColor(ToD2D(on ? theme.surfaceBottom : theme.textSecondary, controlAlpha));
                 target->FillEllipse(
                     D2D1::Ellipse(D2D1::Point2F(knobX, control.CenterY()),
                                   control.Height() * 0.5f - 3.0f, control.Height() * 0.5f - 3.0f),
@@ -1089,7 +1187,7 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
             case RowKind::Number:
             case RowKind::Time: {
                 const Rect& minus = layout.secondary[position];
-                brush->SetColor(ToD2D(theme.textSecondary, 0.85f));
+                brush->SetColor(ToD2D(theme.textSecondary, 0.85f * rowAlpha));
                 target->DrawLine(D2D1::Point2F(minus.left + 7.0f, minus.CenterY()),
                                  D2D1::Point2F(minus.right - 7.0f, minus.CenterY()), brush, 1.4f);
                 target->DrawLine(D2D1::Point2F(control.left + 7.0f, control.CenterY()),
@@ -1120,10 +1218,10 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                     target->FillRectangle(ToD2D(piece), brush);
                 }
 
-                const float position = frame.accentHue < 0.0
+                const float huePosition = frame.accentHue < 0.0
                                            ? 1.0f
                                            : static_cast<float>(frame.accentHue) / 360.0f;
-                const float knobX = control.left + control.Width() * position;
+                const float knobX = control.left + control.Width() * huePosition;
                 brush->SetColor(ToD2D(theme.textPrimary, 1.0f));
                 target->DrawEllipse(
                     D2D1::Ellipse(D2D1::Point2F(knobX, control.CenterY()), 5.0f, 5.0f), brush,
@@ -1147,6 +1245,7 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                                  brush, 1.4f);
                 break;
             }
+            case RowKind::Demo:
             case RowKind::Action: {
                 // A row whose button has its own word can still say what is
                 // chosen, in a column of its own between the row's word and the
@@ -1154,13 +1253,30 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                 // row and cut with an ellipsis where the column ends, so it never
                 // reaches the Auto button.
                 const Rect& reset = layout.secondary[position];
+                const bool playing = frame.previewId == row.id;
                 if (!row.note.empty()) {
                     // The name has a column of its own on the line below the
                     // buttons, left-aligned so every row starts in the same place
                     // and cut with an ellipsis where that column ends.
                     const Rect& area = layout.notes[position];
-                    const TextRun name =
-                        BuildTrimmedRun(row.note, captionFormat_.Get(), area.Width());
+                    const auto* demo = playing ? notify::FindDemo(row.id) : nullptr;
+                    std::wstring elapsed;
+                    if (demo && demo->seconds > 0) {
+                        const unsigned seconds = std::min(frame.previewSeconds, demo->seconds);
+                        elapsed = media::FormatDuration(seconds) + L" / " + media::FormatDuration(demo->seconds);
+                        const Rect bar{reset.left, line.bottom - 9, control.right, line.bottom - 6};
+                        brush->SetColor(ToD2D(theme.track));
+                        target->FillRoundedRectangle(Rounded(bar, 1.5f), brush);
+                        if (seconds > 0) {
+                            Rect fill = bar;
+                            fill.right = fill.left + bar.Width() * static_cast<float>(seconds) /
+                                static_cast<float>(demo->seconds);
+                            brush->SetColor(ToD2D(theme.accent));
+                            target->FillRoundedRectangle(Rounded(fill, 1.5f), brush);
+                        }
+                    }
+                    const TextRun name = BuildTrimmedRun(elapsed.empty() ? row.note : elapsed,
+                                                         captionFormat_.Get(), area.Width());
                     if (name.layout) {
                         DWRITE_TEXT_METRICS metrics{};
                         name.layout->GetMetrics(&metrics);
@@ -1170,17 +1286,16 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                             name.layout.Get(), brush);
                     }
                 }
-                if (reset.Width() > 0.0f && row.value == "chosen") {
-                    brush->SetColor(ToD2D(theme.controlFill, 0.5f));
-                    target->FillRoundedRectangle(Rounded(reset, 6.0f), brush);
-                    brush->SetColor(ToD2D(theme.textSecondary, 0.95f));
-                    target->DrawTextW(L"Auto", 4, captionFormat_.Get(), ToD2D(reset), brush);
+                if (row.kind == RowKind::Demo) {
+                    button(reset, playing ? L"Stop" : L"Play", playing);
+                } else if (row.soundSlot >= -1) {
+                    button(layout.tertiary[position], playing ? L"Stop" : L"Play", playing);
+                    if (row.value == "chosen") {
+                        button(reset, L"Auto", false);
+                    }
                 }
-                brush->SetColor(ToD2D(theme.controlFill, 0.9f));
-                target->FillRoundedRectangle(Rounded(control, 7.0f), brush);
-                brush->SetColor(ToD2D(theme.textPrimary, 0.95f));
-                target->DrawTextW(value.c_str(), static_cast<UINT32>(value.size()),
-                                  actionFormat_.Get(), ToD2D(control), brush);
+                button(control, playing && row.id == "testSound" ? L"Stop" : value,
+                       row.value == "selected" || (row.id == "testSound" && playing));
                 break;
             }
             case RowKind::Section:
@@ -1188,6 +1303,7 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
         }
     }
 
+    target->PopAxisAlignedClip();
     if (layout.showScrollbar) {
         brush->SetColor(ToD2D(theme.track, 0.7f));
         target->FillRoundedRectangle(Rounded(layout.scrollTrack, 1.5f), brush);
@@ -1359,8 +1475,8 @@ void Renderer::DrawMap(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
     target->FillRoundedRectangle(Rounded(layout.area, 10.0f), brush);
 
     const double spanLat = SpanLat(frame.map);
-    const double centerLon = frame.map.spanLon >= map::kMaxSpanLon - 0.5 ? 0.0 : frame.map.centerLon;
-    const double centerLat = frame.map.spanLon >= map::kMaxSpanLon - 0.5 ? 0.0 : frame.map.centerLat;
+    const double centerLon = CenterLon(frame.map);
+    const double centerLat = CenterLat(frame.map);
     const float scale = layout.area.Width() / static_cast<float>(frame.map.spanLon);
 
     Com<ID2D1Layer> layer;

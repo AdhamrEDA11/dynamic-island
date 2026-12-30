@@ -27,11 +27,8 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure -V
 
-      # The unit tests never touch Windows, so this step runs the built program
-      # itself and asks it to prove the parts that only exist on a desktop:
-      # the window, dragging with real input, the tray icon's pixels, the menu
-      # and the theme reaching the screen. Exit code 8 means the runner has no
-      # interactive desktop, which is reported rather than hidden.
+      # Input, drawing, tray and settings checks need an interactive desktop.
+      # Exit code 8 is reserved for runners without one.
       - name: Self test on a real desktop
         shell: pwsh
         run: |
@@ -67,9 +64,14 @@ jobs:
           New-Item -ItemType Directory -Force -Path build\previews | Out-Null
           build\bin\Release\DynamicIslandPreview.exe build\previews
 
-      # The portable build: unpack it and run, nothing to install. The folder is
-      # what the program expects - the executable, the licence, and a sounds
-      # folder with the note that says where adhan audio goes.
+      - name: Upload the standalone adhan recordings and attribution
+        uses: actions/upload-artifact@v7
+        with:
+          name: DynamicIsland-adhan-demos
+          path: assets/adhan/
+          if-no-files-found: error
+
+      # Keep opt-in voices separate from automatic matching in sounds/.
       - name: Package the portable build
         shell: pwsh
         run: |
@@ -81,10 +83,10 @@ jobs:
 
           Copy-Item "build\bin\Release\DynamicIsland.exe" $staging
           Copy-Item "LICENSE" $staging
+          Copy-Item "build\bin\Release\demos" $staging -Recurse
           Copy-Item "packaging\sounds-readme.txt" (Join-Path $staging "sounds\README.txt")
 
-          # The self test writes a tone into the sounds folder to prove the folder is
-          # read; that tone is not the user's adhan and does not belong in the ZIP.
+          # Older build trees may contain a silent self-test fixture.
           $sounds = "build\bin\Release\sounds"
           if (Test-Path $sounds) {
             Get-ChildItem $sounds -File |
@@ -95,6 +97,13 @@ jobs:
           $zip = "build\DynamicIsland-$version-win64-portable.zip"
           if (Test-Path $zip) { Remove-Item $zip }
           Compress-Archive -Path (Join-Path $staging "*") -DestinationPath $zip
+          Expand-Archive -Path $zip -DestinationPath "build\unpacked"
+          foreach ($asset in Get-ChildItem "assets\adhan" -File) {
+            $copy = Join-Path "build\unpacked\demos" $asset.Name
+            if ((Get-FileHash $copy).Hash -ne (Get-FileHash $asset.FullName).Hash) {
+              throw "Missing or changed portable demo asset $($asset.Name)"
+            }
+          }
           Write-Host "portable build: $((Get-Item $zip).Length) bytes"
 
       - name: Upload the portable build
@@ -135,13 +144,25 @@ jobs:
 
           $target = Join-Path $env:TEMP "di-install-check"
           if (Test-Path $target) { Remove-Item -Recurse -Force $target }
+          # Simulate an existing installation with the user's own audio.
+          New-Item -ItemType Directory -Force -Path "$target\sounds" | Out-Null
+          $personal = Join-Path $target "sounds\fajr.mp3"
+          Set-Content -LiteralPath $personal -Value "personal recording fixture"
+          $personalHash = (Get-FileHash $personal).Hash
           $install = Start-Process -FilePath $setup -PassThru -Wait -ArgumentList `
             "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=`"$target`""
           if ($install.ExitCode -ne 0) { throw "the installer exited with $($install.ExitCode)" }
+          if ((Get-FileHash $personal).Hash -ne $personalHash) { throw "the installer replaced user audio" }
 
           $exe = Join-Path $target "DynamicIsland.exe"
           if (-not (Test-Path $exe)) { throw "the program is not where the installer put it" }
           if (-not (Test-Path (Join-Path $target "unins000.exe"))) { throw "there is no uninstaller" }
+          foreach ($asset in Get-ChildItem "assets\adhan" -File) {
+            $copy = Join-Path "$target\demos" $asset.Name
+            if ((Get-FileHash $copy).Hash -ne (Get-FileHash $asset.FullName).Hash) {
+              throw "Missing or changed installed demo asset $($asset.Name)"
+            }
+          }
           $shortcut = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Dynamic Island\Dynamic Island.lnk"
           if (-not (Test-Path $shortcut)) { throw "there is no Start menu shortcut" }
           Write-Host "installed $((Get-Item $exe).Length) bytes to $target, with a Start menu shortcut"
@@ -156,6 +177,8 @@ jobs:
             Start-Sleep -Seconds 1
           }
           if (Test-Path $exe) { throw "the program survived the uninstall" }
+          if (Test-Path "$target\demos\*") { throw "the bundled demos survived uninstall" }
+          if ((Get-FileHash $personal).Hash -ne $personalHash) { throw "uninstall changed user audio" }
           Write-Host "the installer put everything in place and took it away again."
 
       - name: Upload the installer

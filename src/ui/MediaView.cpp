@@ -63,13 +63,19 @@ MediaView BuildMediaView(const media::MediaController& controller) {
     const std::vector<media::SessionState>& sessions = controller.Sessions();
     if (sessions.size() > 1) {
         const std::size_t shown = std::min(sessions.size(), kVisibleChips);
+        // The last chip cycles through overflow sessions. Each chip carries
+        // its own id so the last slot still controls exactly what it shows.
+        const auto current = static_cast<std::size_t>(selected - sessions.data());
+        const auto last = std::max(shown - 1, current);
         view.chips.reserve(shown);
         for (std::size_t i = 0; i < shown; ++i) {
-            SessionChip chip;
-            chip.appName = sessions[i].appName;
-            chip.playing = sessions[i].IsPlaying();
-            chip.selected = sessions[i].id == selected->id;
-            view.chips.push_back(std::move(chip));
+            const auto& session = sessions[i + 1 == shown ? last : i];
+            view.chips.push_back({session.appName, session.IsPlaying(), session.id == selected->id,
+                                  session.id});
+        }
+        if (sessions.size() > shown) {
+            const auto next = last + 1 < sessions.size() ? last + 1 : shown - 1;
+            view.nextHiddenId = sessions[next].id;
         }
         view.hiddenSessions = static_cast<int>(sessions.size() - shown);
     }

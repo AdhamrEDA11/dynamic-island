@@ -30,6 +30,9 @@ struct WindowSettings {
     int expandedHeight = 344;
     bool alwaysOnTop = true;
     WindowPosition position{};
+    bool classicPanel = false;
+    bool reduceMotion = false;
+    bool globalShortcut = false;
 
     bool operator==(const WindowSettings&) const = default;
 };
@@ -53,6 +56,9 @@ struct PrayerSettings {
                                                 // "one_seventh", "angle_based"
     double latitude = 30.0444;                  // Cairo, until the user says otherwise
     double longitude = 31.2357;
+    std::array<int, 6> corrections{};
+    bool fastingCountdown = false;
+    std::array<std::string, 3> recentCities{};
 
     bool operator==(const PrayerSettings&) const = default;
 };
@@ -83,10 +89,8 @@ struct AdhanSettings {
     std::string quietStart = "23:00";
     std::string quietEnd = "06:00";
     int volume = 100;  // percent
-    // The sound the user chose from inside the settings screen for every prayer,
-    // as a full path. Empty means automatic: the sounds folder next to the
-    // executable decides, by prayer name, which is what the program did before
-    // the screen could ask.
+    // A UTF-8 file path or portable demo key for all prayers. An empty string
+    // keeps automatic matching in the sounds folder beside the executable.
     std::string soundFile;
     // A sound for one prayer, in the engine's order, which wins over the one
     // above. Empty means "use the sound for every prayer".
@@ -115,6 +119,9 @@ struct Settings {
 };
 
 Settings Defaults();
+
+// Keep diagnostics independent of the user's Windows ANSI code page.
+std::string PathForLog(const std::filesystem::path& path);
 
 // %APPDATA%\DynamicIsland\config.json
 std::filesystem::path DefaultConfigPath();

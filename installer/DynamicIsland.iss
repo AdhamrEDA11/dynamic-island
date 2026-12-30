@@ -59,9 +59,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#BinaryDir}\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
-; Adhan audio is not shipped in the repository; a build that has a sounds folder
-; next to the executable carries it into the installation.
-Source: "{#BinaryDir}\sounds\*"; DestDir: "{app}\sounds"; Excludes: "self-test.wav"; Flags: skipifsourcedoesntexist ignoreversion recursesubdirs
+Source: "{#BinaryDir}\demos\*"; DestDir: "{app}\demos"; Flags: ignoreversion
+Source: "..\packaging\sounds-readme.txt"; DestDir: "{app}\sounds"; DestName: "README.txt"; Flags: onlyifdoesntexist
+; Keep user-supplied recordings separate from the opt-in demos.
+Source: "{#BinaryDir}\sounds\*"; DestDir: "{app}\sounds"; Excludes: "self-test.wav"; Flags: skipifsourcedoesntexist onlyifdoesntexist recursesubdirs
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"; AppUserModelID: "{#AppUserModelId}"

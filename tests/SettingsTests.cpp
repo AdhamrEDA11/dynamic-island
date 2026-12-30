@@ -112,6 +112,60 @@ TEST_CASE("the prayer block survives a round-trip and a bad value", "[settings]"
     CHECK(patched.settings.prayer.latitude == Approx(di::config::Defaults().prayer.latitude));
 }
 
+TEST_CASE("invalid settings cannot corrupt neighboring prayer choices", "[settings]") {
+    TempDir directory;
+    const auto path = directory.file("config.json");
+    WriteAll(path, R"({
+        "window": {"expandedWidth": 1e80},
+        "theme": {"accentHue": 721.5},
+        "prayer": {"latitude": 92, "longitude": -35.5},
+        "adhan": {
+            "volume": -3,
+            "minutesBefore": [-1, 10, 1e90, 90, 2147483647, 5],
+            "perPrayer": [false, false, "oops", false],
+            "soundFile": "old.wav\u0000new.wav",
+            "prayerSounds": ["demo:malmo-fajr", null, "demo:aaqib-azeez", "bad\u0000.mp3"]
+        }
+    })");
+    const auto loaded = di::config::Load(path);
+    REQUIRE(loaded.status == di::config::LoadStatus::Loaded);
+    const auto& settings = loaded.settings;
+    CHECK(settings.window.expandedWidth == di::config::Defaults().window.expandedWidth);
+    CHECK(settings.theme.accentHue == Approx(1.5));
+    CHECK(settings.prayer.latitude == Approx(di::config::Defaults().prayer.latitude));
+    CHECK(settings.prayer.longitude == Approx(-35.5));
+    CHECK(settings.adhan.volume == 0);
+    const std::array<int, 6> leads{0, 10, 0, 90, 0, 5};
+    CHECK(settings.adhan.minutesBefore == leads);
+    CHECK_FALSE(settings.adhan.perPrayer[0]);
+    CHECK(settings.adhan.perPrayer[2]);
+    CHECK_FALSE(settings.adhan.perPrayer[3]);
+    CHECK(settings.adhan.prayerSounds[0] == "demo:malmo-fajr");
+    CHECK(settings.adhan.prayerSounds[1].empty());
+    CHECK(settings.adhan.prayerSounds[2] == "demo:aaqib-azeez");
+    CHECK(settings.adhan.prayerSounds[3].empty());
+    CHECK(settings.adhan.soundFile.empty());
+}
+
+TEST_CASE("Unicode paths survive saving, logging and a failed replacement", "[settings]") {
+    TempDir directory;
+    const auto path = directory.file("preferences") / L"الأذان 音声.json";
+    REQUIRE(di::config::Save(di::config::Defaults(), path));
+    CHECK(di::config::PathForLog(path.filename()) == "الأذان 音声.json");
+    const auto original = ReadAll(path);
+    REQUIRE_FALSE(original.empty());
+    // A directory in the way of the staging file prevents any new write.
+    auto temporary = path;
+    temporary += ".tmp";
+    REQUIRE(std::filesystem::create_directory(temporary));
+    auto changed = di::config::Defaults();
+    changed.adhan.volume = 35;
+    std::string error;
+    CHECK_FALSE(di::config::Save(changed, path, &error));
+    CHECK(error.find("الأذان 音声.json") != std::string::npos);
+    CHECK(ReadAll(path) == original);
+}
+
 TEST_CASE("settings survive a save and load round-trip", "[settings]") {
     TempDir directory;
     const std::filesystem::path path = directory.file("config.json");
@@ -334,4 +388,36 @@ TEST_CASE("log level names parse, and anything else falls back to info", "[loggi
     CHECK(ParseLogLevel("error") == LogLevel::Error);
     CHECK(ParseLogLevel("") == LogLevel::Info);
     CHECK(ParseLogLevel("verbose") == LogLevel::Info);
+}
+
+TEST_CASE("portable voice keys and custom files survive a settings round trip", "[settings][demos]") {
+    TempDir directory;
+    const auto path = directory.file("config.json");
+    auto settings = di::config::Defaults();
+    settings.adhan.soundFile = "demo:aaqib-azeez";
+    settings.adhan.prayerSounds[0] = "demo:malmo-fajr";
+    settings.adhan.prayerSounds[3] = R"(D:\My calls\Asr.wav)";
+    REQUIRE(di::config::Save(settings, path));
+    const auto saved = di::config::Load(path);
+    REQUIRE(saved.status == di::config::LoadStatus::Loaded);
+    CHECK(saved.settings == settings);
+}
+
+TEST_CASE("existing preferences upgrade to dashboard controls and keep clock corrections", "[settings]") {
+    TempDir dir;
+    auto path = dir.file("config.json");
+    WriteAll(path, R"({"schemaVersion":6,"prayer":{"corrections":[-99,0,1,2,3,99]}})");
+    auto settings = di::config::Load(path).settings;
+    CHECK_FALSE(settings.window.globalShortcut);
+    CHECK_FALSE(settings.window.classicPanel);
+    CHECK_FALSE(settings.prayer.fastingCountdown);
+    settings.prayer.fastingCountdown = true;
+    CHECK(settings.prayer.corrections.front() == -30);
+    CHECK(settings.prayer.corrections.back() == 30);
+    settings.prayer.recentCities = {"Riyadh", "London", "Cairo"};
+    settings.window.classicPanel = true;
+    settings.window.reduceMotion = true;
+    settings.window.globalShortcut = true;
+    REQUIRE(di::config::Save(settings, path));
+    CHECK(di::config::Load(path).settings == settings);
 }

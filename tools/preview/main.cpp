@@ -44,19 +44,27 @@ struct PreviewCase {
     bool timeline;   // whether those sessions report a seekable timeline
     bool brokenArtwork;  // hand the renderer artwork bytes that will not decode
     bool lightTheme;     // the light surface instead of the dark one
-    const char* skin = nullptr;  // a named surface, or the default one
+    const char* skin = nullptr;
+    double hour = -1;  // Set for the daily dashboard
+    bool fasting = false;
 };
 
 // The panel is drawn with one, two and three sessions so the switcher, the
 // single-session layout and the awkward cases can be looked at side by side.
 constexpr PreviewCase kCases[] = {
+    {L"home", 1, 1.5f, 3, true, false, false, nullptr, 10.7},
+    {L"morning", 1, 2, 0, false, false, true, nullptr, 6.3},
+    {L"evening", 1, 2, 0, false, false, false, nullptr, 16.5, true},
+    {L"night", 1, 1.5f, 1, true, false, false, nullptr, 21.5},
     {L"pill-100", 0.0f, 1.0f, 0, false, false},
+    {L"idle", 1.0f, 1.0f, 0, false, false},
     {L"panel-100", 1.0f, 1.0f, 1, true, false},
     {L"opening-100", 0.55f, 1.0f, 0, false, false},
     {L"pill-150", 0.0f, 1.5f, 0, false, false},
     {L"panel-150", 1.0f, 1.5f, 1, true, false},
     {L"sessions-two", 1.0f, 1.0f, 2, true, false},
     {L"sessions-three", 1.0f, 1.0f, 3, true, false},
+    {L"sessions-overflow", 1.0f, 1.5f, 4, true, false},
     {L"sessions-three-150", 1.0f, 1.5f, 3, true, false},
     {L"no-timeline", 1.0f, 1.0f, 1, false, false},
     {L"artwork-broken", 1.0f, 1.0f, 1, true, true, false},
@@ -263,6 +271,7 @@ constexpr SampleSession kSamples[] = {
      false, 0.0, 0.0, false, 2},
     {"vlc", L"VLC", L"Blade Runner 2049", L"Hans Zimmer",
      L"Original Motion Picture Soundtrack", true, 723.0, 2671.0, true, 3},
+    {"radio", L"Radio", L"News", L"", L"", false, 0.0, 0.0, false, 0},
 };
 
 // A cover the preview can really draw: a gradient with a light and a printed
@@ -387,7 +396,7 @@ void SetupMedia(const PreviewCase& preview, IWICImagingFactory* imaging,
 // Renders one case into a fresh bitmap and writes both the transparent image and
 // the composed one.
 bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
-                const di::ui::Metrics& metrics, const PreviewCase& preview,
+                di::ui::Metrics metrics, const PreviewCase& preview,
                 const std::wstring& directory) {
     // Each case picks its own look, so a palette that reads badly shows up here.
     di::ui::ThemeRequest themeRequest;
@@ -398,6 +407,10 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     // install looks like rather than the Windows blue.
     themeRequest.accentHue = di::config::Defaults().theme.accentHue;
     const di::ui::Theme theme = di::platform::ThemeForSystem(themeRequest);
+    if (preview.hour >= 0) {
+        metrics.expandedHeight = di::ui::HomeHeight(preview.sessions > 0, preview.timeline,
+                                                   preview.sessions > 1, preview.fasting);
+    }
     const float scale = preview.scale;
     const unsigned int dpi = static_cast<unsigned int>(std::lround(96.0f * scale));
 
@@ -435,6 +448,27 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     di::ui::Frame frame;
     frame.layout = di::ui::ComputeIslandLayout(metrics, preview.progress);
     frame.theme = theme;
+    auto prayer = di::ui::SamplePrayerView();
+    frame.prayer = &prayer;
+    if (preview.hour >= 0) {
+        using namespace std::chrono;
+        const sys_days date = 2026y/December/25;
+        const auto week = di::prayer::PlanWeek(date, {}, {}, {});
+        frame.dashboard = true;
+        frame.daily.place = L"Cairo";
+        frame.daily.date = di::prayer::DateLabel(date);
+        frame.daily.audio = L"Mute 1 hr";
+        frame.daily.sky = di::ui::SkyFor(week.days[0], preview.hour);
+        frame.daily.showFast = preview.fasting;
+        if (preview.fasting) {
+            frame.daily.fast = di::prayer::FastingAt(week.days[0], week.days[0],
+                                                      week.days[1], preview.hour);
+        }
+        prayer = di::ui::BuildPrayerView(week.days[0], week.days[1], {}, preview.hour);
+    }
+    frame.skinKey = themeRequest.skin;
+    frame.lightSurface = themeRequest.light;
+    frame.accentHue = themeRequest.accentHue;
     frame.hovered = preview.progress > 0.99f;
     frame.media = di::ui::BuildMediaView(controller);
 
@@ -482,6 +516,7 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
 
     di::ui::Frame frame;
     frame.theme = theme;
+    frame.accentHue = request.accentHue;
     frame.settingsOpen = true;
     frame.settings = &model;
     frame.settingsFocus = model.Focus();
@@ -542,6 +577,25 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
         return drawFrame(frame, name);
     };
 
+    {
+        using namespace std::chrono;
+        di::ui::ToolView tool;
+        tool.method = di::prayer::EgyptianGeneralAuthority().name;
+        tool.week = di::prayer::PlanWeek(2026y/December/25, {}, {}, {});
+        tool.cities = di::prayer::FindCities(L"");
+        auto toolFrame = frame;
+        toolFrame.layout.shape.bottom = 414;
+        toolFrame.tool = &tool;
+        tool.page = di::ui::Tool::Week;
+        if (!drawFrame(toolFrame, L"preview-week")) return false;
+        tool.page = di::ui::Tool::Cities;
+        if (!drawFrame(toolFrame, L"preview-cities")) return false;
+        tool.page = di::ui::Tool::Qibla;
+        if (!drawFrame(toolFrame, L"preview-qibla")) return false;
+        tool.page = di::ui::Tool::Shortcuts;
+        if (!drawFrame(toolFrame, L"preview-shortcuts")) return false;
+    }
+
     // Every page, so a page that does not fit or a row that overflows shows up
     // in CI rather than on the user's screen.
     for (int page = 0; page < di::ui::kTabCount; ++page) {
@@ -562,6 +616,17 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     di::ui::SettingsModel chosen(withSound);
     if (!renderPage(chosen, static_cast<int>(di::ui::Tab::Sound),
                     L"preview-settings-3-chosen")) {
+        return false;
+    }
+
+    di::config::Settings demos = di::config::Defaults();
+    demos.adhan.soundFile = "demo:aaqib-azeez";
+    di::ui::SettingsModel demoModel(demos);
+    frame.previewId = "demo:shalqar";
+    frame.previewSeconds = 49;
+    request.light = true;
+    frame.theme = di::ui::ThemeFor(request);
+    if (!renderPage(demoModel, static_cast<int>(di::ui::Tab::Demos), L"preview-demos-light")) {
         return false;
     }
 

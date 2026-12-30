@@ -13,6 +13,7 @@ struct SessionChip {
     std::wstring appName;
     bool playing = false;
     bool selected = false;
+    std::string id;
 };
 
 // Everything the panel's media block draws, already resolved to text.
@@ -43,6 +44,7 @@ struct MediaView {
     // block.
     std::vector<SessionChip> chips;
     int hiddenSessions = 0;
+    std::string nextHiddenId;
 };
 
 // How many sessions the switcher shows before it starts counting the rest.

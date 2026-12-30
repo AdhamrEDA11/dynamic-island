@@ -13,6 +13,7 @@
 #include <system_error>
 #include <vector>
 
+#include "notify/DemoSounds.h"
 #include "notify/Reminders.h"
 #include "notify/SoundFiles.h"
 #include "prayer/PrayerSchedule.h"
@@ -24,6 +25,22 @@ using di::notify::Event;
 using di::notify::Schedule;
 using di::notify::Settings;
 using di::prayer::Prayer;
+
+TEST_CASE("the next wake follows the clock, silent tiles and early alerts", "[reminders]") {
+    Schedule clock;
+    Settings settings;
+    const di::prayer::Day day{5.005, 6.005, 12, 15, 18, 21};
+    settings.minutesBefore[0] = 5;
+    clock.SetDay(20261222, day, day, settings);
+    CHECK(clock.NextWakeMilliseconds(10.0) == 60016);
+    CHECK(clock.NextWakeMilliseconds(5.0 - 5.0 / 60) == Approx(18016).margin(1));
+    CHECK(clock.NextWakeMilliseconds(6.0) == Approx(18016).margin(1));
+    CHECK(clock.NextWakeMilliseconds(24.0 - 0.25 / 3600) == Approx(266).margin(1));
+    settings.enabled = false;
+    clock.SetDay(20261222, day, day, settings);
+    CHECK(clock.NextWakeMilliseconds(5.0 - 5.0 / 60) == Approx(60016).margin(1));
+    CHECK(clock.NextWakeMilliseconds(5.0) == Approx(18016).margin(1));
+}
 
 di::prayer::Settings Cairo(double utcOffset) {
     di::prayer::Settings settings;
@@ -87,7 +104,13 @@ TEST_CASE("the early reminder fires before the prayer, once", "[reminders]") {
     REQUIRE(early.size() == 1);
     CHECK(early.front().prayer == Prayer::Dhuhr);
     CHECK(early.front().isBefore);
-    CHECK(early.front().isBefore);
+    CHECK(early.front().minutesUntilPrayer == 15);
+
+    Schedule asleep = CairoSchedule(settings);
+    // Exactly two minutes late, measured from the unrounded schedule.
+    const auto delayed = asleep.Take(early.front().prayerTime - 13.0 / 60.0);
+    REQUIRE(delayed.size() == 1);
+    CHECK(delayed.front().minutesUntilPrayer == 13);
 
     // The prayer itself still fires at its own time.
     const std::vector<Event> atPrayer = schedule.Take(11.0 + 55.0 / 60.0);
@@ -205,6 +228,8 @@ TEST_CASE("the sound for a prayer is picked by name, then as the only file", "[r
 
     const std::vector<std::wstring> one{L"C:\\island\\sounds\\adhan.mp3"};
     CHECK(ChooseSoundFile(one, Prayer::Dhuhr) == L"C:\\island\\sounds\\adhan.mp3");
+    CHECK(di::notify::ChooseSharedSound(many, {}).empty());
+    CHECK(di::notify::ChooseSharedSound(one, {}) == one.front());
 
     CHECK(ChooseSoundFile({}, Prayer::Fajr).empty());
 
@@ -277,6 +302,7 @@ TEST_CASE("a prayer's own sound wins over the one chosen for every prayer", "[re
           fajrFile.wstring());
     // A prayer with no file of its own takes the one chosen for every prayer.
     CHECK(ChooseSoundFile(many, Prayer::Dhuhr, {}, everyFile.wstring()) == everyFile.wstring());
+    CHECK(di::notify::ChooseSharedSound(many, everyFile.wstring()) == everyFile.wstring());
     // Neither: the folder's own rule still applies.
     CHECK(ChooseSoundFile(many, Prayer::Isha, {}, {}) == L"C:\\island\\sounds\\isha.wav");
     // Two files in the folder and no choice: no guess for a prayer that has no
@@ -330,4 +356,152 @@ TEST_CASE("quiet hours read from the settings file", "[reminders]") {
     CHECK(quiet.Contains(2 * 60));
     CHECK_FALSE(quiet.Contains(12 * 60));
     CHECK_FALSE(quiet.Contains(6 * 60));
+}
+
+TEST_CASE("demo IDs follow a portable copy and never escape the catalog", "[reminders]") {
+    using di::notify::ResolveSound;
+    const auto folder = std::filesystem::temp_directory_path() / "relocated" / "demos";
+    for (const auto& demo : di::notify::kDemoSounds) {
+        CHECK(ResolveSound(demo.key, folder) == (folder / demo.file).wstring());
+        CHECK(ResolveSound(demo.key, {}).empty());
+        CHECK(di::notify::IsSupportedSoundFile(demo.file));
+    }
+    CHECK(ResolveSound("demo:../other.mp3", folder).empty());
+    CHECK(ResolveSound("chosen.wav", folder) == L"chosen.wav");
+    CHECK(di::notify::ChooseSoundFile({L"local.wav"}, Prayer::Fajr, {},
+          ResolveSound("demo:aaqib-azeez", folder)) == L"local.wav");
+}
+
+TEST_CASE("the grace window crosses midnight without firing tomorrow evening early", "[reminders]") {
+    Settings settings;
+    settings.perPrayer.fill(false);
+    settings.perPrayer[5] = true;
+    di::prayer::Day late{};
+    late.isha = 23.0 + 59.0 / 60.0;
+    const double midnight = 0.5 / 60.0;
+
+    Schedule schedule;
+    schedule.SetDay(20261231, late, late, settings);
+    CHECK(schedule.Take(midnight).empty());
+    REQUIRE(CountFor(schedule.Take(late.isha), Prayer::Isha) == 1);
+    schedule.SetDay(20270101, late, late, settings);
+    CHECK(schedule.Take(midnight).empty());
+    CHECK_FALSE(schedule.Fired(Prayer::Isha, false));
+    CHECK(CountFor(schedule.Take(late.isha), Prayer::Isha) == 1);
+
+    Schedule asleep;
+    asleep.SetDay(20261231, late, late, settings);
+    asleep.SetDay(20270101, late, late, settings);
+    CHECK(CountFor(asleep.Take(midnight), Prayer::Isha) == 1);
+    CHECK(asleep.Take(midnight).empty());
+    CHECK(CountFor(asleep.Take(late.isha), Prayer::Isha) == 1);
+}
+
+TEST_CASE("a lead reminder before midnight belongs to tomorrow's prayer", "[reminders]") {
+    Settings settings;
+    settings.perPrayer.fill(false);
+    settings.perPrayer[0] = true;
+    settings.minutesBefore[0] = 15;
+    di::prayer::Day today{}, tomorrow{};
+    today.fajr = 0.1;
+    tomorrow.fajr = 14.0 / 60.0;
+    Schedule schedule;
+    schedule.SetDay(20280228, today, tomorrow, settings);
+    REQUIRE(CountFor(schedule.Take(today.fajr), Prayer::Fajr) == 1);
+    CHECK(schedule.NextDueAfter(23.0) == Approx(24.0 - 1.0 / 60.0));
+    CHECK(schedule.Take(23.85).empty());
+    const auto early = schedule.Take(23.99);
+    REQUIRE(early.size() == 1);
+    CHECK(early[0].isBefore);
+    CHECK(schedule.NextDueAfter(23.99) == Approx(tomorrow.fajr));
+    schedule.SetDay(20280229, tomorrow, today, settings);
+    CHECK(schedule.Take(0.0).empty());
+    CHECK(CountFor(schedule.Take(tomorrow.fajr), Prayer::Fajr) == 1);
+}
+
+TEST_CASE("a late wakeup announces a due prayer only once even with a short lead", "[reminders]") {
+    Settings settings;
+    settings.minutesBefore[0] = 1;
+    di::prayer::Day day{5, 6, 12, 16, 18, 20};
+    Schedule schedule;
+    schedule.SetDay(20270101, day, day, settings);
+    const auto due = schedule.Take(5.0);
+    REQUIRE(due.size() == 1);
+    CHECK_FALSE(due.front().isBefore);
+    CHECK(schedule.Take(5.005).empty());
+}
+
+TEST_CASE("the same audio rules apply at start and during playback", "[reminders]") {
+    Settings settings;
+    settings.quiet = {true, 23 * 60, 6 * 60};
+    CHECK(settings.AllowsAudio(Prayer::Isha, 22.999));
+    CHECK_FALSE(settings.AllowsAudio(Prayer::Isha, 23.0));
+    CHECK_FALSE(settings.AllowsAudio(Prayer::Fajr, 5.999));
+    CHECK(settings.AllowsAudio(Prayer::Fajr, 6.0));
+    CHECK_FALSE(settings.AllowsAudio(Prayer::Sunrise, 6.0));
+    settings.sound = false;
+    CHECK_FALSE(settings.AllowsAudio(Prayer::Fajr, 6.0));
+    settings.sound = true;
+    settings.silentMode = true;
+    CHECK_FALSE(settings.AllowsAudio(Prayer::Fajr, 6.0));
+    settings.silentMode = false;
+    settings.enabled = false;
+    CHECK_FALSE(settings.AllowsAudio(Prayer::Fajr, 6.0));
+}
+
+TEST_CASE("an early reminder can cross a daylight saving gap", "[reminders]") {
+    using namespace std::chrono;
+    const sys_days date = 2027y/March/28;
+    const auto shift = [=](sys_seconds utc) { return utc < date + hours{2} ? 0.0 : 1.0; };
+    const di::prayer::Day day{3.25, 6, 12, 15, 17, 19};
+    Settings alerts;
+    alerts.minutesBefore[0] = 30;
+    alerts.quiet = {true, 0, 120};
+    Schedule schedule;
+    schedule.SetDay(20270328, day, day, alerts, {date, 0, shift});
+    CHECK(schedule.NextDueAfter(1) == Approx(1.75));
+    auto early = schedule.Take(1.75);
+    REQUIRE(early.size() == 1);
+    CHECK(early.front().minutesUntilPrayer == 30);
+    CHECK(early.front().silent);
+    CHECK(early.front().prayerTime == Approx(3.25));
+    schedule.SetDay(20270328, day, day, alerts, {date, 1, shift});
+    const auto due = schedule.Take(3.25);
+    REQUIRE(due.size() == 1);
+    CHECK_FALSE(due.front().isBefore);
+    CHECK_FALSE(due.front().silent);
+}
+
+TEST_CASE("a full day's lead can cross two midnights in spring", "[reminders]") {
+    using namespace std::chrono;
+    const sys_days date = 2027y/March/27;
+    const auto shift = [=](sys_seconds utc) { return utc < date + hours{26} ? 0.0 : 1.0; };
+    const di::prayer::Day day{5, 6, 12, 15, 17, 0.25};
+    Settings alerts;
+    alerts.minutesBefore[5] = 1440;
+    Schedule schedule;
+    schedule.SetDay(20270327, day, day, alerts, {date, 0, shift}, &day);
+    CHECK(schedule.NextDueAfter(21) == Approx(23.25));
+    const auto early = schedule.Take(23.25);
+    REQUIRE(early.size() == 1);
+    CHECK(early.front().prayer == Prayer::Isha);
+    CHECK(early.front().minutesUntilPrayer == 1440);
+    schedule.SetDay(20270328, day, day, alerts, {date + days{1}, 0, shift}, &day);
+    CHECK(schedule.Take(0.25).size() == 1);
+    schedule.SetDay(20270329, day, day, alerts, {date + days{2}, 1, shift}, &day);
+    CHECK(schedule.Fired(Prayer::Isha, true));
+}
+
+TEST_CASE("an alert in the second repeated hour cannot fire in the first", "[reminders]") {
+    using namespace std::chrono;
+    const sys_days date = 2027y/October/31;
+    const auto shift = [=](sys_seconds utc) { return utc < date + hours{2} ? 1.0 : 0.0; };
+    di::prayer::Day day{2.25, 6, 12, 15, 17, 19};
+    day.offsets.emplace().fill(0);
+    Schedule schedule;
+    schedule.SetDay(20271031, day, day, {}, {date, 1, shift});
+    CHECK(schedule.Take(2.25).empty());
+    schedule.SetDay(20271031, day, day, {}, {date, 0, shift});
+    REQUIRE(schedule.Take(2.25).size() == 1);
+    CHECK(schedule.Take(2.26).empty());
 }

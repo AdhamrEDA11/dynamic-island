@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+#include <optional>
 #include <string>
 
 namespace di::media {
@@ -20,10 +22,17 @@ struct Timeline {
     bool present = false;
     double positionSeconds = 0.0;
     double durationSeconds = 0.0;
+    std::int64_t startTicks = 0;
+    bool positionEnabled = true;
+
+    // WinRT uses absolute 100 ns ticks. The panel always starts at zero.
+    static Timeline FromTicks(std::int64_t start, std::int64_t end, std::int64_t position,
+                              bool enabled);
+    std::optional<std::int64_t> SeekTicks(double seconds) const;
 
     // A seek needs a timeline with a real length; a live stream reports a
     // position but no end.
-    bool Seekable() const { return present && durationSeconds > 0.0; }
+    bool Seekable() const;
 
     // 0..1 through the track, clamped, and 0 when there is nothing to measure.
     float Progress() const;
@@ -44,9 +53,8 @@ struct Track {
 // Deliberately plain data: the WinRT layer fills it, the fakes in the tests fill
 // it, and everything above this point works the same either way.
 struct SessionState {
-    // Stable identifier from the source. The WinRT layer uses the app's user
-    // model id plus the session's own identity, so the same app coming back
-    // keeps its identity and two tabs of one browser stay apart.
+    // Stable for the lifetime of one session. A reopened player gets a fresh
+    // id so a delayed press cannot be delivered to a different tab.
     std::string id;
 
     // "Spotify", "Microsoft Edge". Shown in the switcher and next to the title.

@@ -1,5 +1,7 @@
 #include "ui/SettingsView.h"
 
+#include "notify/DemoSounds.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -34,7 +36,7 @@ SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, fl
                         window.right - settings::kPadding,
                         window.top + (settings::kHeaderHeight + settings::kCloseSize) * 0.5f};
 
-    // The four pages, evenly spread across the width, with a bar under the one
+    // The pages, evenly spread across the width, with a bar under the one
     // that is showing.
     const float tabWidth = (window.Width() - 2.0f * settings::kPadding) / kTabCount;
     const float tabTop = window.top + settings::kHeaderHeight;
@@ -51,7 +53,7 @@ SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, fl
     }
 
     layout.viewport = Rect{window.left + settings::kPadding,
-                           tabTop + settings::kTabHeight,
+                           tabTop + settings::kTabHeight + 10.0f,
                            window.right - settings::kPadding,
                            window.bottom - settings::kPadding};
 
@@ -125,6 +127,14 @@ SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, fl
                 layout.controls[position] =
                     Rect{line.right - 20.0f, middle - 10.0f, line.right, middle + 10.0f};
                 break;
+            case RowKind::Demo: {
+                const float right = line.right - 4.0f;
+                layout.controls[position] = Rect{right - 72.0f, middle - 15.0f, right, middle + 15.0f};
+                layout.secondary[position] = layout.controls[position].Offset(-80.0f, 0.0f);
+                layout.notes[position] = Rect{line.left + settings::kNoteInset, middle,
+                                               line.right - 166.0f, line.bottom - 5.0f};
+                break;
+            }
             case RowKind::Action: {
                 // A row that names a file puts its label and buttons on the first
                 // line and gives the name the whole width of the second, so the
@@ -146,6 +156,9 @@ SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, fl
                         layout.controls[position].bottom};
                 }
                 if (!row.note.empty()) {
+                    const Rect& reset = layout.secondary[position];
+                    layout.tertiary[position] = Rect{reset.left - 58.0f, reset.top,
+                                                      reset.left - 8.0f, reset.bottom};
                     // One column for the name, the same on every row: from the
                     // row's own inset to its right edge, on the line below the
                     // buttons.
@@ -185,6 +198,35 @@ float ClampScroll(float scroll, const SettingsLayout& layout) {
     return std::clamp(scroll, 0.0f, layout.maxScroll);
 }
 
+float RevealRow(float scroll, const SettingsLayout& layout, int modelRow) {
+    const auto it = std::find(layout.rowIndices.begin(), layout.rowIndices.end(), modelRow);
+    const float offset = ClampScroll(scroll, layout);
+    if (it == layout.rowIndices.end()) {
+        return offset;
+    }
+    const Rect& line = layout.rows[static_cast<std::size_t>(it - layout.rowIndices.begin())];
+    const float delta = std::min(0.0f, line.top - layout.viewport.top) +
+                        std::max(0.0f, line.bottom - layout.viewport.bottom);
+    // Fractional DPI can leave a sub-pixel difference at the viewport edge.
+    return std::abs(delta) < 0.001f ? offset : ClampScroll(offset + delta, layout);
+}
+
+void FocusAfterScroll(SettingsModel& model, const SettingsLayout& layout) {
+    const int previous = model.Focus();
+    int nearest = static_cast<int>(model.Rows().size()) + 1;
+    for (std::size_t i = 0; i < layout.rows.size(); ++i) {
+        const Rect& row = layout.rows[i];
+        if (row.top < layout.viewport.top || row.bottom > layout.viewport.bottom) {
+            continue;
+        }
+        const int index = layout.rowIndices[i];
+        const int distance = std::abs(index - previous);
+        if (distance < nearest && model.FocusRow(index)) {
+            nearest = distance;
+        }
+    }
+}
+
 SettingsHit HitTestSettings(const SettingsLayout& layout, Point point) {
     SettingsHit hit;
     if (Contains(layout.close, point)) {
@@ -210,8 +252,9 @@ SettingsHit HitTestSettings(const SettingsLayout& layout, Point point) {
             continue;
         }
         hit.row = layout.rowIndices[position];
-        hit.onControl =
-            position < layout.controls.size() && Contains(layout.controls[position], point);
+        const Rect& control = layout.controls[position];
+        const bool slider = control.Width() >= settings::kSliderWidth - 0.5f;
+        hit.onControl = slider ? Contains(control.Expanded(8.0f), point) : Contains(control, point);
         hit.onSecondary =
             position < layout.secondary.size() && Contains(layout.secondary[position], point);
         hit.onTertiary =
@@ -228,42 +271,65 @@ SettingsHit HitTestSettings(const SettingsLayout& layout, Point point) {
 }
 
 const wchar_t* RowLabel(const std::string& id) {
+    if (const auto* demo = notify::FindDemo(id)) {
+        return demo->title;
+    }
     struct LabelEntry {
         const char* id;
         const wchar_t* label;
     };
     static constexpr LabelEntry kLabels[] = {
-        {"skin", L"SURFACE"},
-        {"surface", L"LIGHT SURFACE"},
-        {"accent", L"ACCENT"},
-        {"method", L"CALCULATION"},
-        {"asr", L"ASR SCHOOL"},
-        {"highLatitude", L"HIGH LATITUDE"},
-        {"latitude", L"LATITUDE"},
-        {"longitude", L"LONGITUDE"},
-        {"pickOnMap", L"PICK ON MAP"},
-        {"adhanEnabled", L"REMINDERS"},
-        {"prayer0", L"FAJR"},
-        {"prayer1", L"SUNRISE"},
-        {"prayer2", L"DHUHR"},
-        {"prayer3", L"ASR"},
-        {"prayer4", L"MAGHRIB"},
-        {"prayer5", L"ISHA"},
-        {"volume", L"VOLUME"},
-        {"quietHours", L"QUIET HOURS"},
-        {"quietStart", L"QUIET FROM"},
-        {"quietEnd", L"QUIET UNTIL"},
-        {"adhanSound", L"ALL PRAYERS"},
-        {"sound0", L"FAJR"},
-        {"sound1", L"SUNRISE"},
-        {"sound2", L"DHUHR"},
-        {"sound3", L"ASR"},
-        {"sound4", L"MAGHRIB"},
-        {"sound5", L"ISHA"},
-        {"testSound", L"TEST THE ADHAN"},
-        {"startWithWindows", L"START WITH WINDOWS"},
-        {"alwaysOnTop", L"ALWAYS ON TOP"},
-        {"resetPosition", L"RESET POSITION"},
+        {"skin", L"Surface"},
+        {"surface", L"Light surface"},
+        {"accent", L"Accent"},
+        {"method", L"Calculation"},
+        {"asr", L"Asr school"},
+        {"highLatitude", L"High latitude"},
+        {"latitude", L"Latitude"},
+        {"longitude", L"Longitude"},
+        {"cities", L"Find a city"},
+        {"week", L"Weekly timetable"},
+        {"qibla", L"Qibla direction"},
+        {"adjust0", L"Fajr adjustment"},
+        {"adjust1", L"Sunrise adjustment"},
+        {"adjust2", L"Dhuhr adjustment"},
+        {"adjust3", L"Asr adjustment"},
+        {"adjust4", L"Maghrib adjustment"},
+        {"adjust5", L"Isha adjustment"},
+        {"resetOffsets", L"Time adjustments"},
+        {"classicPanel", L"Classic panel"},
+        {"fastingCountdown", L"Fasting countdown"},
+        {"reduceMotion", L"Reduce motion"},
+        {"globalShortcut", L"Show island · Ctrl + Alt + I"},
+        {"shortcuts", L"Keyboard shortcuts"},
+        {"clearCities", L"Recent cities"},
+        {"pickOnMap", L"Pick on map"},
+        {"adhanEnabled", L"Reminders"},
+        {"prayer0", L"Fajr"},
+        {"prayer1", L"Sunrise"},
+        {"prayer2", L"Dhuhr"},
+        {"prayer3", L"Asr"},
+        {"prayer4", L"Maghrib"},
+        {"prayer5", L"Isha"},
+        {"volume", L"Volume"},
+        {"playSound", L"Adhan audio"},
+        {"silentMode", L"Silent mode"},
+        {"demoVolume", L"Adhan volume"},
+        {"demoTarget", L"Apply to"},
+        {"quietHours", L"Quiet hours"},
+        {"quietStart", L"Quiet from"},
+        {"quietEnd", L"Quiet until"},
+        {"adhanSound", L"All prayers"},
+        {"sound0", L"Fajr"},
+        {"sound1", L"Sunrise"},
+        {"sound2", L"Dhuhr"},
+        {"sound3", L"Asr"},
+        {"sound4", L"Maghrib"},
+        {"sound5", L"Isha"},
+        {"testSound", L"Test Fajr sound"},
+        {"startWithWindows", L"Start with Windows"},
+        {"alwaysOnTop", L"Always on top"},
+        {"resetPosition", L"Reset position"},
     };
     for (const LabelEntry& entry : kLabels) {
         if (id == entry.id) {
@@ -283,6 +349,8 @@ const wchar_t* TabTitle(Tab tab) {
             return L"Adhan";
         case Tab::Sound:
             return L"Sound";
+        case Tab::Demos:
+            return L"Demos";
         case Tab::App:
             return L"App";
     }
@@ -352,6 +420,9 @@ SettingsClickStep StepForClick(const SettingsModel& model, const SettingsLayout&
     step.handled = true;
 
     const Row& row = model.Rows()[static_cast<std::size_t>(hit.row)];
+    if (!row.enabled) {
+        return {};
+    }
     switch (row.kind) {
         case RowKind::Toggle:
             step.adjust = 1;
@@ -376,8 +447,13 @@ SettingsClickStep StepForClick(const SettingsModel& model, const SettingsLayout&
         case RowKind::Hue:
             step.hue = hit.onControl ? hit.fraction : -1.0f;
             break;
+        case RowKind::Demo:
+            step.activate = hit.onControl;
+            step.preview = hit.onSecondary;
+            break;
         case RowKind::Action:
             step.activate = hit.onControl;
+            step.preview = hit.onTertiary;
             // The reserved slot beside the button only clears a choice that is
             // actually set; on an automatic row it is empty and does nothing.
             step.reset = hit.onSecondary && row.value == "chosen";

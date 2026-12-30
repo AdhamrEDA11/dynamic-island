@@ -75,8 +75,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previousInstance, PWSTR comman
         di::Log::Warning("COM could not be started (error " + std::to_string(comResult) + ")");
     }
 
-    const di::config::LoadOutcome outcome = di::config::Load(configPath);
-    di::Log::Info(std::string(DescribeLoadStatus(outcome.status)) + " " + configPath.string());
+    const auto outcome = selfTest ? di::config::LoadOutcome{} : di::config::Load(configPath);
+    di::Log::Info(std::string(DescribeLoadStatus(outcome.status)) + " " + di::config::PathForLog(configPath));
 
     if (logOpened) {
         di::Log::Initialize(logPath, di::ParseLogLevel(outcome.settings.logging.level));
@@ -105,18 +105,20 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previousInstance, PWSTR comman
         std::filesystem::remove(selfTestConfig, ignored);
     }
 
-    di::App app(selfTest ? di::config::Defaults() : outcome.settings,
-                selfTest ? selfTestConfig : configPath, selfTest);
-    if (!app.Create()) {
-        di::Log::Error("the island could not be created; exiting");
-        di::Log::Shutdown();
-        if (SUCCEEDED(comResult)) {
-            CoUninitialize();
+    // A corrupt settings file belongs to the user. Never replace it on exit.
+    const auto writablePath = outcome.status == di::config::LoadStatus::ParseError
+        ? std::filesystem::path{} : configPath;
+    int exitCode = 1;
+    {
+        // Release the window, media workers and COM objects before shutdown.
+        di::App app(selfTest ? di::config::Defaults() : outcome.settings,
+                    selfTest ? selfTestConfig : writablePath, selfTest);
+        if (app.Create()) {
+            exitCode = selfTest ? app.RunSelfTest() : app.Run();
+        } else {
+            di::Log::Error("the island could not be created; exiting");
         }
-        return 1;
     }
-
-    const int exitCode = selfTest ? app.RunSelfTest() : app.Run();
 
     di::Log::Info("exiting with code " + std::to_string(exitCode));
     di::Log::Shutdown();

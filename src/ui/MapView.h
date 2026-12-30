@@ -46,6 +46,10 @@ MapLayout ComputeMapLayout(Rect window);
 // The latitude span the map shows, from its own aspect ratio.
 double SpanLat(const MapView& view);
 
+// Effective projection centre shared by the coastline, marker and hit tests.
+double CenterLat(const MapView& view);
+double CenterLon(const MapView& view);
+
 // A view showing the whole world.
 MapView WorldView();
 

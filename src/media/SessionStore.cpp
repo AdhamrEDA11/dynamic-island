@@ -94,10 +94,9 @@ bool SessionStore::Remove(const std::string& id) {
         return false;
     }
 
+    // The caller may have passed a reference into sessions_. After erasing,
+    // validate the selection against the remaining rows without reading id.
     sessions_.erase(match);
-    if (selectedId_ == id) {
-        selectedId_.clear();
-    }
     EnsureSelection();
     return true;
 }

@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -39,8 +40,7 @@ public:
     static constexpr wchar_t kWindowClass[] = L"DynamicIsland.Window";
     static constexpr wchar_t kWindowTitle[] = L"Dynamic Island";
 
-    // `selfTest` runs the widget without touching the machine: no Run key, no
-    // settings file, and the checks in RunSelfTest() instead of the message loop.
+    // The desktop self-test uses a temporary settings file and skips autostart.
     App(config::Settings settings, std::filesystem::path configPath, bool selfTest = false);
     ~App();
 
@@ -114,11 +114,13 @@ private:
     void SetStartWithWindows(bool enabled);
 
     void OnClockTick();
+    void ArmClock();
     std::wstring CurrentClockText() const;
 
     // Recomputes the day's prayer times when the date, the place or the clock's
     // offset changes. Cheap enough to run on every clock tick.
     void RefreshPrayerTimes();
+    void UpdatePrayerView();
     double LocalHours() const;
 
     // The adhan: what is due now, how to say it, and what to play.
@@ -138,10 +140,6 @@ private:
     // attributed to the program rather than to a nameless window.
     void RegisterNotificationIdentity();
 
-    // Asks for a sound file with the Windows dialog and stores the choice for one
-    // prayer, or for every prayer when `prayerIndex` is -1. Cancelling the dialog
-    // leaves the sounds folder to decide, as before.
-    void ChooseAdhanSound(int prayerIndex);
     // The file the adhan should play for a prayer: the one chosen for it, the one
     // chosen for every prayer, or the sounds folder's own rule.
     std::wstring ChosenSoundFor(prayer::Prayer prayer) const;
@@ -155,6 +153,14 @@ private:
 
     // The settings screen: the same window, showing the rows instead of the
     // pill. Every change is applied and saved at once; there is no OK button.
+    static constexpr UINT_PTR kAudioTimerId = 4;
+    void StopPreview();
+    void CheckAudio();
+    void PreviewSound(const ui::Row& row);
+    void ActivateSetting(const ui::Row& row);
+    void ShowSettingsTab(ui::Tab tab);
+    void ScrollSettings(float delta);
+    float SettingsHeight() const;
     void OpenSettings();
     void CloseSettings();
     bool HandleSettingsClick(float x, float y);
@@ -163,6 +169,19 @@ private:
     void StartMediaTimer();
     void StopMediaTimer();
 
+    void UpdatePanelSize();
+    void SetShortcut(bool enabled, bool restoring = false);
+    void ShowTool(ui::Tool page);
+    void CloseTool();
+    void ChangeWeek(int offset);
+    void FilterCities();
+    void ToolAction(ui::Target target);
+    bool ToolKey(unsigned int key);
+    void HomeAction(ui::Target target);
+    void OpenAt(ui::Tab tab, const std::string& row = {});
+    void StopReminder();
+    void SetTemporaryMute(bool muted);
+    void FillDailyView(ui::DailyView& view, double hours) const;
     ui::Frame BuildFrame() const;
     ui::Frame BuildSettingsFrame() const;
     // The window's size in DIPs, which depends on which screen is showing.
@@ -174,6 +193,7 @@ private:
 
     config::Settings settings_;
     std::filesystem::path configPath_;
+    bool savePending_ = false;
 
     HWND window_ = nullptr;
 
@@ -188,6 +208,7 @@ private:
     int monitorIndex_ = -1;
     ui::Placement placement_;
     unsigned int dpi_ = 96;
+    unsigned int contentDpi_ = 96;
 
     platform::WinRtMediaSource mediaSource_;
     std::unique_ptr<media::MediaController> mediaController_;
@@ -211,15 +232,33 @@ private:
     std::wstring clockText_;
 
     prayer::Settings prayerSettings_;
+    ui::PrayerView prayerView_;
+    std::optional<prayer::FastingInterval> fasting_;
+    prayer::Day prayerYesterday_{};
     prayer::Day prayerToday_{};
     prayer::Day prayerTomorrow_{};
+    prayer::Day prayerDayAfterTomorrow_{};
     int prayerDayKey_ = -1;
-    double prayerUtcOffsetHours_ = 0.0;
+    prayer::Date today_{};
+    prayer::Corrections corrections_{};
+    prayer::ZoneOffset zoneOffset_;
+    ui::ToolView tool_;
+    std::vector<ui::ToolView> toolHistory_;
+    ui::Target homeHover_;
+    bool returnToSettings_ = false;
+    bool shortcutActive_ = false;
+    ULONGLONG muteUntil_ = 0;
+    static constexpr UINT_PTR kMuteTimerId = 5;
 
     notify::Schedule reminders_;
     notify::Settings reminderSettings_;
     platform::AdhanPlayer adhan_;
     std::filesystem::path soundsFolder_;
+    std::filesystem::path demosFolder_;
+    std::string previewId_;
+    unsigned previewSeconds_ = 0;
+    std::optional<prayer::Prayer> playingReminder_;
+    std::wstring settingsStatus_;
     std::vector<std::wstring> soundFiles_;
     bool missingSoundLogged_ = false;
     bool toastChecked_ = false;
@@ -236,7 +275,7 @@ private:
     bool settingsMap_ = false;
     ui::MapView mapView_{};
     float settingsScroll_ = 0.0f;
-    int settingsFocus_ = -1;
+    bool settingsHot_ = false;
     int settingsHover_ = -1;    // the row under the pointer
     int settingsPressed_ = -1;  // the row the button went down on
 };

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -66,6 +68,8 @@ struct Settings {
     const Method* method = &EgyptianGeneralAuthority();
     AsrSchool asr = AsrSchool::Standard;
     HighLatitudeRule highLatitude = HighLatitudeRule::AngleBased;
+
+    bool operator==(const Settings&) const = default;
 };
 
 // One day's times, in local decimal hours (13.25 is 13:15).
@@ -79,6 +83,9 @@ struct Day {
     double asr = 0.0;
     double maghrib = 0.0;
     double isha = 0.0;
+    // LocalDay retains the original offset at each instant. A wall time
+    // alone cannot distinguish the two occurrences of a repeated hour.
+    std::optional<std::array<double, 6>> offsets{};
 };
 
 // The six times for a local date.

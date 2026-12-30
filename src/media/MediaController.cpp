@@ -21,7 +21,7 @@ bool MediaController::Refresh() {
     const std::vector<SessionState> before = store_.Sessions();
     store_.Apply(source_.Sessions());
     const std::vector<SessionState>& now = store_.Sessions();
-    bool changed = !(before == now);
+    const bool changed = before != now;
 
     // Sessions that answered again, or came back with new metadata, get a clean
     // slate; sessions that are gone are forgotten entirely.
@@ -49,19 +49,23 @@ bool MediaController::Refresh() {
     }
     artwork_.Retain(keys);
 
-    for (const SessionState& session : now) {
-        if (session.artworkKey.empty() || artwork_.Contains(session.artworkKey) ||
-            artwork_.IsUndecodable(session.artworkKey)) {
-            continue;
-        }
-        std::vector<std::uint8_t> bytes;
-        if (source_.FetchArtwork(session.id, session.artworkKey, &bytes) && !bytes.empty()) {
-            artwork_.Put(session.artworkKey, std::move(bytes));
-            changed = true;
-        }
-    }
+    return LoadSelectedArtwork() || changed;
+}
 
-    return changed;
+bool MediaController::LoadSelectedArtwork() {
+    // Fetch on selection. Walking every cover can evict the visible one and
+    // cause the entire collection to be fetched again on every timeline tick.
+    const auto* session = Selected();
+    if (!session || session->artworkKey.empty() || artwork_.Contains(session->artworkKey) ||
+        artwork_.IsUndecodable(session->artworkKey)) {
+        return false;
+    }
+    std::vector<std::uint8_t> bytes;
+    if (!source_.FetchArtwork(session->id, session->artworkKey, &bytes) || bytes.empty()) {
+        return false;
+    }
+    artwork_.Put(session->artworkKey, std::move(bytes));
+    return artwork_.Contains(session->artworkKey);
 }
 
 bool MediaController::CanSeek() const {
@@ -77,7 +81,7 @@ const std::vector<std::uint8_t>* MediaController::SelectedArtwork() const {
     return artwork_.Get(session->artworkKey);
 }
 
-CommandResult MediaController::Run(const std::string& sessionId, Command command) {
+CommandResult MediaController::Run(std::string sessionId, Command command) {
     if (FindSession(store_.Sessions(), sessionId) == nullptr) {
         return CommandResult::SessionGone;
     }
@@ -90,6 +94,7 @@ CommandResult MediaController::Run(const std::string& sessionId, Command command
     const CommandResult result = source_.Send(sessionId, command);
     if (result == CommandResult::SessionGone) {
         store_.Remove(sessionId);
+        LoadSelectedArtwork();
         failures_.erase(sessionId);
     } else if (result == CommandResult::Failed) {
         ++failures_[sessionId];
@@ -119,7 +124,7 @@ CommandResult MediaController::Seek(double positionSeconds) {
     if (session == nullptr) {
         return CommandResult::SessionGone;
     }
-    if (!session->timeline.Seekable()) {
+    if (!session->timeline.Seekable() || !std::isfinite(positionSeconds)) {
         // No timeline means no seeking, and the panel does not offer it either.
         return CommandResult::Unsupported;
     }
@@ -128,9 +133,11 @@ CommandResult MediaController::Seek(double positionSeconds) {
     }
 
     const std::string sessionId = session->id;
-    const CommandResult result = source_.Seek(sessionId, positionSeconds);
+    const CommandResult result = source_.Seek(
+        sessionId, std::clamp(positionSeconds, 0.0, session->timeline.durationSeconds));
     if (result == CommandResult::SessionGone) {
         store_.Remove(sessionId);
+        LoadSelectedArtwork();
         failures_.erase(sessionId);
     } else if (result == CommandResult::Failed) {
         ++failures_[sessionId];
@@ -145,7 +152,7 @@ CommandResult MediaController::SeekFraction(float fraction) {
     if (session == nullptr) {
         return CommandResult::SessionGone;
     }
-    if (!session->timeline.Seekable()) {
+    if (!session->timeline.Seekable() || !std::isfinite(fraction)) {
         return CommandResult::Unsupported;
     }
 
@@ -153,11 +160,29 @@ CommandResult MediaController::SeekFraction(float fraction) {
     return Seek(session->timeline.durationSeconds * clamped);
 }
 
-bool MediaController::SelectSession(const std::string& id) { return store_.Select(id); }
+bool MediaController::SelectSession(const std::string& id) {
+    if (!store_.Select(id)) {
+        return false;
+    }
+    LoadSelectedArtwork();
+    return true;
+}
 
-bool MediaController::SelectNext() { return store_.SelectNext(); }
+bool MediaController::SelectNext() {
+    if (!store_.SelectNext()) {
+        return false;
+    }
+    LoadSelectedArtwork();
+    return true;
+}
 
-bool MediaController::SelectPrevious() { return store_.SelectPrevious(); }
+bool MediaController::SelectPrevious() {
+    if (!store_.SelectPrevious()) {
+        return false;
+    }
+    LoadSelectedArtwork();
+    return true;
+}
 
 bool MediaController::IsUnresponsive(const std::string& id) const {
     const auto failure = failures_.find(id);

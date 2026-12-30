@@ -19,6 +19,9 @@ std::wstring FromUtf8(const std::string& text);
 // The other direction, for storing a path the file dialog handed back.
 std::string ToUtf8(const std::wstring& text);
 
+// The All prayers preview may only play a file shared across prayers.
+std::wstring ChooseSharedSound(const std::vector<std::wstring>& files, const std::wstring& shared);
+
 // Picks the file to play for a prayer out of the candidates found in the sounds
 // folder, or one of the files the user chose in the settings screen.
 //

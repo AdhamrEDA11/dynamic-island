@@ -1,60 +1,21 @@
-# What is left before v1.0.0
+# Windows release checks
 
-The program runs, the CI proves what it can, and a portable ZIP is built from
-every green run. This is the honest list of what is still missing, in the order
-it should be done.
+## Automated
 
-## 1. A run on a clean Windows 11 machine
+The [Windows workflow](.github/workflows/build.yml) builds x64 Release, runs Catch2, exercises the app on the runner’s desktop, renders previews, creates the portable package and builds a per-user Inno Setup installer.
 
-Every check so far ran either on a CI runner or on one Windows 10 laptop that
-already had the tools installed. Before a release, the ZIP should be unpacked on
-a Windows 11 machine with nothing else on it: first run, SmartScreen, the tray
-icon, start with Windows surviving a reboot, the settings file being created,
-and an adhan playing from the `sounds` folder.
+- The decoder test reads each bundled MP3 through Windows Media Foundation to the end of the stream and checks for non-silent PCM samples and a duration within one second of the catalog.
+- The desktop test drags the island, checks the tray icon, mutes and unmutes, navigates the week, selects a city from Qibla, clicks Settings, switches tabs, saves changes, assigns a demo, restores automatic audio and uses the map. It verifies that leaving the map restores the search and that selecting a city updates Qibla. It also checks F1, the fasting toggle, the Sunrise tile and media polling when hiding and restoring a pinned island. Exit code 8 indicates an unavailable interactive desktop. Check the log for this skip.
+- CI compares all files in `assets/adhan` against the extracted ZIP and installed copy by hash. It also checks the Start menu shortcut and uninstall behavior.
 
-## 2. The installer
+## Before tagging a release
 
-Done: `installer/DynamicIsland.iss` builds a per-user installer with Inno Setup,
-and CI builds it, installs it silently, checks the program, the shortcut and the
-uninstaller, then uninstalls it and checks they are gone. What has not happened
-yet is a person running it on a real Windows 11 machine: the wizard, the
-SmartScreen prompt on an unsigned installer, and the uninstall from Settings.
-
-## 3. A real toast, not a tray balloon
-
-Done: reminders are real toasts, raised through WinRT and attributed to the
-program's own AppUserModelID, which the installer writes onto the Start menu
-shortcut and the program also registers at startup so a portable copy works too.
-A system that refuses the toast - notifications switched off, an identity the
-shell will not take - falls back to the tray balloon. What has not been seen is a
-toast on a real Windows 11 machine with the focus assist settings a person
-actually uses.
-
-## 4. Code signing
-
-The executable is not signed, so Windows shows a SmartScreen prompt on first run.
-Signing needs a certificate; until then the README tells the user what the prompt
-means and how to get past it.
-
-## 5. The settings screen's remaining gaps
-
-The five pages cover the look, the prayer calculation, the adhan, the adhan's
-sound and the program itself. The sound can be chosen from the screen: the
-**Sound** page has a row for every prayer together and a row per prayer, each
-showing `Auto` or the chosen file and opening the Windows file dialog. The place
-can now be picked on a map too: the Prayer page's **Pick on map** row opens a
-world map drawn from coastlines carried inside the executable, with a click to
-set the latitude and longitude and plus and minus to zoom. What has not been
-seen is that map on a display whose scaling is not 100%.
-
-## 6. What the CI cannot prove
-
-Worth writing down so nobody mistakes a green run for a finished product:
-
-- How the animation feels. The spring is tested numerically; whether it reads as
-  smooth on a real display is a judgement no test makes.
-- Whether audio is audible. The self test loads the sound files and can play one,
-  but a runner has no speakers.
-- Multiple monitors. The self test drags the window on the monitor it starts on.
-- Long-running behaviour: a machine left on for a week, a laptop waking from
-  sleep, a display being plugged in.
+- [ ] On clean Windows 10 and 11 x64 systems, try the portable build and the interactive installer. Verify startup after sign-in and uninstall through Windows Settings.
+- [ ] Check Settings with and without media, arrow keys, focus and scrolling on a short display. Drag between displays at 100% and 150% scaling and check the map near the screen edges.
+- [ ] Test the optional global shortcut, a conflicting shortcut, reduced motion and classic mode. Check the tallest dashboard at 200% scaling on a short display.
+- [ ] Select a city, clear recent cities and check the Qibla bearing. Adjust Fajr and Maghrib, check the fasting interval and compare the copied timetable and imported iCalendar events across a daylight saving transition.
+- [ ] Mute for an hour and sleep through expiry. Confirm visual reminders continue and the saved quiet hours remain unchanged.
+- [ ] Listen to all four calls on speakers or headphones. Change volume during playback, switch voices, stop, close Settings and let a scheduled reminder interrupt a preview. Try a custom file, a missing file and a portable folder moved to another path.
+- [ ] Compare prayer times with a local timetable. Test overnight quiet hours, sleep and resume, Windows notification settings and toast delivery to Notification Center.
+- [ ] Check real players, changing artwork, switching more than three sessions, animation smoothness and memory use over an extended run.
+- [ ] Review [audio attribution](assets/adhan/CREDITS.md) and packaging. The binaries are unsigned. Code signing requires a certificate.

@@ -41,6 +41,10 @@ IslandLayout ComputeIslandLayout(const Metrics& metrics, float progress);
 float WindowDipWidth(const Metrics& metrics, float progress);
 float WindowDipHeight(const Metrics& metrics, float progress);
 
+// Keep controls reachable on small, highly scaled displays. The transparent
+// shadow can extend outside the work area. Placement stays in monitor DIPs.
+unsigned FitDpi(unsigned dpi, float width, float height, int workWidth, int workHeight);
+
 // Where the island sits inside a monitor's work area, in DIPs.
 struct Placement {
     int centerX = 0;  // from the work area's left edge to the centre of the pill

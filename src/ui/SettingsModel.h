@@ -16,10 +16,11 @@ enum class Tab {
     Prayer = 1,
     Adhan = 2,
     Sound = 3,
-    App = 4,
+    Demos = 4,
+    App = 5,
 };
 
-constexpr int kTabCount = 5;
+constexpr int kTabCount = 6;
 
 // One line in the settings screen.
 enum class RowKind {
@@ -30,6 +31,7 @@ enum class RowKind {
     Hue,      // the accent, as a position on a colour wheel
     Time,     // hours and minutes
     Action,   // a button that does something once
+    Demo,     // preview a recording or assign it to the selected prayer
     Prayer,   // a prayer: a switch for the reminder and its lead time
 };
 
@@ -44,6 +46,7 @@ struct Row {
     // says what it does and the row still says what is chosen.
     std::wstring note;
     std::vector<std::string> options;  // Choice rows only, in order
+    int soundSlot = -2;  // -1 for all prayers, otherwise a prayer index
     int option = 0;      // Choice rows only
     int number = 0;      // Prayer rows: the minutes before the prayer
     bool enabled = true;  // false when the row is shown but cannot be changed
@@ -68,6 +71,8 @@ public:
     std::vector<int> TabRows() const;
 
     // The row the keyboard is on, or -1 when nothing is focusable.
+    bool FocusRow(int index);
+    bool UseDemo(const std::string& key);
     int Focus() const { return focus_; }
     bool MoveFocus(int delta);  // down is +1, up is -1; skips headings
     void FocusFirst();
@@ -105,6 +110,7 @@ private:
     int focus_ = -1;
     Tab tab_ = Tab::Appearance;
     bool changed_ = false;
+    int demoTarget_ = 0;  // temporary selection, 0 for all, 1..6 for a specific prayer
 };
 
 }  // namespace di::ui

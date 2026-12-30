@@ -1,3 +1,4 @@
+#include "notify/DemoSounds.h"
 #include <catch2/catch.hpp>
 
 #include <string>
@@ -128,6 +129,14 @@ TEST_CASE("a prayer row carries its own switch and lead time", "[settings-screen
         model.Adjust(1);
     }
     CHECK(model.Settings().adhan.minutesBefore[0] == 60);
+
+    auto custom = model.Settings();
+    custom.adhan.minutesBefore[0] = 90;
+    model.Refresh(custom);
+    CHECK_FALSE(model.Adjust(1));
+    CHECK(model.Settings().adhan.minutesBefore[0] == 90);
+    CHECK(model.Adjust(-1));
+    CHECK(model.Settings().adhan.minutesBefore[0] == 85);
 
     // The switch is a separate target, and it only moves its own prayer.
     const auto before = model.Settings().adhan.perPrayer;
@@ -270,6 +279,24 @@ TEST_CASE("every row shows words, not the key from the file", "[settings-screen]
     CHECK(model.Find("adhanSound")->note == L"Auto");
 }
 
+TEST_CASE("malformed preferences display and edit the effective scheduling defaults", "[settings-screen]") {
+    auto edited = Defaults();
+    edited.prayer.highLatitude = "unknown";
+    edited.adhan.quietHours = true;
+    edited.adhan.quietStart = "29:00";
+    edited.adhan.quietEnd = "later";
+    SettingsModel model(edited);
+    CHECK(model.Find("highLatitude")->value == "angle_based");
+    CHECK(model.Find("quietStart")->value == "23:00");
+    CHECK(model.Find("quietEnd")->value == "06:00");
+    model.SetTab(Tab::Adhan);
+    while (model.Rows()[static_cast<std::size_t>(model.Focus())].id != "quietStart") {
+        REQUIRE(model.MoveFocus(1));
+    }
+    REQUIRE(model.Adjust(1));
+    CHECK(model.Settings().adhan.quietStart == "23:05");
+}
+
 TEST_CASE("buttons have nothing to adjust", "[settings-screen]") {
     SettingsModel model(Defaults());
     model.SetTab(Tab::App);
@@ -388,4 +415,37 @@ TEST_CASE("a row that cannot be changed says so and does nothing", "[settings-sc
     }
     REQUIRE(fajr >= 0);
     CHECK_FALSE(model.TogglePrayer(fajr));
+}
+
+TEST_CASE("the demo destination is temporary and respects per-prayer choices", "[settings-screen]") {
+    auto initial = Defaults();
+    initial.adhan.soundFile = "mine.wav";
+    initial.adhan.prayerSounds[3] = "asr.wav";
+    SettingsModel model(initial);
+    model.SetTab(Tab::Demos);
+    CHECK(model.Find("demoTarget")->display == L"All prayers");
+    REQUIRE(model.Adjust(1));
+    CHECK(model.Find("demoTarget")->display == L"Fajr");
+    CHECK_FALSE(model.Changed());
+    CHECK(model.Settings() == initial);
+    CHECK_FALSE(model.UseDemo("demo:missing"));
+
+    const auto& demo = di::notify::kDemoSounds.back();
+    REQUIRE(model.UseDemo(demo.key));
+    CHECK(model.Find(demo.key)->value == "selected");
+    CHECK(model.Find("sound0")->note.find(demo.title) != std::wstring::npos);
+    CHECK(model.Settings().adhan.soundFile == "mine.wav");
+    CHECK(model.Settings().adhan.prayerSounds[0] == demo.key);
+    REQUIRE(model.Adjust(-1));
+    CHECK(model.Find(demo.key)->value.empty());
+    for (const auto& voice : di::notify::kDemoSounds) {
+        REQUIRE(model.UseDemo(voice.key));
+        CHECK(model.Settings().adhan.soundFile == voice.key);
+        CHECK(model.Settings().adhan.prayerSounds[0] == demo.key);
+        CHECK(model.Settings().adhan.prayerSounds[3] == "asr.wav");
+    }
+    model.SetTab(Tab::Sound);
+    REQUIRE(model.Adjust(-1));
+    CHECK(model.Settings().adhan.soundFile.empty());
+    CHECK(model.Settings().adhan.prayerSounds[0] == demo.key);
 }

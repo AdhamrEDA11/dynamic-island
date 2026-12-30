@@ -32,6 +32,8 @@ public:
 
     void Start() override;
     void Stop() override;
+    // Ask the worker to poll players that do not publish timeline events.
+    void RequestPlaybackRefresh();
 
     std::vector<media::SessionState> Sessions() const override;
     media::CommandResult Send(const std::string& sessionId, media::Command command) override;

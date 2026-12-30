@@ -4,21 +4,22 @@
 #include <shellapi.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <set>
-#include <vector>
 #include <cstdio>
-#include <fstream>
 #include <cwchar>
+#include <fstream>
 #include <iterator>
+#include <set>
 #include <string>
+#include <vector>
 
 #include "app/Log.h"
+#include "notify/DemoSounds.h"
 #include "notify/SoundFiles.h"
 #include "notify/Toast.h"
 #include "platform/Autostart.h"
-#include "platform/FileDialog.h"
 #include "platform/SystemTheme.h"
 
 namespace di {
@@ -28,7 +29,6 @@ constexpr UINT_PTR kAnimationTimerId = 1;
 constexpr UINT_PTR kClockTimerId = 2;
 constexpr UINT_PTR kMediaTimerId = 3;
 constexpr UINT kAnimationIntervalMs = 16;
-constexpr UINT kClockIntervalMs = 20000;
 // While the panel is open the sessions are re-read on a slow timer as well as on
 // Windows' own events, so a position that no app bothers to announce still moves.
 constexpr UINT kMediaIntervalMs = 2000;
@@ -38,19 +38,6 @@ constexpr UINT kMediaIntervalMs = 2000;
 constexpr UINT kTrayMessage = WM_APP + 1;
 // Posted by the media source's notifier, from whichever thread Windows used.
 constexpr UINT kMediaMessage = WM_APP + 2;
-
-// Which prayer a sound row in the settings screen stands for: -1 for the row that
-// covers every prayer, 0 to 5 for one prayer, and kNoSoundRow for anything else.
-constexpr int kNoSoundRow = -2;
-int SoundRowPrayer(const std::string& id) {
-    if (id == "adhanSound") {
-        return -1;
-    }
-    if (id.rfind("sound", 0) != 0 || id.size() != 6 || id[5] < '0' || id[5] > '5') {
-        return kNoSoundRow;
-    }
-    return id[5] - '0';
-}
 
 constexpr int kTrayToggle = 1001;
 // The theme menu: one id per skin, one for the light switch, one per accent.
@@ -94,20 +81,6 @@ prayer::HighLatitudeRule HighLatitudeFromKey(const std::string& key) {
     return prayer::HighLatitudeRule::AngleBased;
 }
 
-std::string Narrow(const std::wstring& text) {
-    if (text.empty()) {
-        return {};
-    }
-    const int length =
-        WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, nullptr, 0, nullptr, nullptr);
-    if (length <= 1) {
-        return {};
-    }
-    std::string narrow(static_cast<size_t>(length - 1), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, narrow.data(), length, nullptr, nullptr);
-    return narrow;
-}
-
 }  // namespace
 
 App::App(config::Settings settings, std::filesystem::path configPath, bool selfTest)
@@ -135,8 +108,6 @@ App::~App() {
     tray_.Remove();
     surface_.Release();
     renderer_.Release();
-
-    PersistSettings();
 }
 
 double App::NowSeconds() {
@@ -170,6 +141,9 @@ bool App::InitializeGraphics() {
 
     ApplyTheme();
     metrics_ = ui::MetricsFromSettings(settings_);
+    // Older configs could request a panel smaller than its fixed-size controls.
+    metrics_.expandedWidth = std::max(metrics_.expandedWidth, 384.0f);
+    metrics_.expandedHeight = std::max(metrics_.expandedHeight, ui::panel::kRequiredHeight);
 
     // A cover that will not decode is reported back to the cache, so the island
     // stops asking for that picture.
@@ -202,6 +176,9 @@ bool App::Create() {
     // The first frame sets the real size and position; the window starts hidden
     // so it never flashes at the wrong place.
     progress_ = ui::Progress(0.0f);
+    ApplyReminderSettings();
+    RefreshPrayerTimes();
+    clockText_ = CurrentClockText();
     RenderFrame();
     ShowWindow(window_, SW_SHOWNOACTIVATE);
     UpdateWindow(window_);
@@ -220,27 +197,19 @@ bool App::Create() {
     });
     mediaSource_.Start();
     mediaController_->Refresh();
+    UpdatePanelSize();
+    SetShortcut(settings_.window.globalShortcut, true);
 
     // The settings file is the source of truth for autostart; the registry is
     // brought in line with it, which also repairs a moved executable. A self test
     // never touches the machine.
-    if (!selfTest_ && settings_.startup.startWithWindows != platform::IsStartWithWindowsEnabled()) {
+    if (!selfTest_ && !configPath_.empty() &&
+        settings_.startup.startWithWindows != platform::IsStartWithWindowsEnabled()) {
         SetStartWithWindows(settings_.startup.startWithWindows);
     }
 
-    // The place and the calculation come from the settings file, so a user who
-    // wants another method edits one line and restarts.
-    prayerSettings_.coordinates =
-        prayer::Coordinates{settings_.prayer.latitude, settings_.prayer.longitude};
-    prayerSettings_.method = &prayer::MethodForKey(settings_.prayer.method);
-    prayerSettings_.asr = AsrFromKey(settings_.prayer.asr);
-    prayerSettings_.highLatitude = HighLatitudeFromKey(settings_.prayer.highLatitude);
-
-    ApplyReminderSettings();
     LoadSoundFiles();
-    RefreshPrayerTimes();
-    clockText_ = CurrentClockText();
-    clockTimer_ = SetTimer(window_, kClockTimerId, kClockIntervalMs, nullptr);
+    OnClockTick();
 
     const platform::MonitorInfo& monitor = monitors_[static_cast<size_t>(monitorIndex_)];
     Log::Info("island ready on " + monitor.deviceName + " at " + std::to_string(dpi_) +
@@ -248,7 +217,7 @@ bool App::Create() {
               std::to_string(static_cast<int>(metrics_.collapsedHeight)) + " DIP, panel " +
               std::to_string(static_cast<int>(metrics_.expandedWidth)) + "x" +
               std::to_string(static_cast<int>(metrics_.expandedHeight)) + " DIP, font " +
-              Narrow(renderer_.FontFamily()));
+              notify::ToUtf8(renderer_.FontFamily()));
     return true;
 }
 
@@ -350,10 +319,29 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             if (GetCapture() == window) {
                 DragToCursor();
             } else if (settingsOpen_) {
+                if (!hovered_) {
+                    OnMouseEnter();
+                }
+                if (tool_.page != ui::Tool::None) {
+                    const float scale = static_cast<float>(contentDpi_) / 96.0f;
+                    const ui::Point point{static_cast<short>(LOWORD(lParam)) / scale,
+                                          static_cast<short>(HIWORD(lParam)) / scale};
+                    const auto layout = ui::ToolPositions(BuildSettingsFrame().layout.shape, tool_.page);
+                    const auto hit = ui::ToolHit(layout, tool_, point);
+                    if (hit.action != ui::Action::None) SetCursor(LoadCursorW(nullptr, IDC_HAND));
+                    if (hit.action == ui::Action::City && hit.index != tool_.selected) {
+                        tool_.selected = hit.index;
+                        RenderFrame();
+                    }
+                    return 0;
+                }
+                if (settingsMap_) {
+                    return 0;
+                }
                 POINT cursor{};
                 RECT windowRect{};
                 if (GetCursorPos(&cursor) != FALSE && GetWindowRect(window_, &windowRect) != FALSE) {
-                    const float scale = static_cast<float>(dpi_) / 96.0f;
+                    const float scale = static_cast<float>(contentDpi_) / 96.0f;
                     const ui::Frame frame = BuildSettingsFrame();
                     const ui::SettingsHit hit = ui::HitTestSettings(
                         frame.settingsLayout,
@@ -364,10 +352,54 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                         RenderFrame();
                     }
                 }
-            } else if (!hovered_) {
-                OnMouseEnter();
+            } else {
+                if (!hovered_) {
+                    OnMouseEnter();
+                }
+                const auto island = ui::ComputeIslandLayout(metrics_, progress_.Value());
+                const float scale = static_cast<float>(contentDpi_) / 96.0f;
+                const float x = static_cast<short>(LOWORD(lParam)) / scale;
+                const float y = static_cast<short>(HIWORD(lParam)) / scale;
+                if (!settings_.window.classicPanel) {
+                    const auto hit = progress_.Value() >= 0.99f
+                        ? ui::HomeHit(ui::HomePositions(island, {}, settings_.prayer.fastingCountdown),
+                                      {x, y}) : ui::Target{};
+                    if (hit.action != ui::Action::None) SetCursor(LoadCursorW(nullptr, IDC_HAND));
+                    if (hit != homeHover_) {
+                        homeHover_ = hit;
+                        RenderFrame();
+                    }
+                    return 0;
+                }
+                const auto over = [&](const ui::Rect& button) {
+                    return progress_.Value() >= 0.99f && x >= button.left &&
+                        x <= button.right && y >= button.top && y <= button.bottom;
+                };
+                const bool hot = over(ui::SettingsButton(island));
+                if (hot || (mediaController_ && !mediaController_->HasSessions() &&
+                            over(ui::DemosButton(island)))) {
+                    SetCursor(LoadCursorW(nullptr, IDC_HAND));
+                }
+                if (hot != settingsHot_) {
+                    settingsHot_ = hot;
+                    RenderFrame();
+                }
             }
             return 0;
+
+        case WM_MOUSEWHEEL:
+            if (tool_.page != ui::Tool::None) {
+                const bool up = GET_WHEEL_DELTA_WPARAM(wParam) > 0;
+                if (tool_.page == ui::Tool::Cities) ToolKey(up ? VK_UP : VK_DOWN);
+                if (tool_.page == ui::Tool::Week) ToolKey(up ? VK_LEFT : VK_RIGHT);
+                return 0;
+            }
+            if (settingsOpen_ && !settingsMap_) {
+                const float steps = static_cast<float>(GET_WHEEL_DELTA_WPARAM(wParam)) / WHEEL_DELTA;
+                ScrollSettings(-steps * ui::settings::kWheelStep);
+                return 0;
+            }
+            break;
 
         case WM_MOUSELEAVE:
             trackingLeave_ = false;
@@ -381,7 +413,7 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 POINT cursor{};
                 RECT windowRect{};
                 if (GetCursorPos(&cursor) != FALSE && GetWindowRect(window_, &windowRect) != FALSE) {
-                    const float scale = static_cast<float>(dpi_) / 96.0f;
+                    const float scale = static_cast<float>(contentDpi_) / 96.0f;
                     settingsPressed_ = settingsHover_;
                     HandleSettingsClick(static_cast<float>(cursor.x - windowRect.left) / scale,
                                         static_cast<float>(cursor.y - windowRect.top) / scale);
@@ -397,7 +429,10 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 RenderFrame();
                 return 0;
             }
-            OnLeftButtonUp();
+            // A down on Close can replace the entire window before button-up.
+            if (GetCapture() == window) {
+                OnLeftButtonUp();
+            }
             return 0;
 
         case WM_RBUTTONUP:
@@ -410,9 +445,24 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             if (dragging_) {
                 EndDrag();
             }
+            // A leave notification during capture is consumed without
+            // collapsing. Re-arm tracking, or clear hover after a drag out.
+            if (hovered_ && !trackingLeave_) {
+                POINT cursor{};
+                if (GetCursorPos(&cursor) && WindowFromPoint(cursor) == window) OnMouseEnter();
+                else OnMouseLeave();
+            }
             return 0;
 
         case WM_TIMER:
+            if (wParam == kMuteTimerId) {
+                if (GetTickCount64() >= muteUntil_) SetTemporaryMute(false);
+                return 0;
+            }
+            if (wParam == kAudioTimerId) {
+                CheckAudio();
+                return 0;
+            }
             if (wParam == kAnimationTimerId) {
                 OnAnimationTick();
                 return 0;
@@ -422,7 +472,9 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 return 0;
             }
             if (wParam == kMediaTimerId) {
-                OnMediaChanged();
+                if (mediaTimer_ && !settingsOpen_ && IsWindowVisible(window_)) {
+                    mediaSource_.RequestPlaybackRefresh();
+                }
                 return 0;
             }
             break;
@@ -432,12 +484,86 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             OnMediaChanged();
             return 0;
 
+        case WM_HOTKEY:
+            if (wParam == 1 && shortcutActive_ && IsWindowEnabled(window_)) {
+                if (settingsOpen_) CloseSettings();
+                pinned_ = true;
+                ShowWindow(window_, SW_SHOWNORMAL);
+                SetForegroundWindow(window_);
+                UpdateExpansionState();
+                RenderFrame();
+                return 0;
+            }
+            break;
+
+        case WM_CHAR:
+            if (tool_.page == ui::Tool::Cities && wParam >= 32 && wParam != 127 &&
+                wParam <= 0xffff && (wParam < 0xd800 || wParam > 0xdfff) &&
+                tool_.query.size() < ui::ToolView::kMaxQuery) {
+                tool_.query.push_back(static_cast<wchar_t>(wParam));
+                FilterCities();
+                RenderFrame();
+                return 0;
+            }
+            break;
+
         case WM_KEYDOWN:
+            if (wParam == VK_F1 && !settingsMap_ && tool_.page == ui::Tool::None) {
+                ShowTool(ui::Tool::Shortcuts);
+                return 0;
+            }
+            if (wParam == VK_ESCAPE && playingReminder_) {
+                StopReminder();
+                return 0;
+            }
+            // Holding an activation key must not toggle repeatedly, reopen a
+            // file dialog or restart the preview worker. Navigation can repeat.
+            if ((lParam & (1L << 30)) != 0 && (wParam == VK_RETURN || wParam == VK_SPACE ||
+                wParam == 'P' || wParam == VK_ESCAPE || GetKeyState(VK_CONTROL) < 0)) {
+                return 0;
+            }
             if (settingsOpen_) {
                 if (HandleSettingsKey(static_cast<unsigned int>(wParam))) {
                     return 0;
                 }
                 break;
+            }
+            if (GetKeyState(VK_CONTROL) < 0) {
+                if (wParam == 'L' || wParam == 'W' || wParam == 'Q') {
+                    ShowTool(wParam == 'L' ? ui::Tool::Cities :
+                            wParam == 'W' ? ui::Tool::Week : ui::Tool::Qibla);
+                    return 0;
+                }
+            } else if (progress_.Value() >= 0.99f && mediaController_) {
+                if (wParam == 'M' && (lParam & (1L << 30)) == 0) {
+                    HomeAction({ui::Action::Quiet});
+                    return 0;
+                }
+                if (mediaController_->HasSessions()) {
+                    if (wParam == VK_SPACE) {
+                        mediaController_->TogglePlayback();
+                        UpdatePanelSize();
+                        RenderFrame();
+                        return 0;
+                    }
+                    if (wParam == VK_LEFT || wParam == VK_RIGHT) {
+                        const auto& timeline = mediaController_->Selected()->timeline;
+                        if (timeline.Seekable()) {
+                            const double target = timeline.positionSeconds + (wParam == VK_LEFT ? -10 : 10);
+                            mediaController_->Seek(std::clamp(target, 0.0, timeline.durationSeconds));
+                            UpdatePanelSize();
+                            RenderFrame();
+                        }
+                        return 0;
+                    }
+                    if (wParam == VK_TAB) {
+                        if (GetKeyState(VK_SHIFT) < 0) mediaController_->SelectPrevious();
+                        else mediaController_->SelectNext();
+                        UpdatePanelSize();
+                        RenderFrame();
+                        return 0;
+                    }
+                }
             }
             // Ctrl and the comma, the shortcut every settings window answers to.
             if (wParam == VK_OEM_COMMA && (GetKeyState(VK_CONTROL) & 0x8000) != 0) {
@@ -450,6 +576,7 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 if (pinned_) {
                     pinned_ = false;
                     UpdateExpansionState();
+                    RenderFrame();
                 }
                 return 0;
             }
@@ -463,6 +590,11 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
 
         case WM_DISPLAYCHANGE:
             OnDisplayChanged();
+            return 0;
+
+        case WM_TIMECHANGE:
+            zoneOffset_ = {};
+            OnClockTick();
             return 0;
 
         case WM_POWERBROADCAST:
@@ -496,6 +628,8 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             return 0;
 
         case WM_DESTROY:
+            if (shortcutActive_) UnregisterHotKey(window, 1);
+            StopPreview();
             Log::Info("the island is closing");
             tray_.Remove();
             mediaSource_.Stop();
@@ -511,7 +645,9 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 KillTimer(window, kAnimationTimerId);
                 animationTimer_ = 0;
             }
-            PersistSettings();
+            if (savePending_) {
+                PersistSettings();
+            }
             PostQuitMessage(0);
             return 0;
 
@@ -531,15 +667,14 @@ float App::ScreenDipHeight() const {
     if (settingsMap_) {
         return ui::map::kTotalHeight + 2.0f * metrics_.shadowPadding;
     }
-    return settingsOpen_ ? ui::SettingsHeightFor(settingsModel_) + 2.0f * metrics_.shadowPadding
+    return settingsOpen_ ? SettingsHeight() + 2.0f * metrics_.shadowPadding
                          : ui::WindowDipHeight(metrics_, progress_.Value());
 }
 
 ui::Frame App::BuildSettingsFrame() const {
     ui::Frame frame;
     const float padding = metrics_.shadowPadding;
-    const float height =
-        settingsMap_ ? ui::map::kTotalHeight : ui::SettingsHeightFor(settingsModel_);
+    const float height = SettingsHeight();
     frame.layout.shape = ui::Rect{padding, padding, padding + ui::settings::kWidth,
                                   padding + height};
     frame.layout.cornerRadius = 24.0f;
@@ -551,8 +686,19 @@ ui::Frame App::BuildSettingsFrame() const {
     frame.lightSurface = settings_.theme.light;
     frame.accentHue = settings_.theme.accentHue;
     frame.settingsOpen = true;
+    if (tool_.page != ui::Tool::None) {
+        frame.tool = &tool_;
+        return frame;
+    }
     frame.settings = &settingsModel_;
-    frame.settingsFocus = settingsFocus_;
+    frame.settingsFocus = settingsModel_.Focus();
+    frame.previewId = previewId_;
+    frame.previewSeconds = previewSeconds_;
+    frame.settingsStatus = settingsStatus_;
+    if (frame.settingsStatus.empty() && settingsModel_.CurrentTab() == ui::Tab::App &&
+        !selfTest_ && settings_.window.globalShortcut && !shortcutActive_) {
+        frame.settingsStatus = L"Shortcut unavailable";
+    }
     frame.settingsHover = settingsHover_;
     frame.settingsPressed = settingsPressed_;
     frame.settingsLayout =
@@ -573,19 +719,24 @@ ui::Frame App::BuildFrame() const {
     frame.layout = ui::ComputeIslandLayout(metrics_, progress_.Value());
     frame.theme = theme_;
     frame.hovered = hovered_;
+    frame.settingsHot = settingsHot_;
     frame.skinKey = settings_.theme.skin;
     frame.lightSurface = settings_.theme.light;
     frame.accentHue = settings_.theme.accentHue;
     if (!clockText_.empty()) {
         frame.clock = clockText_;
     }
-    if (mediaController_) {
+    if (mediaController_ && frame.layout.expandedContent > 0.0f) {
         frame.media = ui::BuildMediaView(*mediaController_);
     }
 
     // The pill counts down to the next prayer, and the panel lists the day.
-    frame.prayer =
-        ui::BuildPrayerView(prayerToday_, prayerTomorrow_, prayerSettings_, LocalHours());
+    const double hours = LocalHours();
+    frame.prayer = &prayerView_;
+    frame.dashboard = !settings_.window.classicPanel;
+    frame.daily.calling = playingReminder_;
+    frame.daily.muted = muteUntil_ > GetTickCount64();
+    if (frame.dashboard && frame.layout.expandedContent > 0.0f) FillDailyView(frame.daily, hours);
     return frame;
 }
 
@@ -595,13 +746,13 @@ void App::RenderFrame() {
     }
 
     const auto& monitor = monitors_[static_cast<size_t>(monitorIndex_)];
-    const float progress = progress_.Value();
-    const float scale = static_cast<float>(dpi_) / 96.0f;
-
-    const int windowWidth =
-        std::max(1, static_cast<int>(std::lround(ScreenDipWidth() * scale)));
-    const int windowHeight =
-        std::max(1, static_cast<int>(std::lround(ScreenDipHeight() * scale)));
+    const float anchorScale = static_cast<float>(dpi_) / 96.0f;
+    const float width = ScreenDipWidth(), height = ScreenDipHeight();
+    contentDpi_ = ui::FitDpi(dpi_, width - 2 * metrics_.shadowPadding,
+        height - 2 * metrics_.shadowPadding, monitor.WorkWidth(), monitor.WorkHeight());
+    const float scale = static_cast<float>(contentDpi_) / 96.0f;
+    const int windowWidth = std::max(1, static_cast<int>(std::lround(width * scale)));
+    const int windowHeight = std::max(1, static_cast<int>(std::lround(height * scale)));
 
     const int padding = static_cast<int>(std::lround(metrics_.shadowPadding * scale));
 
@@ -615,14 +766,21 @@ void App::RenderFrame() {
         // sides and the island keeps its place through the animation.
         const int shapeWidth = std::max(1, windowWidth - 2 * padding);
         const int shapeLeft = monitor.workLeft +
-                              static_cast<int>(std::lround(placement_.centerX * scale)) -
+                              static_cast<int>(std::lround(placement_.centerX * anchorScale)) -
                               shapeWidth / 2;
-        const int shapeTop = monitor.workTop + static_cast<int>(std::lround(placement_.top * scale));
+        const int shapeTop = monitor.workTop + static_cast<int>(std::lround(placement_.top * anchorScale));
         originX = shapeLeft - padding;
         originY = shapeTop - padding;
+        if (settingsOpen_ || progress_.Value() > 0.0f) {
+            // Keep controls in the work area without changing the saved pill anchor.
+            originX = std::clamp(originX, monitor.workLeft - padding,
+                std::max(monitor.workLeft - padding, monitor.workRight - windowWidth + padding));
+            originY = std::clamp(originY, monitor.workTop - padding,
+                std::max(monitor.workTop - padding, monitor.workBottom - windowHeight + padding));
+        }
     }
 
-    if (!surface_.Resize(windowWidth, windowHeight, dpi_)) {
+    if (!surface_.Resize(windowWidth, windowHeight, contentDpi_)) {
         if (!presentFailed_) {
             Log::Error("the island's drawing surface could not be created at " +
                        std::to_string(windowWidth) + "x" + std::to_string(windowHeight));
@@ -633,7 +791,12 @@ void App::RenderFrame() {
 
     ID2D1RenderTarget* target = surface_.Target();
     target->BeginDraw();
-    renderer_.Draw(target, BuildFrame());
+    const auto frame = BuildFrame();
+    if (tool_.page == ui::Tool::Cities) {
+        // A change of work area or DPI can reduce the visible row count.
+        ui::MoveCity(tool_, 0, ui::ToolPositions(frame.layout.shape, tool_.page).count);
+    }
+    renderer_.Draw(target, frame);
     const HRESULT drawResult = target->EndDraw();
     if (FAILED(drawResult)) {
         if (!presentFailed_) {
@@ -652,18 +815,25 @@ void App::RenderFrame() {
 }
 
 void App::UpdateExpansionState() {
+    if (settingsOpen_) {
+        return;
+    }
     const float target = (hovered_ || pinned_) ? 1.0f : 0.0f;
+    // The panel can already be fully expanded after leaving settings or
+    // restoring a pinned island. Resume polling even without an animation.
+    if (target > 0.0f && IsWindowVisible(window_)) StartMediaTimer();
+    else StopMediaTimer();
     if (progress_.IsSettled() && std::abs(progress_.Target() - target) < 1e-4f) {
         return;
     }
-    progress_.SetTarget(target, NowSeconds());
-    StartAnimationTimer();
-
-    // Nothing in the panel needs re-reading while it is a pill.
-    if (target > 0.0f) {
-        StartMediaTimer();
+    BOOL animations = TRUE;
+    SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations, 0);
+    if (settings_.window.reduceMotion || !animations) {
+        progress_ = ui::Progress(target);
+        RenderFrame();
     } else {
-        StopMediaTimer();
+        progress_.SetTarget(target, NowSeconds());
+        StartAnimationTimer();
     }
 }
 
@@ -674,6 +844,9 @@ void App::StartAnimationTimer() {
 }
 
 void App::OnAnimationTick() {
+    // A drag starts from the window under the pointer. Resizing underneath
+    // it changes the anchor, and can turn a pill press into a button click.
+    if (GetCapture() == window_) return;
     progress_.Advance(NowSeconds());
     RenderFrame();
 
@@ -698,6 +871,12 @@ void App::OnMouseEnter() {
 }
 
 void App::OnMouseLeave() {
+    if (settingsHot_ || settingsHover_ >= 0 || homeHover_.action != ui::Action::None) {
+        homeHover_ = {};
+        settingsHot_ = false;
+        settingsHover_ = -1;
+        RenderFrame();
+    }
     if (hovered_) {
         hovered_ = false;
         UpdateExpansionState();
@@ -743,6 +922,7 @@ void App::OnLeftButtonUp() {
         if (!HandlePanelClick()) {
             pinned_ = !pinned_;
             UpdateExpansionState();
+            RenderFrame();
         }
     }
 
@@ -785,7 +965,9 @@ void App::DragToCursor() {
     }
     const auto& monitor = monitors_[static_cast<size_t>(std::max(monitorIndex_, 0))];
 
-    const float scale = static_cast<float>(dpi_) / 96.0f;
+    const float scale = static_cast<float>(ui::FitDpi(dpi_,
+        ScreenDipWidth() - 2 * metrics_.shadowPadding, ScreenDipHeight() - 2 * metrics_.shadowPadding,
+        monitor.WorkWidth(), monitor.WorkHeight())) / 96.0f;
     const int padding = static_cast<int>(std::lround(metrics_.shadowPadding * scale));
     const int shapeWidth =
         static_cast<int>(std::lround(ScreenDipWidth() * scale)) - 2 * padding;
@@ -926,14 +1108,11 @@ void App::SavePlacementFromWindow() {
 
     const auto& monitor = monitors_[static_cast<size_t>(monitorIndex_)];
     const float scale = static_cast<float>(dpi_) / 96.0f;
-    const int padding = static_cast<int>(std::lround(metrics_.shadowPadding * scale));
-    const int shapeWidth =
-        static_cast<int>(std::lround(ui::WindowDipWidth(metrics_, progress_.Value()) * scale)) -
-        2 * padding;
+    const int padding = static_cast<int>(std::lround(metrics_.shadowPadding * contentDpi_ / 96.0f));
 
     ui::Placement placement;
     placement.centerX = static_cast<int>(
-        std::lround((windowRect.left + padding + shapeWidth / 2 - monitor.workLeft) / scale));
+        std::lround(((windowRect.left + windowRect.right) / 2 - monitor.workLeft) / scale));
     placement.top =
         static_cast<int>(std::lround((windowRect.top + padding - monitor.workTop) / scale));
 
@@ -952,9 +1131,7 @@ void App::SavePlacementFromWindow() {
 }
 
 void App::RegisterNotificationIdentity() {
-    wchar_t modulePath[MAX_PATH] = {};
-    const bool havePath = GetModuleFileNameW(nullptr, modulePath, MAX_PATH) != 0;
-    notify::RegisterIdentity(L"Dynamic Island", havePath ? std::wstring(modulePath) : std::wstring{});
+    notify::RegisterIdentity(L"Dynamic Island", platform::ExecutablePath());
 }
 
 void App::Notify(const std::wstring& title, const std::wstring& text) {
@@ -981,258 +1158,6 @@ void App::AddTrayIcon() {
         Log::Warning("the tray icon could not be added (Shell_NotifyIcon error " +
                      std::to_string(GetLastError()) + "); the widget still runs");
     }
-}
-
-void App::OpenSettings() {
-    settingsModel_.Refresh(settings_);
-    settingsModel_.FocusFirst();
-    settingsFocus_ = settingsModel_.Focus();
-    settingsScroll_ = 0.0f;
-    settingsOpen_ = true;
-    settingsHover_ = -1;
-    settingsPressed_ = -1;
-    pinned_ = true;
-    progress_.SetTarget(1.0f, NowSeconds());
-    RenderFrame();
-    SetForegroundWindow(window_);
-    Log::Info("the settings screen opened");
-}
-
-void App::CloseSettings() {
-    if (!settingsOpen_) {
-        return;
-    }
-    settingsMap_ = false;
-    settingsOpen_ = false;
-    settingsScroll_ = 0.0f;
-    pinned_ = false;
-    UpdateExpansionState();
-    RenderFrame();
-    Log::Info("the settings screen closed");
-}
-
-void App::OpenMap() {
-    mapView_ = ui::ViewFor(settings_.prayer.latitude, settings_.prayer.longitude,
-                           ui::map::kMaxSpanLon);
-    settingsMap_ = true;
-    RenderFrame();
-    Log::Info("the place picker opened");
-}
-
-void App::CloseMap() {
-    settingsMap_ = false;
-    RenderFrame();
-    Log::Info("the place picker closed");
-}
-
-void App::ApplySettingsChange() {
-    settings_ = settingsModel_.Settings();
-    PersistSettings();
-    ApplyTheme();
-
-    if (settings_.startup.startWithWindows != platform::IsStartWithWindowsEnabled()) {
-        SetStartWithWindows(settings_.startup.startWithWindows);
-    }
-
-    SetWindowPos(window_, settings_.window.alwaysOnTop ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-
-    RefreshPrayerTimes();
-    ApplyReminderSettings();
-    RenderFrame();
-}
-
-bool App::HandleSettingsClick(float x, float y) {
-    const ui::Frame frame = BuildSettingsFrame();
-
-    if (settingsMap_) {
-        const ui::MapLayout layout = ui::ComputeMapLayout(frame.layout.shape);
-        const ui::MapHit hit = ui::HitTestMap(layout, mapView_, ui::Point{x, y});
-        if (hit.close) {
-            CloseSettings();
-            return true;
-        }
-        if (hit.back) {
-            CloseMap();
-            return true;
-        }
-        if (hit.zoomIn || hit.zoomOut) {
-            mapView_ = ui::Zoomed(mapView_, hit.zoomIn ? 1 : -1);
-            RenderFrame();
-            return true;
-        }
-        if (hit.onMap) {
-            settings_.prayer.latitude = hit.lat;
-            settings_.prayer.longitude = hit.lon;
-            mapView_ = ui::ViewFor(hit.lat, hit.lon, mapView_.spanLon);
-            settingsModel_.Refresh(settings_);
-            ApplySettingsChange();
-            Log::Info("the place is now " + std::to_string(hit.lat) + ", " +
-                      std::to_string(hit.lon));
-            return true;
-        }
-        return true;  // the map is the whole screen: a click elsewhere does nothing
-    }
-
-    const ui::SettingsClickStep step =
-        ui::StepForClick(settingsModel_, frame.settingsLayout, ui::Point{x, y});
-
-    if (step.close) {
-        CloseSettings();
-        return true;
-    }
-    if (!step.handled) {
-        return false;
-    }
-
-    if (step.tab >= 0) {
-        settingsModel_.SetTab(static_cast<ui::Tab>(step.tab));
-        settingsFocus_ = settingsModel_.Focus();
-        settingsScroll_ = 0.0f;
-        RenderFrame();
-        return true;
-    }
-
-    if (step.focus >= 0) {
-        settingsFocus_ = step.focus;
-    }
-    if (step.togglePrayer) {
-        settingsModel_.TogglePrayer(step.focus);
-    }
-    if (step.reset) {
-        // The Auto button beside a sound's Choose: back to the sounds folder.
-        settingsModel_.Adjust(-1);
-    }
-    if (step.adjust != 0) {
-        settingsModel_.Adjust(step.adjust);
-    }
-    if (step.hue >= 0.0f) {
-        settingsModel_.SetAccentFraction(step.hue);
-    }
-    if (step.activate) {
-        const ui::Row& row = settingsModel_.Rows()[static_cast<std::size_t>(step.focus)];
-        if (row.id == "resetPosition") {
-            settings_.window.position = config::WindowPosition{};
-            PersistSettings();
-            ApplySavedPlacement();
-        } else if (row.id == "pickOnMap") {
-            OpenMap();
-        } else if (SoundRowPrayer(row.id) != kNoSoundRow) {
-            ChooseAdhanSound(SoundRowPrayer(row.id));
-        } else if (row.id == "testSound") {
-            PlayTestAdhan();
-        }
-    }
-
-    ApplySettingsChange();
-    return true;
-}
-
-bool App::HandleSettingsKey(unsigned int key) {
-    if (settingsMap_) {
-        // The map is not a list of rows: escape closes the screen, and the rest of
-        // the keyboard belongs to whatever has focus outside it.
-        if (key == VK_ESCAPE) {
-            CloseMap();
-            return true;
-        }
-        return false;
-    }
-
-    ui::SettingsKey translated = ui::SettingsKey::Unknown;
-    switch (key) {
-        case VK_UP:
-            translated = ui::SettingsKey::Up;
-            break;
-        case VK_DOWN:
-            translated = ui::SettingsKey::Down;
-            break;
-        case VK_LEFT:
-            translated = ui::SettingsKey::Left;
-            break;
-        case VK_RIGHT:
-            translated = ui::SettingsKey::Right;
-            break;
-        case VK_PRIOR:
-            translated = ui::SettingsKey::PageUp;
-            break;
-        case VK_NEXT:
-            translated = ui::SettingsKey::PageDown;
-            break;
-        case VK_HOME:
-            translated = ui::SettingsKey::Home;
-            break;
-        case VK_END:
-            translated = ui::SettingsKey::End;
-            break;
-        case VK_RETURN:
-        case VK_SPACE:
-            translated = ui::SettingsKey::Activate;
-            break;
-        case VK_ESCAPE:
-            translated = ui::SettingsKey::Close;
-            break;
-        default:
-            return false;
-    }
-
-    const ui::SettingsStep step = ui::StepForKey(translated);
-    if (!step.handled) {
-        return false;
-    }
-    if (step.close) {
-        CloseSettings();
-        return true;
-    }
-    if (step.moveFocus != 0) {
-        settingsModel_.MoveFocus(step.moveFocus);
-        settingsFocus_ = settingsModel_.Focus();
-    }
-    if (step.adjust != 0) {
-        settingsModel_.Adjust(step.adjust);
-    }
-    if (step.activate && settingsFocus_ >= 0) {
-        const ui::Row& row = settingsModel_.Rows()[static_cast<std::size_t>(settingsFocus_)];
-        if (row.kind == ui::RowKind::Toggle || row.kind == ui::RowKind::Choice) {
-            settingsModel_.Adjust(1);
-        } else if (row.kind == ui::RowKind::Prayer) {
-            settingsModel_.TogglePrayer(settingsFocus_);
-        } else if (row.id == "pickOnMap") {
-            OpenMap();
-        } else if (SoundRowPrayer(row.id) != kNoSoundRow) {
-            ChooseAdhanSound(SoundRowPrayer(row.id));
-        } else if (row.id == "testSound") {
-            PlayTestAdhan();
-        } else if (row.id == "resetPosition") {
-            settings_.window.position = config::WindowPosition{};
-            PersistSettings();
-            ApplySavedPlacement();
-        }
-    }
-
-    // Keep the focused row on screen.
-    const ui::Frame frame = BuildSettingsFrame();
-    if (settingsFocus_ >= 0 &&
-        settingsFocus_ < static_cast<int>(frame.settingsLayout.rows.size())) {
-        const ui::Rect& line =
-            frame.settingsLayout.rows[static_cast<std::size_t>(settingsFocus_)];
-        if (line.top < frame.settingsLayout.viewport.top) {
-            settingsScroll_ = ui::ClampScroll(
-                settingsScroll_ - (frame.settingsLayout.viewport.top - line.top) - 4.0f,
-                frame.settingsLayout);
-        } else if (line.bottom > frame.settingsLayout.viewport.bottom) {
-            settingsScroll_ = ui::ClampScroll(
-                settingsScroll_ + (line.bottom - frame.settingsLayout.viewport.bottom) + 4.0f,
-                frame.settingsLayout);
-        }
-    }
-
-    if (step.scrollBy != 0.0f) {
-        settingsScroll_ = ui::ClampScroll(settingsScroll_ + step.scrollBy, frame.settingsLayout);
-    }
-
-    ApplySettingsChange();
-    return true;
 }
 
 void App::ApplyTheme() {
@@ -1310,7 +1235,8 @@ HMENU App::BuildMenu() {
                 L"Adhan sound");
     AppendMenuW(menu, MF_STRING | (settings_.adhan.silentMode ? MF_CHECKED : MF_UNCHECKED),
                 kTraySilentMode, L"Silent mode");
-    AppendMenuW(menu, MF_STRING, kTrayTestAdhan, L"Test the adhan");
+    AppendMenuW(menu, MF_STRING, kTrayTestAdhan,
+                playingReminder_ ? L"Stop adhan" : previewId_.empty() ? L"Test the adhan" : L"Stop preview");
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
     AppendMenuW(menu, MF_STRING, kTrayExit, L"Exit");
 
@@ -1335,6 +1261,10 @@ void App::ShowTrayMenu() {
 
     if (command != 0) {
         HandleTrayCommand(command);
+        if (settingsOpen_ && command != kTrayExit) {
+            settingsModel_.Refresh(settings_);
+            RenderFrame();
+        }
     }
 }
 
@@ -1345,6 +1275,12 @@ void App::HandleTrayCommand(int command) {
             break;
 
         case kTraySettings:
+            if (settingsOpen_ && (settingsMap_ || tool_.page != ui::Tool::None)) {
+                settingsMap_ = false;
+                tool_ = {};
+                toolHistory_.clear();
+                RenderFrame();
+            }
             OpenSettings();
             break;
 
@@ -1368,6 +1304,7 @@ void App::HandleTrayCommand(int command) {
             settings_.adhan.sound = !settings_.adhan.sound;
             ApplyReminderSettings();
             PersistSettings();
+            RenderFrame();
             Log::Info(std::string("adhan sound is now ") + (settings_.adhan.sound ? "on" : "off"));
             break;
 
@@ -1375,11 +1312,14 @@ void App::HandleTrayCommand(int command) {
             settings_.adhan.silentMode = !settings_.adhan.silentMode;
             ApplyReminderSettings();
             PersistSettings();
+            RenderFrame();
             Log::Info(std::string("silent mode is now ") + (settings_.adhan.silentMode ? "on" : "off"));
             break;
 
         case kTrayTestAdhan:
-            PlayTestAdhan();
+            if (playingReminder_) StopReminder();
+            else PlayTestAdhan();
+            RenderFrame();
             break;
 
         case kTrayExit:
@@ -1413,30 +1353,34 @@ void App::HandleTrayCommand(int command) {
 
 void App::ToggleVisibility() {
     if (IsWindowVisible(window_) != FALSE) {
+        StopPreview();
+        StopMediaTimer();
         ShowWindow(window_, SW_HIDE);
+        OnMouseLeave();
         Log::Info("island hidden from the tray");
         return;
     }
 
     ShowWindow(window_, SW_SHOWNOACTIVATE);
+    UpdateExpansionState();
     RenderFrame();
     Log::Info("island shown from the tray");
 }
 
 void App::OpenSettingsFile() {
-    if (configPath_.empty()) {
-        Log::Warning("there is no settings path to open");
-        return;
-    }
-
-    // Make sure the file exists before handing it to the shell, so the user opens
-    // a real document rather than an error.
-    if (!std::filesystem::exists(configPath_)) {
+    // The tray can still open a malformed file for repair when saving is disabled.
+    const auto path = configPath_.empty() ? config::DefaultConfigPath() : configPath_;
+    std::error_code error;
+    if (!std::filesystem::exists(path, error)) {
+        if (configPath_.empty() || error) {
+            Log::Warning("there is no settings file to open");
+            return;
+        }
         PersistSettings();
     }
 
     const HINSTANCE result =
-        ShellExecuteW(nullptr, L"open", configPath_.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     if (reinterpret_cast<INT_PTR>(result) <= 32) {
         Log::Warning("the settings file could not be opened (code " +
                      std::to_string(reinterpret_cast<INT_PTR>(result)) + ")");
@@ -1455,18 +1399,31 @@ void App::SetStartWithWindows(bool enabled) {
     Log::Info(std::string("start with Windows is now ") + (enabled ? "on" : "off"));
 }
 
-void App::OnClockTick() {
-    RefreshPrayerTimes();
-    CheckReminders();
-    bool redraw = mediaController_ && mediaController_->Refresh();
-
-    const std::wstring next = CurrentClockText();
-    if (!next.empty() && next != clockText_) {
-        clockText_ = next;
-        redraw = true;
+void App::ArmClock() {
+    if (window_ && prayerDayKey_ > 0) {
+        clockTimer_ = SetTimer(window_, kClockTimerId, reminders_.NextWakeMilliseconds(LocalHours()), nullptr);
     }
+}
 
-    if (redraw) {
+void App::OnClockTick() {
+    if (muteUntil_ && GetTickCount64() >= muteUntil_) SetTemporaryMute(false);
+    const auto previousDay = today_;
+    const auto previousName = prayerView_.nextName;
+    const auto previousCountdown = prayerView_.countdown;
+    const auto previousClock = clockText_;
+    const auto previousOffset = prayerSettings_.utcOffsetHours;
+    const bool zoneChanged = !zoneOffset_;
+    RefreshPrayerTimes();
+    ArmClock();
+    CheckReminders();
+    clockText_ = CurrentClockText();
+    // The animation and player can paint many frames between clock ticks.
+    // Shape the schedule once and share it across those frames.
+    UpdatePrayerView();
+    if (!settingsOpen_ && IsWindowVisible(window_) &&
+        (previousDay != today_ || zoneChanged || previousClock != clockText_ ||
+         previousOffset != prayerSettings_.utcOffsetHours ||
+         previousName != prayerView_.nextName || previousCountdown != prayerView_.countdown)) {
         RenderFrame();
     }
 }
@@ -1488,12 +1445,14 @@ void App::OnMediaChanged() {
         return;
     }
     if (mediaController_->Refresh()) {
-        RenderFrame();
+        UpdatePanelSize();
+        if (!settingsOpen_ && progress_.Value() > 0.0f && IsWindowVisible(window_)) RenderFrame();
     }
 }
 
 void App::StartMediaTimer() {
     if (mediaTimer_ == 0 && window_ != nullptr) {
+        mediaSource_.RequestPlaybackRefresh();
         mediaTimer_ = SetTimer(window_, kMediaTimerId, kMediaIntervalMs, nullptr);
     }
 }
@@ -1524,16 +1483,34 @@ bool App::HandlePanelClick() {
     }
 
     // The hit test works in the same DIP space the layout and the renderer use.
-    const float scale = static_cast<float>(dpi_) / 96.0f;
+    const float scale = static_cast<float>(contentDpi_) / 96.0f;
     const ui::Point point{static_cast<float>(cursor.x - windowRect.left) / scale,
                           static_cast<float>(cursor.y - windowRect.top) / scale};
 
     const ui::IslandLayout island = ui::ComputeIslandLayout(metrics_, progress);
     const ui::MediaView view = ui::BuildMediaView(*mediaController_);
-    const ui::PanelLayout layout = ui::ComputePanelLayout(island, view);
+    ui::PanelLayout layout;
+    if (settings_.window.classicPanel) {
+        layout = ui::ComputePanelLayout(island, view);
+    } else {
+        const auto home = ui::HomePositions(island, view, settings_.prayer.fastingCountdown);
+        const auto target = ui::HomeHit(home, point);
+        if (target.action != ui::Action::None) {
+            HomeAction(target);
+            return true;
+        }
+        layout = home.media;
+    }
     const ui::PanelHit hit = ui::HitTestPanel(layout, point);
 
     switch (hit.target) {
+        case ui::PanelTarget::Demos:
+            settingsModel_.SetTab(ui::Tab::Demos);
+            OpenSettings();
+            return true;
+        case ui::PanelTarget::Settings:
+            OpenSettings();
+            return true;
         case ui::PanelTarget::PlayPause:
             mediaController_->TogglePlayback();
             break;
@@ -1547,12 +1524,14 @@ bool App::HandlePanelClick() {
             mediaController_->SeekFraction(hit.seekFraction);
             break;
         case ui::PanelTarget::Chip: {
-            const std::vector<media::SessionState>& sessions = mediaController_->Sessions();
-            if (hit.chipIndex < sessions.size()) {
-                mediaController_->SelectSession(sessions[hit.chipIndex].id);
+            if (hit.chipIndex < view.chips.size()) {
+                mediaController_->SelectSession(view.chips[hit.chipIndex].id);
             }
             break;
         }
+        case ui::PanelTarget::MoreSessions:
+            mediaController_->SelectSession(view.nextHiddenId);
+            break;
         case ui::PanelTarget::SkinSwatch: {
             const std::vector<ui::Skin>& skins = ui::AllSkins();
             if (hit.chipIndex < skins.size()) {
@@ -1584,6 +1563,7 @@ bool App::HandlePanelClick() {
             return false;
     }
 
+    UpdatePanelSize();
     // The app's own answer arrives as an event; this redraws at once so a press
     // never feels unanswered.
     RenderFrame();
@@ -1594,7 +1574,16 @@ double App::LocalHours() const {
     SYSTEMTIME now{};
     GetLocalTime(&now);
     return static_cast<double>(now.wHour) + static_cast<double>(now.wMinute) / 60.0 +
-           static_cast<double>(now.wSecond) / 3600.0;
+           static_cast<double>(now.wSecond) / 3600.0 + now.wMilliseconds / 3600000.0;
+}
+
+void App::UpdatePrayerView() {
+    const prayer::LocalClock clock{today_, prayerSettings_.utcOffsetHours, zoneOffset_};
+    const auto now = LocalHours();
+    prayerView_ = ui::BuildPrayerView(prayerToday_, prayerTomorrow_, prayerSettings_, now,
+                                      &prayerYesterday_, clock);
+    fasting_ = settings_.prayer.fastingCountdown
+        ? prayer::FastingAt(prayerYesterday_, prayerToday_, prayerTomorrow_, now, clock) : std::nullopt;
 }
 
 void App::RefreshPrayerTimes() {
@@ -1612,47 +1601,71 @@ void App::RefreshPrayerTimes() {
         offsetHours -= static_cast<double>(zone.StandardBias) / 60.0;
     }
 
+    const prayer::Settings calculation{
+        {settings_.prayer.latitude, settings_.prayer.longitude}, offsetHours,
+        &prayer::MethodForKey(settings_.prayer.method), AsrFromKey(settings_.prayer.asr),
+        HighLatitudeFromKey(settings_.prayer.highLatitude)};
     // Recomputed when the date changes or the offset changes; otherwise the day's
     // times stand.
     const int dayKey = now.wYear * 10000 + static_cast<int>(now.wMonth) * 100 + static_cast<int>(now.wDay);
-    if (dayKey == prayerDayKey_ && offsetHours == prayerUtcOffsetHours_) {
+    if (zoneOffset_ && dayKey == prayerDayKey_ && calculation == prayerSettings_ &&
+        corrections_ == settings_.prayer.corrections) {
         return;
     }
 
     prayerDayKey_ = dayKey;
-    prayerUtcOffsetHours_ = offsetHours;
-    prayerSettings_.utcOffsetHours = offsetHours;
-    prayerToday_ = prayer::ComputeDay(now.wYear, now.wMonth, now.wDay, prayerSettings_);
-
-    SYSTEMTIME next = now;
-    next.wDay = static_cast<WORD>(next.wDay + 1);
-    // SYSTEMTIME does not roll over on its own; NormalizeDate is not a thing, so
-    // the day after the last of the month is the first of the next one.
-    static const WORD kDaysInMonth[13] = {0, 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-    const WORD daysInMonth = kDaysInMonth[next.wMonth];
-    if (next.wDay > daysInMonth) {
-        next.wDay = 1;
-        next.wMonth = static_cast<WORD>(next.wMonth + 1);
-        if (next.wMonth > 12) {
-            next.wMonth = 1;
-            next.wYear = static_cast<WORD>(next.wYear + 1);
-        }
+    prayerSettings_ = calculation;
+    corrections_ = settings_.prayer.corrections;
+    today_ = std::chrono::year{now.wYear} / std::chrono::month{now.wMonth} /
+             std::chrono::day{now.wDay};
+    DYNAMIC_TIME_ZONE_INFORMATION dynamicZone{};
+    const bool hasZone = GetDynamicTimeZoneInformation(&dynamicZone) != TIME_ZONE_ID_INVALID;
+    zoneOffset_ = [dynamicZone, hasZone, offsetHours](std::chrono::sys_seconds instant) {
+        using namespace std::chrono;
+        const auto utcDate = floor<days>(instant);
+        const year_month_day date{utcDate};
+        const hh_mm_ss time{instant - utcDate};
+        SYSTEMTIME utc{}, local{};
+        utc.wYear = static_cast<WORD>(int(date.year()));
+        utc.wMonth = static_cast<WORD>(unsigned(date.month()));
+        utc.wDay = static_cast<WORD>(unsigned(date.day()));
+        utc.wHour = static_cast<WORD>(time.hours().count());
+        utc.wMinute = static_cast<WORD>(time.minutes().count());
+        utc.wSecond = static_cast<WORD>(time.seconds().count());
+        if (!hasZone || !SystemTimeToTzSpecificLocalTimeEx(&dynamicZone, &utc, &local))
+            return offsetHours;
+        const sys_days localDate = year{local.wYear} / month{local.wMonth} / day{local.wDay};
+        const auto wall = localDate + hours{local.wHour} + minutes{local.wMinute} + seconds{local.wSecond};
+        return duration<double, std::ratio<3600>>(wall - instant).count();
+    };
+    prayerYesterday_ = prayer::LocalDay(today_ - std::chrono::days{1}, prayerSettings_,
+                                        corrections_, zoneOffset_);
+    prayerToday_ = prayer::LocalDay(today_, prayerSettings_, corrections_, zoneOffset_);
+    prayerTomorrow_ = prayer::LocalDay(today_ + std::chrono::days{1}, prayerSettings_,
+                                       corrections_, zoneOffset_);
+    prayerDayAfterTomorrow_ = prayer::LocalDay(today_ + std::chrono::days{2}, prayerSettings_,
+                                                corrections_, zoneOffset_);
+    UpdatePrayerView();
+    if (tool_.page == ui::Tool::Week) {
+        ChangeWeek(tool_.weekOffset);
+        RenderFrame();
     }
-    prayerTomorrow_ = prayer::ComputeDay(next.wYear, next.wMonth, next.wDay, prayerSettings_);
 
-    reminders_.SetDay(prayerDayKey_, prayerToday_, prayerTomorrow_, reminderSettings_);
+    reminders_.SetDay(prayerDayKey_, prayerToday_, prayerTomorrow_, reminderSettings_,
+                      {today_, prayerSettings_.utcOffsetHours, zoneOffset_}, &prayerDayAfterTomorrow_);
+    ArmClock();
 
     Log::Info("prayer times for " + std::to_string(now.wYear) + "-" +
               std::to_string(now.wMonth) + "-" + std::to_string(now.wDay) + ": fajr " +
-              Narrow(prayer::FormatTime(prayerToday_.fajr)) + ", maghrib " +
-              Narrow(prayer::FormatTime(prayerToday_.maghrib)) + ", offset " +
+              notify::ToUtf8(prayer::FormatTime(prayerToday_.fajr)) + ", maghrib " +
+              notify::ToUtf8(prayer::FormatTime(prayerToday_.maghrib)) + ", offset " +
               std::to_string(offsetHours));
 }
 
 void App::ApplyReminderSettings() {
     reminderSettings_.enabled = settings_.adhan.enabled;
     reminderSettings_.sound = settings_.adhan.sound;
-    reminderSettings_.silentMode = settings_.adhan.silentMode;
+    reminderSettings_.silentMode = settings_.adhan.silentMode || muteUntil_ > GetTickCount64();
     reminderSettings_.perPrayer = settings_.adhan.perPrayer;
     reminderSettings_.minutesBefore = settings_.adhan.minutesBefore;
     reminderSettings_.quiet.enabled = settings_.adhan.quietHours;
@@ -1661,7 +1674,12 @@ void App::ApplyReminderSettings() {
 
     // The schedule holds its own copy, so a change from the tray menu applies at
     // once rather than at the next midnight.
-    reminders_.SetDay(prayerDayKey_, prayerToday_, prayerTomorrow_, reminderSettings_);
+    reminders_.SetDay(prayerDayKey_, prayerToday_, prayerTomorrow_, reminderSettings_,
+                      {today_, prayerSettings_.utcOffsetHours, zoneOffset_}, &prayerDayAfterTomorrow_);
+    ArmClock();
+    if (playingReminder_) {
+        CheckAudio();
+    }
 }
 
 void App::LoadSoundFiles() {
@@ -1669,83 +1687,70 @@ void App::LoadSoundFiles() {
 
     // The sounds folder sits next to the executable, wherever the user unzipped
     // it, so the working directory does not matter.
-    wchar_t modulePath[MAX_PATH] = {};
-    const DWORD length = GetModuleFileNameW(nullptr, modulePath, MAX_PATH);
-    if (length == 0 || length >= MAX_PATH) {
+    const auto modulePath = platform::ExecutablePath();
+    if (modulePath.empty()) {
+        demosFolder_.clear();
+        soundsFolder_.clear();
         Log::Warning("the executable's own path could not be read; no adhan sounds");
         return;
     }
-    soundsFolder_ = std::filesystem::path(modulePath).parent_path() / "sounds";
+    const auto directory = std::filesystem::path(modulePath).parent_path();
+    demosFolder_ = directory / "demos";
+    soundsFolder_ = (selfTest_ ? configPath_.parent_path() : directory) / "sounds";
 
     std::error_code error;
     if (!std::filesystem::is_directory(soundsFolder_, error)) {
-        Log::Info("no sounds folder next to the executable; the adhan will show without sound");
+        Log::Info("no sounds folder for automatic audio selection");
         return;
     }
 
-    for (const auto& entry : std::filesystem::directory_iterator(soundsFolder_, error)) {
-        if (!entry.is_regular_file(error)) {
+    // The folder can disappear or become unreadable during a scan.
+    for (std::filesystem::directory_iterator entry(soundsFolder_, error), end;
+         entry != end && !error; entry.increment(error)) {
+        std::error_code entryError;
+        if (!entry->is_regular_file(entryError)) {
             continue;
         }
-        const std::wstring path = entry.path().wstring();
+        const std::wstring path = entry->path().wstring();
         if (notify::IsSupportedSoundFile(path)) {
             soundFiles_.push_back(path);
         }
     }
+    if (error) {
+        // A partial listing might look like a single shared file.
+        soundFiles_.clear();
+        Log::Warning("could not finish scanning the sounds folder");
+        return;
+    }
 
+    std::sort(soundFiles_.begin(), soundFiles_.end());
     Log::Info(std::to_string(soundFiles_.size()) + " adhan sound file(s) found in " +
-              soundsFolder_.string());
+              config::PathForLog(soundsFolder_));
 }
 
 void App::PlayTestAdhan() {
-    if (soundFiles_.empty()) {
-        LoadSoundFiles();
+    // Tray and Settings share one cancellable preview. Never interrupt a call
+    // from the scheduler or leave an untracked test playing in the background.
+    settingsStatus_.clear();
+    if (!previewId_.empty()) {
+        StopPreview();
+    } else if (const auto* test = settingsModel_.Find("testSound")) {
+        PreviewSound(*test);
     }
-
-    const std::wstring file = ChosenSoundFor(prayer::Prayer::Fajr);
-    if (file.empty()) {
-        Log::Warning("no adhan sound file to test with");
-        Notify(L"Adhan", L"No sound file found in the sounds folder.");
-        return;
+    if (!settingsOpen_ && !settingsStatus_.empty()) {
+        Notify(L"Adhan", settingsStatus_);
     }
-
-    const float volume = static_cast<float>(std::clamp(settings_.adhan.volume, 0, 100)) / 100.0f;
-    if (!adhan_.Play(file, volume)) {
-        Log::Warning("the test adhan could not be played: " + adhan_.LastError());
-    }
-}
-
-void App::ChooseAdhanSound(int prayerIndex) {
-    const std::wstring file = platform::PickSoundFile(window_);
-    if (file.empty()) {
-        Log::Info("the adhan sound was not changed: the dialog was closed");
-        return;
-    }
-
-    const std::string chosen = notify::ToUtf8(file);
-    if (prayerIndex >= 0 && prayerIndex < static_cast<int>(settings_.adhan.prayerSounds.size())) {
-        settings_.adhan.prayerSounds[static_cast<std::size_t>(prayerIndex)] = chosen;
-    } else {
-        settings_.adhan.soundFile = chosen;
-    }
-
-    settingsModel_.Refresh(settings_);
-    settingsFocus_ = settingsModel_.Focus();
-    RenderFrame();
-    Log::Info("the adhan sound is now " + chosen +
-              (prayerIndex >= 0 ? " for prayer " + std::to_string(prayerIndex)
-                                : " for every prayer"));
 }
 
 std::wstring App::ChosenSoundFor(prayer::Prayer prayer) const {
     const std::size_t index = static_cast<std::size_t>(static_cast<int>(prayer));
     return notify::ChooseSoundFile(soundFiles_, prayer,
-                                   notify::FromUtf8(settings_.adhan.prayerSounds[index]),
-                                   notify::FromUtf8(settings_.adhan.soundFile));
+                                   notify::ResolveSound(settings_.adhan.prayerSounds[index], demosFolder_),
+                                   notify::ResolveSound(settings_.adhan.soundFile, demosFolder_));
 }
 
 void App::CheckReminders() {
-    if (!reminderSettings_.enabled) {
+    if (selfTest_ || !reminderSettings_.enabled) {
         return;
     }
 
@@ -1756,13 +1761,12 @@ void App::CheckReminders() {
 
 void App::AnnounceReminder(const notify::Event& event) {
     const std::wstring name = prayer::Name(event.prayer);
-    const double time = prayer::TimeOf(prayerToday_, event.prayer);
+    const double time = event.prayerTime;
 
     std::wstring title = name;
     if (event.isBefore) {
-        const int minutes = settings_.adhan.minutesBefore[static_cast<std::size_t>(
-            static_cast<int>(event.prayer))];
-        title += L" in " + std::to_wstring(minutes) + L" minutes";
+        const int minutes = event.minutesUntilPrayer;
+        title += L" in " + std::to_wstring(minutes) + (minutes == 1 ? L" minute" : L" minutes");
     } else {
         title += L" " + prayer::FormatTime(time);
     }
@@ -1772,16 +1776,14 @@ void App::AnnounceReminder(const notify::Event& event) {
     const std::wstring text = prayer::ArabicName(event.prayer);
 
     Notify(title, text);
-    Log::Info("adhan reminder: " + Narrow(title) + (event.silent ? " (silent)" : "") +
+    Log::Info("adhan reminder: " + notify::ToUtf8(title) + (event.silent ? " (silent)" : "") +
               (event.minutesLate > 0 ? " late by " + std::to_string(event.minutesLate) + " min" : ""));
 
-    if (event.silent || !reminderSettings_.sound) {
+    if (event.silent || settings_.adhan.volume <= 0) {
         return;
     }
 
-    if (soundFiles_.empty()) {
-        LoadSoundFiles();
-    }
+    LoadSoundFiles();
     const std::wstring file = ChosenSoundFor(event.prayer);
     if (file.empty()) {
         if (!missingSoundLogged_) {
@@ -1791,8 +1793,16 @@ void App::AnnounceReminder(const notify::Event& event) {
         return;
     }
 
+    if (!previewId_.empty()) {
+        StopPreview();
+        RenderFrame();
+    }
     const float volume = static_cast<float>(std::clamp(settings_.adhan.volume, 0, 100)) / 100.0f;
-    if (!adhan_.Play(file, volume)) {
+    if (adhan_.Play(file, volume)) {
+        playingReminder_ = event.prayer;
+        RenderFrame();
+        SetTimer(window_, kAudioTimerId, 250, nullptr);
+    } else {
         Log::Warning("the adhan could not be played: " + adhan_.LastError());
     }
 }
@@ -1801,9 +1811,8 @@ void App::OnResume() {
     // Timers do not run while the machine sleeps, so the day and the reminders are
     // re-checked the moment it wakes.
     Log::Info("the machine resumed; re-checking the day");
-    RefreshPrayerTimes();
-    CheckReminders();
-    RenderFrame();
+    CheckAudio();
+    OnClockTick();
 }
 
 void App::PumpFor(int milliseconds) {
@@ -1864,7 +1873,7 @@ bool App::SelfTestClick(float dipX, float dipY) {
         return false;
     }
 
-    const float scale = static_cast<float>(dpi_) / 96.0f;
+    const float scale = static_cast<float>(contentDpi_) / 96.0f;
     const int x = windowRect.left + static_cast<int>(std::lround(dipX * scale));
     const int y = windowRect.top + static_cast<int>(std::lround(dipY * scale));
 
@@ -1902,13 +1911,7 @@ bool App::SelfTestPressCtrlComma() {
 }
 
 bool App::SelfTestSoundFile() {
-    wchar_t modulePath[MAX_PATH] = {};
-    if (GetModuleFileNameW(nullptr, modulePath, MAX_PATH) == 0) {
-        return false;
-    }
-
-    const std::filesystem::path folder =
-        std::filesystem::path(modulePath).parent_path() / "sounds";
+    const auto folder = configPath_.parent_path() / "sounds";
     std::error_code error;
     std::filesystem::create_directories(folder, error);
 
@@ -1957,7 +1960,7 @@ bool App::SelfTestSoundFile() {
     out.close();
 
     LoadSoundFiles();
-    return !soundFiles_.empty();
+    return out.good() && ChosenSoundFor(prayer::Prayer::Fajr) == file.wstring();
 }
 
 int App::RunSelfTest() {
@@ -1983,7 +1986,9 @@ int App::RunSelfTest() {
     }
     RECT after{};
     GetWindowRect(window_, &after);
-    const int movedX = after.left - before.left;
+    // The window can grow immediately when Windows animations are disabled.
+    // Compare the same anchor we save for the next launch.
+    const int movedX = ((after.left + after.right) - (before.left + before.right)) / 2;
     Log::Info("self-test: the window moved " + std::to_string(movedX) + " px");
     if (movedX <= 0) {
         Log::Error("self-test: dragging did not move the window");
@@ -2099,22 +2104,60 @@ int App::RunSelfTest() {
         return 7;
     }
 
-    // 5. The settings screen: it opens from the shortcut, it is bigger than the
-    //    pill, a row changes, and the change reaches the file.
+    // 5. A real left click must reach Settings. No shortcut or direct call
+    // can mask a missing or unclickable panel button.
     SetForegroundWindow(window_);
-    SelfTestPressCtrlComma();
-    if (!settingsOpen_) {
-        // Injected keys need the window to hold the focus; on a runner that has
-        // none, the screen is opened directly and the shortcut is reported as
-        // unexercised rather than failed.
-        Log::Warning("self-test: Ctrl and comma did not reach the window; opening directly");
-        OpenSettings();
+    GetWindowRect(window_, &after);
+    SetCursorPos((after.left + after.right) / 2,
+                 after.top + static_cast<int>((metrics_.shadowPadding + 18.0f) * contentDpi_ / 96.0f));
+    PumpFor(500);
+    const auto panel = ui::HomePositions(BuildFrame().layout, {});
+    const auto click = [this](ui::Rect r) { return SelfTestClick(r.CenterX(), r.CenterY()); };
+    if (!click(panel.quiet) || !muteUntil_ || !reminderSettings_.silentMode ||
+        settings_.adhan.silentMode || !click(panel.quiet) || muteUntil_ || reminderSettings_.silentMode) {
+        Log::Error("self-test: temporary mute failed or changed permanent preferences");
+        return 18;
     }
-    PumpFor(200);
-    if (!settingsOpen_) {
-        Log::Error("self-test: the settings screen did not open");
+    if (!click(panel.week) || tool_.page != ui::Tool::Week) {
+        Log::Error("self-test: the timetable did not open");
+        return 18;
+    }
+    const auto week = ui::ToolPositions(BuildSettingsFrame().layout.shape, ui::Tool::Week);
+    if (!click(week.next) || tool_.week.first != today_ + std::chrono::days{7} ||
+        !click(week.centre) || tool_.week.first != today_ || !click(week.back) || settingsOpen_) {
+        Log::Error("self-test: week navigation failed");
+        return 18;
+    }
+    if (!click(panel.qibla) || tool_.page != ui::Tool::Qibla ||
+        !click(week.secondary) || tool_.page != ui::Tool::Week ||
+        !click(week.back) || tool_.page != ui::Tool::Qibla ||
+        !click(week.primary) || tool_.page != ui::Tool::Cities) {
+        Log::Error("self-test: could not open location search through Qibla");
+        return 18;
+    }
+    for (wchar_t ch : std::wstring(L"London")) SendMessageW(window_, WM_CHAR, ch, 0);
+    const auto cities = ui::ToolPositions(BuildSettingsFrame().layout.shape, ui::Tool::Cities);
+    if (!click(cities.primary) || !settingsMap_) {
+        Log::Error("self-test: city search could not open the map");
+        return 18;
+    }
+    SendMessageW(window_, WM_KEYDOWN, VK_ESCAPE, 0);
+    if (settingsMap_ || tool_.page != ui::Tool::Cities || tool_.query != L"London" ||
+        tool_.cities.empty() || !click(cities.Row(0)) || tool_.page != ui::Tool::Qibla ||
+        tool_.place != prayerSettings_.coordinates || !click(week.back) || settingsOpen_ ||
+        ui::PlaceName(prayerSettings_.coordinates) != L"London" ||
+        config::Load(configPath_).settings.prayer.recentCities.front() != "London") {
+        Log::Error("self-test: city selection did not update the schedule and preferences");
+        return 18;
+    }
+    Log::Info("self-test: mute, week navigation, Qibla and offline location search passed");
+    if (progress_.Value() < 0.99f ||
+        !SelfTestClick(panel.settings.CenterX(), panel.settings.CenterY()) ||
+        !settingsOpen_) {
+        Log::Error("self-test: the Settings button did not open settings");
         return 9;
     }
+    Log::Info("self-test: the on-screen Settings button opened settings");
     RECT openRect{};
     GetWindowRect(window_, &openRect);
     Log::Info("self-test: the settings screen is " +
@@ -2125,6 +2168,17 @@ int App::RunSelfTest() {
         return 9;
     }
 
+    // The second row must change its own value, even while the first has focus.
+    const auto look = BuildSettingsFrame().settingsLayout;
+    const auto surface = look.controls.at(1);
+    const bool light = settings_.theme.light;
+    const std::string skin = settings_.theme.skin;
+    if (!SelfTestClick(surface.CenterX(), surface.CenterY()) || settings_.theme.light == light ||
+        settings_.theme.skin != skin) {
+        Log::Error("self-test: the light surface switch changed the wrong row");
+        return 10;
+    }
+    settingsModel_.FocusFirst();
     const std::string skinBefore = settingsModel_.Find("skin")->value;
     if (!settingsModel_.Adjust(1)) {
         Log::Error("self-test: the first settings row did not change");
@@ -2141,6 +2195,7 @@ int App::RunSelfTest() {
     }
 
     // 6. Every page, clicked the way a person would click it.
+    const auto beforeTabs = std::filesystem::last_write_time(configPath_);
     for (int page = 0; page < static_cast<int>(ui::kTabCount); ++page) {
         const ui::Frame frame = BuildSettingsFrame();
         if (page >= static_cast<int>(frame.settingsLayout.tabs.size())) {
@@ -2157,11 +2212,32 @@ int App::RunSelfTest() {
             return 12;
         }
     }
-    Log::Info("self-test: all four pages opened by clicking their tabs");
+    if (std::filesystem::last_write_time(configPath_) != beforeTabs) {
+        Log::Error("self-test: navigation rewrote the config");
+        return 12;
+    }
+    Log::Info("self-test: clicked all settings tabs without rewriting the config");
+
+    ShowSettingsTab(ui::Tab::Demos);
+    const auto demos = BuildSettingsFrame().settingsLayout;
+    const auto use = demos.controls.at(1);
+    if (!SelfTestClick(use.CenterX(), use.CenterY()) ||
+        config::Load(configPath_).settings.adhan.soundFile != notify::kDemoSounds.front().key ||
+        ChosenSoundFor(prayer::Prayer::Isha).empty()) {
+        Log::Error("self-test: demo assignment did not persist or resolve");
+        return 17;
+    }
+    ShowSettingsTab(ui::Tab::Sound);
+    const auto reset = BuildSettingsFrame().settingsLayout.secondary.at(0);
+    if (!SelfTestClick(reset.CenterX(), reset.CenterY()) ||
+        !config::Load(configPath_).settings.adhan.soundFile.empty()) {
+        Log::Error("self-test: returning to Auto failed");
+        return 17;
+    }
+    Log::Info("self-test: selected a demo and returned to automatic sound");
 
     // 7. A change on the adhan page reaches the file too.
-    settingsModel_.SetTab(ui::Tab::Adhan);
-    settingsFocus_ = settingsModel_.Focus();
+    ShowSettingsTab(ui::Tab::Adhan);
     const bool volumeBefore = settingsModel_.Find("volume") != nullptr;
     if (!volumeBefore) {
         Log::Error("self-test: the adhan page has no volume row");
@@ -2169,15 +2245,16 @@ int App::RunSelfTest() {
     }
     while (settingsModel_.Find("volume") != nullptr &&
            settingsModel_.Rows()[static_cast<std::size_t>(settingsModel_.Focus())].id != "volume") {
-        if (!settingsModel_.MoveFocus(1)) {
+        const int previous = settingsModel_.Focus();
+        HandleSettingsKey(VK_DOWN);
+        if (settingsModel_.Focus() == previous) {
             break;
         }
     }
     const std::string volumeText = settingsModel_.Find("volume")->value;
     // Down rather than up: the volume starts at its maximum, where going up
     // changes nothing and would look like a failure of the saving.
-    settingsModel_.Adjust(-1);
-    ApplySettingsChange();
+    HandleSettingsKey(VK_LEFT);
     PumpFor(120);
     const config::LoadOutcome afterVolume = config::Load(configPath_);
     Log::Info("self-test: volume " + volumeText + " became " +
@@ -2192,21 +2269,32 @@ int App::RunSelfTest() {
         Log::Error("self-test: a wav in the sounds folder was not found");
         return 14;
     }
+    HandleTrayCommand(kTrayTestAdhan);
+    if (previewId_ != "testSound") {
+        Log::Error("self-test: the tray did not start a cancellable preview");
+        return 14;
+    }
+    HandleTrayCommand(kTrayTestAdhan);
+    if (!previewId_.empty() || adhan_.IsPlaying()) {
+        Log::Error("self-test: the tray did not stop the preview");
+        return 14;
+    }
+    Log::Info("self-test: the tray started and stopped an audio preview");
     PlayTestAdhan();
     PumpFor(200);
-    Log::Info("self-test: the adhan sound was found and played");
+    StopPreview();
+    std::error_code cleanupError;
+    std::filesystem::remove(soundsFolder_ / "self-test.wav", cleanupError);
+    Log::Info("self-test: found the WAV fixture and requested playback");
+    if (!adhan_.LastError().empty()) {
+        Log::Warning("self-test: audio output unavailable: " + adhan_.LastError());
+    }
 
     // 9. The place picker: its row opens the map, a click on the map moves the
     //    place, and the new coordinates reach the settings file.
     {
-        settingsModel_.SetTab(ui::Tab::Prayer);
-        settingsFocus_ = settingsModel_.Focus();
-        while (settingsModel_.Rows()[static_cast<std::size_t>(settingsModel_.Focus())].id !=
-               "pickOnMap") {
-            if (!settingsModel_.MoveFocus(1)) {
-                break;
-            }
-        }
+        ShowSettingsTab(ui::Tab::Prayer);
+        HandleSettingsKey(VK_END);
 
         const ui::Frame prayer = BuildSettingsFrame();
         const auto position =
@@ -2240,6 +2328,11 @@ int App::RunSelfTest() {
         const double lon = afterMap.settings.prayer.longitude;
         Log::Info("self-test: the map set the place to " + std::to_string(lat) + ", " +
                   std::to_string(lon));
+        if (lat != prayerSettings_.coordinates.latitude ||
+            lon != prayerSettings_.coordinates.longitude) {
+            Log::Error("self-test: map changed the file but not the live calculation");
+            return 16;
+        }
         if (lat == config::Defaults().prayer.latitude &&
             lon == config::Defaults().prayer.longitude) {
             Log::Error("self-test: the place did not change");
@@ -2248,6 +2341,13 @@ int App::RunSelfTest() {
 
         const ui::Frame done = BuildSettingsFrame();
         const ui::MapLayout doneLayout = ui::ComputeMapLayout(done.layout.shape);
+        if (!SelfTestClick(doneLayout.zoomIn.CenterX(), doneLayout.zoomIn.CenterY()) ||
+            !SelfTestClick(doneLayout.zoomOut.CenterX(), doneLayout.zoomOut.CenterY()) ||
+            !SelfTestClick(doneLayout.zoomIn.CenterX(), doneLayout.zoomIn.CenterY()) ||
+            mapView_.centerLat != lat || mapView_.centerLon != lon) {
+            Log::Error("self-test: zooming lost the selected location");
+            return 16;
+        }
         if (!SelfTestClick(doneLayout.back.CenterX(), doneLayout.back.CenterY()) || settingsMap_) {
             Log::Error("self-test: the map did not close");
             return 16;
@@ -2298,13 +2398,56 @@ int App::RunSelfTest() {
         Log::Error("self-test: the settings screen did not close");
         return 15;
     }
+    SelfTestPressCtrlComma();
+    if (settingsOpen_) {
+        CloseSettings();
+    } else {
+        Log::Warning("self-test: the desktop did not deliver Ctrl+comma");
+    }
     HandleTrayCommand(kTraySettings);
     PumpFor(200);
     if (!settingsOpen_) {
         Log::Error("self-test: the settings screen did not reopen from the menu");
         return 16;
     }
+    SendMessageW(window_, WM_KEYDOWN, VK_F1, 0);
+    if (tool_.page != ui::Tool::Shortcuts) {
+        Log::Error("self-test: the keyboard guide did not open");
+        return 19;
+    }
+    SendMessageW(window_, WM_KEYDOWN, VK_ESCAPE, 0);
+    if (!settingsOpen_ || tool_.page != ui::Tool::None) {
+        Log::Error("self-test: the guide did not return to Settings");
+        return 19;
+    }
+    OpenAt(ui::Tab::Prayer, "fastingCountdown");
+    if (!HandleSettingsKey(VK_SPACE) || !settings_.prayer.fastingCountdown ||
+        !config::Load(configPath_).settings.prayer.fastingCountdown) {
+        Log::Error("self-test: fasting countdown could not be enabled by keyboard");
+        return 19;
+    }
+    pinned_ = true;
     CloseSettings();
+    const auto daily = BuildFrame();
+    const auto fastPanel = ui::HomePositions(daily.layout, daily.media, true);
+    if (!daily.daily.showFast || !click(fastPanel.times[1]) || !settingsOpen_ ||
+        settingsModel_.CurrentTab() != ui::Tab::Adhan || settingsModel_.Focus() < 0 ||
+        settingsModel_.Rows()[static_cast<std::size_t>(settingsModel_.Focus())].id != "prayer1") {
+        Log::Error("self-test: clicking Sunrise did not focus its alert");
+        return 19;
+    }
+    Log::Info("self-test: keyboard guide, fasting countdown and prayer shortcut passed");
+    CloseSettings();
+    ToggleVisibility();
+    if (mediaTimer_ || IsWindowVisible(window_)) {
+        Log::Error("self-test: a hidden island is still polling for media");
+        return 19;
+    }
+    ToggleVisibility();
+    if (!mediaTimer_ || !IsWindowVisible(window_) || !pinned_) {
+        Log::Error("self-test: a restored pinned island did not resume media polling");
+        return 19;
+    }
     PumpFor(150);
     Log::Info("self-test: everything held");
     return 0;
@@ -2312,15 +2455,18 @@ int App::RunSelfTest() {
 
 void App::PersistSettings() {
     if (configPath_.empty()) {
-        return;  // the self test runs without a file of its own
+        settingsStatus_ = L"Changes are temporary";
+        return;
     }
 
     // Every change is written as it happens: the settings screen has no OK
     // button, so the file has to keep up with the screen.
     std::string error;
-    if (config::Save(settings_, configPath_, &error)) {
-        Log::Info("settings saved to " + configPath_.string());
+    savePending_ = !config::Save(settings_, configPath_, &error);
+    if (!savePending_) {
+        Log::Info("settings saved to " + config::PathForLog(configPath_));
     } else {
+        settingsStatus_ = L"Could not save changes";
         Log::Error("could not save settings: " + error);
     }
 }

@@ -14,6 +14,7 @@
 #include "core/Com.h"
 #include "ui/LandData.h"
 #include "ui/Layout.h"
+#include "ui/DailyView.h"
 #include "ui/MapView.h"
 #include "ui/MediaView.h"
 #include "ui/PrayerView.h"
@@ -27,7 +28,11 @@ namespace di::ui {
 struct Frame {
     IslandLayout layout;
     Theme theme;
+    bool dashboard = false;
+    DailyView daily;
+    const ToolView* tool = nullptr;
     bool hovered = false;
+    bool settingsHot = false;
 
     // The collapsed pill, laid out the way the owner's reference does it: icon,
     // divider, prayer name, countdown, divider, clock, with a progress line
@@ -39,8 +44,9 @@ struct Frame {
     MediaView media;
 
     // The prayer half: the next prayer, the day's six times and the countdown the
-    // pill shows. Sample times by default so a frame always has something to draw.
-    PrayerView prayer = SamplePrayerView();
+    // pill shows.
+    // The application or preview owns this snapshot for the duration of Draw.
+    const PrayerView* prayer = nullptr;
 
     // What the appearance strip shows as chosen.
     std::string skinKey = "midnight";
@@ -53,6 +59,9 @@ struct Frame {
     const SettingsModel* settings = nullptr;
     SettingsLayout settingsLayout;
     int settingsFocus = -1;
+    std::string previewId;
+    unsigned previewSeconds = 0;
+    std::wstring settingsStatus;
     int settingsHover = -1;    // the row under the pointer
     int settingsPressed = -1;  // the row being pressed
 
@@ -125,6 +134,8 @@ private:
     void DrawRightAligned(ID2D1RenderTarget* target, const TextRun& run,
                           ID2D1SolidColorBrush* brush, const Rect& area);
 
+    void DrawDashboard(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
+    void DrawTool(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
     void DrawSurface(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
     void DrawPillContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
     void DrawPanelContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
@@ -156,6 +167,13 @@ private:
     Com<IDWriteFactory> textFactory_;
     Com<IWICImagingFactory> imaging_;
 
+    struct CachedLine {
+        std::wstring text;
+        TextRun run;
+    };
+    CachedLine pillName_, pillCountdown_, pillClock_;
+    Com<IDWriteTextFormat> heroFormat_;
+    Com<IDWriteTextFormat> smallCenter_;
     Com<IDWriteTextFormat> pillFormat_;
     Com<IDWriteTextFormat> titleFormat_;
     Com<IDWriteTextFormat> subtitleFormat_;
