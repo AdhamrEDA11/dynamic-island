@@ -28,6 +28,45 @@ jobs:
 
       # The program drives itself into each state and copies the screen around
       # its own window, so what comes out is the running widget, not a redraw.
+      # A plain desktop behind the widget: the runner's own console would
+      # otherwise show through the card's translucent edges.
+      - name: Clear the desktop
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $bmp = New-Object System.Drawing.Bitmap 1920, 1080
+          $graphics = [System.Drawing.Graphics]::FromImage($bmp)
+          $graphics.Clear([System.Drawing.Color]::FromArgb(20, 24, 32))
+          $graphics.Dispose()
+          $wall = Join-Path $env:RUNNER_TEMP "wallpaper.bmp"
+          $bmp.Save($wall, [System.Drawing.Imaging.ImageFormat]::Bmp)
+          $bmp.Dispose()
+
+          Add-Type -Namespace Desk -Name Wall -MemberDefinition @'
+            [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            public static extern bool SystemParametersInfo(uint action, uint param, string value, uint flags);
+          '@
+          [Desk.Wall]::SystemParametersInfo(20, 0, $wall, 3) | Out-Null
+
+          Add-Type -Namespace Desk -Name Windows -MemberDefinition @'
+            [DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc report, IntPtr extra);
+            [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr handle);
+            [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr handle);
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr handle, int command);
+            public delegate bool EnumProc(IntPtr handle, IntPtr extra);
+          '@
+          $open = New-Object System.Collections.ArrayList
+          $report = [Desk.Windows+EnumProc]{
+            param($handle, $extra)
+            if ([Desk.Windows]::IsWindowVisible($handle) -and [Desk.Windows]::GetWindowTextLength($handle) -gt 0) {
+              [void]$open.Add($handle)
+            }
+            return $true
+          }
+          [Desk.Windows]::EnumWindows($report, [IntPtr]::Zero) | Out-Null
+          foreach ($handle in $open) { [Desk.Windows]::ShowWindow($handle, 6) | Out-Null }
+          Start-Sleep -Milliseconds 800
+
       - name: Take the pictures
         shell: pwsh
         run: |

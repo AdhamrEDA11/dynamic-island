@@ -1849,11 +1849,35 @@ int App::RunScreens(const std::filesystem::path& folder) {
         return 2;
     }
 
+    // The window grows and shrinks with an animation, so a picture taken too
+    // early shows a card whose bottom is still on its way. Wait until the frame
+    // has stopped changing before copying it.
+    const auto settle = [this]() {
+        RECT last{};
+        if (GetWindowRect(window_, &last) == FALSE) {
+            PumpFor(600);
+            return;
+        }
+        for (int attempt = 0; attempt < 40; ++attempt) {
+            PumpFor(100);
+            RECT now{};
+            if (GetWindowRect(window_, &now) == FALSE) {
+                return;
+            }
+            if (now.left == last.left && now.top == last.top && now.right == last.right &&
+                now.bottom == last.bottom) {
+                return;
+            }
+            last = now;
+        }
+    };
+
     // Hovering the pill opens the card, the same way a person opens it.
     SetForegroundWindow(window_);
     SetCursorPos((before.left + before.right) / 2,
                  before.top + static_cast<int>((metrics_.shadowPadding + 18.0f) * dpi_ / 96.0f));
     PumpFor(900);
+    settle();
 
     const auto panel = ui::ComputePanelLayout(BuildFrame().layout, {});
     if (!SaveScreenTo(folder / L"1-card-with-settings-button.png")) {
@@ -1867,7 +1891,8 @@ int App::RunScreens(const std::filesystem::path& folder) {
         Log::Error("screens: the Settings button did not open settings");
         return 4;
     }
-    PumpFor(500);
+    PumpFor(300);
+    settle();
     if (!SaveScreenTo(folder / L"2-settings-open.png")) {
         Log::Error("screens: the settings screen could not be captured");
         return 5;
@@ -1875,7 +1900,8 @@ int App::RunScreens(const std::filesystem::path& folder) {
     Log::Info("screens: captured the settings screen");
 
     ShowSettingsTab(ui::Tab::Demos);
-    PumpFor(500);
+    PumpFor(300);
+    settle();
     if (!SaveScreenTo(folder / L"3-demos-page.png")) {
         Log::Error("screens: the Demos page could not be captured");
         return 6;
