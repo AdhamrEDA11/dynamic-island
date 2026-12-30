@@ -31,6 +31,7 @@ public:
     void Stop();
     void SetVolume(float volume);
     bool IsPlaying() const { return playing_.load(); }
+    unsigned ElapsedSeconds() const { return elapsed_.load(); }
 
     // Read after Stop() or a failed Play(), once the worker has joined.
     const std::string& LastError() const { return error_; }
@@ -43,6 +44,7 @@ private:
     std::thread worker_;
     std::atomic<bool> stop_{false};
     std::atomic<bool> playing_{false};
+    std::atomic<unsigned> elapsed_{0};
     std::string error_;
 };
 

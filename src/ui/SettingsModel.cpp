@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 
+#include "media/MediaTypes.h"
 #include "notify/DemoSounds.h"
 #include "notify/Reminders.h"
 #include "notify/SoundFiles.h"
@@ -125,7 +126,7 @@ void SettingsModel::BuildRows() {
          {"all", "fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"});
     for (const auto& demo : notify::kDemoSounds) {
         line(demo.key, RowKind::Demo, Tab::Demos);
-        rows_.back().note = demo.detail;
+        rows_.back().note = std::wstring(demo.detail) + L"  ·  " + media::FormatDuration(demo.seconds);
     }
     line("demoVolume", RowKind::Number, Tab::Demos);
 

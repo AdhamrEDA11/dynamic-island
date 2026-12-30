@@ -88,6 +88,7 @@ bool AdhanPlayer::Play(const std::filesystem::path& path, float volume) {
     }
 
     stop_ = false;
+    elapsed_ = 0;
     error_.clear();
     SetVolume(volume);
     playing_ = true;
@@ -185,6 +186,7 @@ void AdhanPlayer::Run(const std::filesystem::path& path) {
             error_ = "the audio output could not be opened";
             break;
         }
+        const auto sampleRate = format->nSamplesPerSec;
         const HRESULT voiceResult =
             engine->CreateSourceVoice(&source, format, 0, XAUDIO2_DEFAULT_FREQ_RATIO, &callback);
         CoTaskMemFree(format);
@@ -247,6 +249,11 @@ void AdhanPlayer::Run(const std::filesystem::path& path) {
             }
             next = (next + 1) % blocks.size();
             callback.WaitForRoom(blocks.size(), stop_);
+            // Count frames actually consumed by the voice. Decoding can be
+            // several buffers ahead of playback, especially for local WAVs.
+            XAUDIO2_VOICE_STATE state{};
+            source->GetState(&state);
+            if (sampleRate) elapsed_ = static_cast<unsigned>(state.SamplesPlayed / sampleRate);
         }
         if (error_.empty()) {
             callback.WaitForRoom(1, stop_);

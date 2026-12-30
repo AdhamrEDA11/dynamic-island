@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "media/MediaTypes.h"
 #include "notify/DemoSounds.h"
 #include "ui/LandOutline.h"
 #include "ui/LandOutlineFine.h"
@@ -1249,13 +1250,30 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                 // row and cut with an ellipsis where the column ends, so it never
                 // reaches the Auto button.
                 const Rect& reset = layout.secondary[position];
+                const bool playing = frame.previewId == row.id;
                 if (!row.note.empty()) {
                     // The name has a column of its own on the line below the
                     // buttons, left-aligned so every row starts in the same place
                     // and cut with an ellipsis where that column ends.
                     const Rect& area = layout.notes[position];
-                    const TextRun name =
-                        BuildTrimmedRun(row.note, captionFormat_.Get(), area.Width());
+                    const auto* demo = playing ? notify::FindDemo(row.id) : nullptr;
+                    std::wstring elapsed;
+                    if (demo && demo->seconds > 0) {
+                        const unsigned seconds = std::min(frame.previewSeconds, demo->seconds);
+                        elapsed = media::FormatDuration(seconds) + L" / " + media::FormatDuration(demo->seconds);
+                        const Rect bar{reset.left, line.bottom - 9, control.right, line.bottom - 6};
+                        brush->SetColor(ToD2D(theme.track));
+                        target->FillRoundedRectangle(Rounded(bar, 1.5f), brush);
+                        if (seconds > 0) {
+                            Rect fill = bar;
+                            fill.right = fill.left + bar.Width() * static_cast<float>(seconds) /
+                                static_cast<float>(demo->seconds);
+                            brush->SetColor(ToD2D(theme.accent));
+                            target->FillRoundedRectangle(Rounded(fill, 1.5f), brush);
+                        }
+                    }
+                    const TextRun name = BuildTrimmedRun(elapsed.empty() ? row.note : elapsed,
+                                                         captionFormat_.Get(), area.Width());
                     if (name.layout) {
                         DWRITE_TEXT_METRICS metrics{};
                         name.layout->GetMetrics(&metrics);
@@ -1265,7 +1283,6 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                             name.layout.Get(), brush);
                     }
                 }
-                const bool playing = frame.previewId == row.id;
                 if (row.kind == RowKind::Demo) {
                     button(reset, playing ? L"Stop" : L"Play", playing);
                 } else if (row.soundSlot >= -1) {

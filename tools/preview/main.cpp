@@ -615,6 +615,7 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     demos.adhan.soundFile = "demo:aaqib-azeez";
     di::ui::SettingsModel demoModel(demos);
     frame.previewId = "demo:shalqar";
+    frame.previewSeconds = 49;
     request.light = true;
     frame.theme = di::ui::ThemeFor(request);
     if (!renderPage(demoModel, static_cast<int>(di::ui::Tab::Demos), L"preview-demos-light")) {

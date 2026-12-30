@@ -677,6 +677,7 @@ ui::Frame App::BuildSettingsFrame() const {
     frame.settings = &settingsModel_;
     frame.settingsFocus = settingsModel_.Focus();
     frame.previewId = previewId_;
+    frame.previewSeconds = previewSeconds_;
     frame.settingsStatus = settingsStatus_;
     frame.settingsHover = settingsHover_;
     frame.settingsPressed = settingsPressed_;

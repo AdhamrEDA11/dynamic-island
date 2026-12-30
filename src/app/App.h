@@ -250,6 +250,7 @@ private:
     std::filesystem::path soundsFolder_;
     std::filesystem::path demosFolder_;
     std::string previewId_;
+    unsigned previewSeconds_ = 0;
     std::optional<prayer::Prayer> playingReminder_;
     std::wstring settingsStatus_;
     std::vector<std::wstring> soundFiles_;

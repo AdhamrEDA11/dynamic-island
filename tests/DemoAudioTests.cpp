@@ -31,7 +31,7 @@ struct DecoderRuntime {
 
 // Decode to the same PCM type requested by the player. No audio device is
 // needed, so we can test the actual files even on a headless Windows runner.
-void CheckRecording(const std::filesystem::path& file) {
+void CheckRecording(const std::filesystem::path& file, unsigned seconds) {
     di::Com<IMFSourceReader> reader;
     REQUIRE(SUCCEEDED(MFCreateSourceReaderFromURL(file.c_str(), nullptr, reader.Put())));
     di::Com<IMFMediaType> type;
@@ -74,6 +74,12 @@ void CheckRecording(const std::filesystem::path& file) {
         buffer->Unlock();
     }
     CHECK(bytes > 60u * 44100u * 2u * 2u);
+    di::Com<IMFMediaType> pcm;
+    REQUIRE(SUCCEEDED(reader->GetCurrentMediaType(audio, pcm.Put())));
+    UINT32 bytesPerSecond = 0;
+    REQUIRE(SUCCEEDED(pcm->GetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, &bytesPerSecond)));
+    REQUIRE(bytesPerSecond > 0);
+    CHECK(static_cast<double>(bytes) / bytesPerSecond == Approx(seconds).margin(1.0));
     CHECK(audible > 44100u * 10u);
 }
 
@@ -92,6 +98,6 @@ TEST_CASE("every bundled voice decodes on Windows without speakers", "[demos]") 
     for (const auto& demo : di::notify::kDemoSounds) {
         INFO(demo.key);
         REQUIRE(files.insert(demo.file).second);
-        CheckRecording(di::notify::ResolveSound(demo.key, demos));
+        CheckRecording(di::notify::ResolveSound(demo.key, demos), demo.seconds);
     }
 }

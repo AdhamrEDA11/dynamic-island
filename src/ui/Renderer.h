@@ -60,6 +60,7 @@ struct Frame {
     SettingsLayout settingsLayout;
     int settingsFocus = -1;
     std::string previewId;
+    unsigned previewSeconds = 0;
     std::wstring settingsStatus;
     int settingsHover = -1;    // the row under the pointer
     int settingsPressed = -1;  // the row being pressed

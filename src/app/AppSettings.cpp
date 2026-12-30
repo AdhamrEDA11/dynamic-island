@@ -330,6 +330,7 @@ void App::StopPreview() {
         KillTimer(window_, kAudioTimerId);
         adhan_.Stop();
         previewId_.clear();
+        previewSeconds_ = 0;
     }
 }
 
@@ -384,7 +385,8 @@ void App::CheckAudio() {
         }
         return;
     }
-    if (!previewId_.empty() && !adhan_.IsPlaying()) {
+    if (previewId_.empty()) return;
+    if (!adhan_.IsPlaying()) {
         StopPreview();
         if (!adhan_.LastError().empty()) {
             settingsStatus_ = L"Check audio file or device";
@@ -393,6 +395,12 @@ void App::CheckAudio() {
             }
         }
         RenderFrame();
+    } else if (settingsOpen_ && notify::FindDemo(previewId_)) {
+        const auto elapsed = adhan_.ElapsedSeconds();
+        if (elapsed != previewSeconds_) {
+            previewSeconds_ = elapsed;
+            RenderFrame();
+        }
     }
 }
 
