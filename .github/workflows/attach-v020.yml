@@ -1,0 +1,33 @@
+name: Attach verified v0.2.0 files to the release draft
+
+on:
+  push:
+    branches: [release/v0.2.0-assets]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify the successful main build and upload only the four checked files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GH_REPO"
+          commit="cef1e5016458d3e155486fef1ae39011c1cb5c38"
+          test "$(gh api "$repo/actions/runs/52834157034" --jq '[.head_branch,.head_sha,.conclusion] | join(" ")')" = "main $commit success"
+          test "$(gh api "$repo/releases/504485786" --jq '[.tag_name,.target_commitish,.draft] | join(" ")')" = "v0.2.0 $commit true"
+          gh api "$repo/actions/artifacts/18274279215/zip" > portable.zip
+          gh api "$repo/actions/artifacts/18275602974/zip" > installer.zip
+          gh api "$repo/actions/artifacts/18274013679/zip" > DynamicIsland-0.2.0-adhan-demos.zip
+          unzip -p portable.zip DynamicIsland-0.2.0-win64-portable.zip > DynamicIsland-0.2.0-win64-portable.zip
+          unzip -p installer.zip DynamicIsland-0.2.0-setup.exe > DynamicIsland-0.2.0-setup.exe
+          sha256sum DynamicIsland-0.2.0-win64-portable.zip DynamicIsland-0.2.0-setup.exe DynamicIsland-0.2.0-adhan-demos.zip > SHA256SUMS.txt
+          echo '3b0ca0ca2f2119a83d15ca4f9b2f6d81021e9a96623e9f7d5e0ad71eafc27dad  SHA256SUMS.txt' | sha256sum --check
+          gh release upload v0.2.0 DynamicIsland-0.2.0-win64-portable.zip DynamicIsland-0.2.0-setup.exe DynamicIsland-0.2.0-adhan-demos.zip SHA256SUMS.txt
