@@ -301,6 +301,8 @@ const wchar_t* RowLabel(const std::string& id) {
         {"fastingCountdown", L"Fasting countdown"},
         {"reduceMotion", L"Reduce motion"},
         {"globalShortcut", L"Show island · Ctrl + Alt + I"},
+        {"shortcuts", L"Keyboard shortcuts"},
+        {"clearCities", L"Recent cities"},
         {"pickOnMap", L"Pick on map"},
         {"adhanEnabled", L"Reminders"},
         {"prayer0", L"Fajr"},

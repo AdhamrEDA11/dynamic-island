@@ -178,6 +178,13 @@ void App::ActivateSetting(const ui::Row& row) {
         ShowTool(ui::Tool::Week);
     } else if (row.id == "qibla") {
         ShowTool(ui::Tool::Qibla);
+    } else if (row.id == "shortcuts") {
+        ShowTool(ui::Tool::Shortcuts);
+    } else if (row.id == "clearCities") {
+        auto changed = settings_;
+        changed.prayer.recentCities = {};
+        settingsModel_.Refresh(changed);
+        settingsStatus_ = L"Recent cities cleared";
     } else if (row.id == "resetOffsets") {
         auto changed = settings_;
         changed.prayer.corrections = {};

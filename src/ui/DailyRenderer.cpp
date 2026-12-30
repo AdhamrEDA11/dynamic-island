@@ -340,6 +340,34 @@ void Renderer::DrawTool(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, 
         c.Text(g.subheading, view.status.empty() ? subheading : view.status, subtitleFormat_.Get(),
                view.status.empty() ? t.textSecondary : t.textPrimary);
     };
+    if (view.page == Tool::Shortcuts) {
+        title(L"Keyboard shortcuts", L"With the island focused  ·  F1 opens this guide");
+        struct Entry { const wchar_t* what; const wchar_t* keys; };
+        static constexpr Entry rows[]{
+            {L"Show and pin  ·  enable in App", L"Ctrl + Alt + I"},
+            {L"Open Settings", L"Ctrl + ,"},
+            {L"City, week or Qibla", L"Ctrl + L / W / Q"},
+            {L"Mute or resume adhan audio", L"M"},
+            {L"Play or pause media", L"Space"},
+            {L"Seek ten seconds", L"← / →"},
+            {L"Switch player or Settings tab", L"Tab / Shift + Tab"},
+            {L"Copy or save the week", L"Ctrl + C / S"},
+            {L"Preview a voice in Settings", L"P"},
+            {L"Stop adhan, go back or unpin", L"Esc"}
+        };
+        const float step = (r.Height() - 85) / static_cast<float>(std::size(rows));
+        float y = r.top + 69;
+        for (const auto& entry : rows) {
+            const auto left = r.left + 18, right = r.right - 18;
+            const auto cy = y + step / 2;
+            c.Text({left, y, right - 129, y + step}, entry.what, pillFormat_.Get(), t.textPrimary);
+            const Rect key{right - 122, cy - 10, right, cy + 10};
+            c.Fill(key, 6, t.accent, 0.14f);
+            c.Text(key, entry.keys, actionFormat_.Get(), t.textPrimary);
+            y += step;
+        }
+        return;
+    }
     const auto arrows = [&](bool vertical) {
         for (const auto& rect : {g.previous, g.next}) {
             c.Fill(rect, 10, t.controlFill);

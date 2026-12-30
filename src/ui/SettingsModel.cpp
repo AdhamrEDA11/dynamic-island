@@ -136,6 +136,8 @@ void SettingsModel::BuildRows() {
     line("classicPanel", RowKind::Toggle, Tab::App);
     line("reduceMotion", RowKind::Toggle, Tab::App);
     line("globalShortcut", RowKind::Toggle, Tab::App);
+    line("shortcuts", RowKind::Action, Tab::App);
+    line("clearCities", RowKind::Action, Tab::App);
     line("resetPosition", RowKind::Action, Tab::App);
 }
 
@@ -258,7 +260,8 @@ std::wstring SettingsModel::DisplayFor(const Row& row) const {
         return (row.number > 0 ? L"+" : L"") + std::to_wstring(row.number) + L" min";
     }
     if (row.id == "cities") return L"Search";
-    if (row.id == "week" || row.id == "qibla") return L"Open";
+    if (row.id == "week" || row.id == "qibla" || row.id == "shortcuts") return L"Open";
+    if (row.id == "clearCities") return L"Clear";
     if (row.id == "resetPosition" || row.id == "resetOffsets") {
         return L"Reset";
     }

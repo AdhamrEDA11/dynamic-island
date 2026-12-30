@@ -323,7 +323,7 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                     OnMouseEnter();
                 }
                 if (tool_.page != ui::Tool::None) {
-                    const float scale = static_cast<float>(dpi_) / 96.0f;
+                    const float scale = static_cast<float>(contentDpi_) / 96.0f;
                     const ui::Point point{static_cast<short>(LOWORD(lParam)) / scale,
                                           static_cast<short>(HIWORD(lParam)) / scale};
                     const auto layout = ui::ToolPositions(BuildSettingsFrame().layout.shape, tool_.page);
@@ -341,7 +341,7 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 POINT cursor{};
                 RECT windowRect{};
                 if (GetCursorPos(&cursor) != FALSE && GetWindowRect(window_, &windowRect) != FALSE) {
-                    const float scale = static_cast<float>(dpi_) / 96.0f;
+                    const float scale = static_cast<float>(contentDpi_) / 96.0f;
                     const ui::Frame frame = BuildSettingsFrame();
                     const ui::SettingsHit hit = ui::HitTestSettings(
                         frame.settingsLayout,
@@ -357,7 +357,7 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                     OnMouseEnter();
                 }
                 const auto island = ui::ComputeIslandLayout(metrics_, progress_.Value());
-                const float scale = static_cast<float>(dpi_) / 96.0f;
+                const float scale = static_cast<float>(contentDpi_) / 96.0f;
                 const float x = static_cast<short>(LOWORD(lParam)) / scale;
                 const float y = static_cast<short>(HIWORD(lParam)) / scale;
                 if (!settings_.window.classicPanel) {
@@ -413,7 +413,7 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 POINT cursor{};
                 RECT windowRect{};
                 if (GetCursorPos(&cursor) != FALSE && GetWindowRect(window_, &windowRect) != FALSE) {
-                    const float scale = static_cast<float>(dpi_) / 96.0f;
+                    const float scale = static_cast<float>(contentDpi_) / 96.0f;
                     settingsPressed_ = settingsHover_;
                     HandleSettingsClick(static_cast<float>(cursor.x - windowRect.left) / scale,
                                         static_cast<float>(cursor.y - windowRect.top) / scale);
@@ -500,6 +500,10 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             break;
 
         case WM_KEYDOWN:
+            if (wParam == VK_F1 && !settingsMap_ && tool_.page == ui::Tool::None) {
+                ShowTool(ui::Tool::Shortcuts);
+                return 0;
+            }
             if (wParam == VK_ESCAPE && playingReminder_) {
                 StopReminder();
                 return 0;
@@ -726,12 +730,13 @@ void App::RenderFrame() {
     }
 
     const auto& monitor = monitors_[static_cast<size_t>(monitorIndex_)];
-    const float scale = static_cast<float>(dpi_) / 96.0f;
-
-    const int windowWidth =
-        std::max(1, static_cast<int>(std::lround(ScreenDipWidth() * scale)));
-    const int windowHeight =
-        std::max(1, static_cast<int>(std::lround(ScreenDipHeight() * scale)));
+    const float anchorScale = static_cast<float>(dpi_) / 96.0f;
+    const float width = ScreenDipWidth(), height = ScreenDipHeight();
+    contentDpi_ = ui::FitDpi(dpi_, width - 2 * metrics_.shadowPadding,
+        height - 2 * metrics_.shadowPadding, monitor.WorkWidth(), monitor.WorkHeight());
+    const float scale = static_cast<float>(contentDpi_) / 96.0f;
+    const int windowWidth = std::max(1, static_cast<int>(std::lround(width * scale)));
+    const int windowHeight = std::max(1, static_cast<int>(std::lround(height * scale)));
 
     const int padding = static_cast<int>(std::lround(metrics_.shadowPadding * scale));
 
@@ -745,9 +750,9 @@ void App::RenderFrame() {
         // sides and the island keeps its place through the animation.
         const int shapeWidth = std::max(1, windowWidth - 2 * padding);
         const int shapeLeft = monitor.workLeft +
-                              static_cast<int>(std::lround(placement_.centerX * scale)) -
+                              static_cast<int>(std::lround(placement_.centerX * anchorScale)) -
                               shapeWidth / 2;
-        const int shapeTop = monitor.workTop + static_cast<int>(std::lround(placement_.top * scale));
+        const int shapeTop = monitor.workTop + static_cast<int>(std::lround(placement_.top * anchorScale));
         originX = shapeLeft - padding;
         originY = shapeTop - padding;
         if (settingsOpen_ || progress_.Value() > 0.0f) {
@@ -759,7 +764,7 @@ void App::RenderFrame() {
         }
     }
 
-    if (!surface_.Resize(windowWidth, windowHeight, dpi_)) {
+    if (!surface_.Resize(windowWidth, windowHeight, contentDpi_)) {
         if (!presentFailed_) {
             Log::Error("the island's drawing surface could not be created at " +
                        std::to_string(windowWidth) + "x" + std::to_string(windowHeight));
@@ -942,7 +947,9 @@ void App::DragToCursor() {
     }
     const auto& monitor = monitors_[static_cast<size_t>(std::max(monitorIndex_, 0))];
 
-    const float scale = static_cast<float>(dpi_) / 96.0f;
+    const float scale = static_cast<float>(ui::FitDpi(dpi_,
+        ScreenDipWidth() - 2 * metrics_.shadowPadding, ScreenDipHeight() - 2 * metrics_.shadowPadding,
+        monitor.WorkWidth(), monitor.WorkHeight())) / 96.0f;
     const int padding = static_cast<int>(std::lround(metrics_.shadowPadding * scale));
     const int shapeWidth =
         static_cast<int>(std::lround(ScreenDipWidth() * scale)) - 2 * padding;
@@ -1083,14 +1090,11 @@ void App::SavePlacementFromWindow() {
 
     const auto& monitor = monitors_[static_cast<size_t>(monitorIndex_)];
     const float scale = static_cast<float>(dpi_) / 96.0f;
-    const int padding = static_cast<int>(std::lround(metrics_.shadowPadding * scale));
-    const int shapeWidth =
-        static_cast<int>(std::lround(ui::WindowDipWidth(metrics_, progress_.Value()) * scale)) -
-        2 * padding;
+    const int padding = static_cast<int>(std::lround(metrics_.shadowPadding * contentDpi_ / 96.0f));
 
     ui::Placement placement;
     placement.centerX = static_cast<int>(
-        std::lround((windowRect.left + padding + shapeWidth / 2 - monitor.workLeft) / scale));
+        std::lround(((windowRect.left + windowRect.right) / 2 - monitor.workLeft) / scale));
     placement.top =
         static_cast<int>(std::lround((windowRect.top + padding - monitor.workTop) / scale));
 
@@ -1281,6 +1285,7 @@ void App::HandleTrayCommand(int command) {
             settings_.adhan.sound = !settings_.adhan.sound;
             ApplyReminderSettings();
             PersistSettings();
+            RenderFrame();
             Log::Info(std::string("adhan sound is now ") + (settings_.adhan.sound ? "on" : "off"));
             break;
 
@@ -1288,6 +1293,7 @@ void App::HandleTrayCommand(int command) {
             settings_.adhan.silentMode = !settings_.adhan.silentMode;
             ApplyReminderSettings();
             PersistSettings();
+            RenderFrame();
             Log::Info(std::string("silent mode is now ") + (settings_.adhan.silentMode ? "on" : "off"));
             break;
 
@@ -1452,7 +1458,7 @@ bool App::HandlePanelClick() {
     }
 
     // The hit test works in the same DIP space the layout and the renderer use.
-    const float scale = static_cast<float>(dpi_) / 96.0f;
+    const float scale = static_cast<float>(contentDpi_) / 96.0f;
     const ui::Point point{static_cast<float>(cursor.x - windowRect.left) / scale,
                           static_cast<float>(cursor.y - windowRect.top) / scale};
 
@@ -1838,7 +1844,7 @@ bool App::SelfTestClick(float dipX, float dipY) {
         return false;
     }
 
-    const float scale = static_cast<float>(dpi_) / 96.0f;
+    const float scale = static_cast<float>(contentDpi_) / 96.0f;
     const int x = windowRect.left + static_cast<int>(std::lround(dipX * scale));
     const int y = windowRect.top + static_cast<int>(std::lround(dipY * scale));
 
@@ -2074,7 +2080,7 @@ int App::RunSelfTest() {
     SetForegroundWindow(window_);
     GetWindowRect(window_, &after);
     SetCursorPos((after.left + after.right) / 2,
-                 after.top + static_cast<int>((metrics_.shadowPadding + 18.0f) * dpi_ / 96.0f));
+                 after.top + static_cast<int>((metrics_.shadowPadding + 18.0f) * contentDpi_ / 96.0f));
     PumpFor(500);
     const auto panel = ui::HomePositions(BuildFrame().layout, {});
     const auto click = [this](ui::Rect r) { return SelfTestClick(r.CenterX(), r.CenterY()); };
@@ -2366,6 +2372,33 @@ int App::RunSelfTest() {
         Log::Error("self-test: the settings screen did not reopen from the menu");
         return 16;
     }
+    SendMessageW(window_, WM_KEYDOWN, VK_F1, 0);
+    if (tool_.page != ui::Tool::Shortcuts) {
+        Log::Error("self-test: the keyboard guide did not open");
+        return 19;
+    }
+    SendMessageW(window_, WM_KEYDOWN, VK_ESCAPE, 0);
+    if (!settingsOpen_ || tool_.page != ui::Tool::None) {
+        Log::Error("self-test: the guide did not return to Settings");
+        return 19;
+    }
+    OpenAt(ui::Tab::Prayer, "fastingCountdown");
+    if (!HandleSettingsKey(VK_SPACE) || !settings_.prayer.fastingCountdown ||
+        !config::Load(configPath_).settings.prayer.fastingCountdown) {
+        Log::Error("self-test: fasting countdown could not be enabled by keyboard");
+        return 19;
+    }
+    pinned_ = true;
+    CloseSettings();
+    const auto daily = BuildFrame();
+    const auto fastPanel = ui::HomePositions(daily.layout, daily.media, true);
+    if (!daily.daily.showFast || !click(fastPanel.times[1]) || !settingsOpen_ ||
+        settingsModel_.CurrentTab() != ui::Tab::Adhan || settingsModel_.Focus() < 0 ||
+        settingsModel_.Rows()[static_cast<std::size_t>(settingsModel_.Focus())].id != "prayer1") {
+        Log::Error("self-test: clicking Sunrise did not focus its alert");
+        return 19;
+    }
+    Log::Info("self-test: keyboard guide, fasting countdown and prayer shortcut passed");
     CloseSettings();
     PumpFor(150);
     Log::Info("self-test: everything held");

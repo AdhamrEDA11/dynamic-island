@@ -592,6 +592,8 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
         if (!drawFrame(toolFrame, L"preview-cities")) return false;
         tool.page = di::ui::Tool::Qibla;
         if (!drawFrame(toolFrame, L"preview-qibla")) return false;
+        tool.page = di::ui::Tool::Shortcuts;
+        if (!drawFrame(toolFrame, L"preview-shortcuts")) return false;
     }
 
     // Every page, so a page that does not fit or a row that overflows shows up

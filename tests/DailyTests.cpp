@@ -102,6 +102,11 @@ TEST_CASE("city list bounds stay clickable on short screens", "[cities]") {
     view.cities = prayer::FindCities(L"");
     for (float height : {310.f, 420.f}) {
         const auto grid = ui::ToolPositions({0, 0, 384, height}, view.page);
+        ui::MoveCity(view, grid.count, grid.count);
+        CHECK(view.scroll == grid.count);
+        CHECK(view.selected == grid.count);
+        ui::MoveCity(view, -grid.count, grid.count);
+        CHECK(view.scroll == 0);
         ui::MoveCity(view, 999, grid.count);
         CHECK(view.selected == static_cast<int>(view.cities.size()) - 1);
         const auto last = grid.Row(grid.count - 1);

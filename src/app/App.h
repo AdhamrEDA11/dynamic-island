@@ -208,6 +208,7 @@ private:
     int monitorIndex_ = -1;
     ui::Placement placement_;
     unsigned int dpi_ = 96;
+    unsigned int contentDpi_ = 96;
 
     platform::WinRtMediaSource mediaSource_;
     std::unique_ptr<media::MediaController> mediaController_;

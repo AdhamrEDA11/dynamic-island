@@ -6,7 +6,7 @@
 
 namespace di::ui {
 
-enum class Tool { None, Cities, Week, Qibla };
+enum class Tool { None, Cities, Week, Qibla, Shortcuts };
 enum class Sky { Dawn, Day, Sunset, Night };
 enum class Action {
     None, Location, Quiet, Settings, Week, Prayer, Qibla, Demos, Pin, Palette,

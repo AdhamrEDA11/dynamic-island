@@ -63,6 +63,12 @@ float WindowDipHeight(const Metrics& metrics, float progress) {
     return Lerp(metrics.collapsedHeight, metrics.expandedHeight, p) + 2.0f * metrics.shadowPadding;
 }
 
+unsigned FitDpi(unsigned dpi, float width, float height, int workWidth, int workHeight) {
+    if (workWidth <= 0 || workHeight <= 0 || width <= 0 || height <= 0) return dpi;
+    const double fit = std::min(workWidth * 96.0 / width, workHeight * 96.0 / height);
+    return static_cast<unsigned>(std::max(1.0, std::min(fit, static_cast<double>(dpi))));
+}
+
 Placement DefaultPlacement(const Metrics& metrics, int workWidth, int workHeight) {
     Placement placement;
     placement.centerX = workWidth / 2;

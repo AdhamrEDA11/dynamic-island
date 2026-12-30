@@ -9,6 +9,13 @@ di::ui::Metrics DefaultMetrics() { return di::ui::MetricsFromSettings(di::config
 
 }  // namespace
 
+TEST_CASE("large dashboards fit very short or narrow work areas at high DPI", "[layout]") {
+    CHECK(di::ui::FitDpi(192, 404, 488, 1920, 1040) == 192);
+    CHECK(di::ui::FitDpi(192, 404, 488, 1366, 720) == 141);
+    CHECK(di::ui::FitDpi(192, 384, 310, 640, 900) == 160);
+    CHECK(di::ui::FitDpi(144, 224, 40, 640, 320) == 144);
+}
+
 TEST_CASE("the collapsed island is the pill from the reference design", "[layout]") {
     const di::ui::Metrics metrics = DefaultMetrics();
     const di::ui::IslandLayout layout = di::ui::ComputeIslandLayout(metrics, 0.0f);

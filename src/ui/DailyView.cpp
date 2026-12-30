@@ -132,6 +132,10 @@ Target ToolHit(const ToolLayout& t, const ToolView& tool, Point p) {
 
 void MoveCity(ToolView& view, int delta, int pageSize) {
     const int count = static_cast<int>(view.cities.size());
+    if (pageSize > 1 && std::abs(delta) == pageSize) {
+        // Page arrows advance the entire viewport, even with the first row selected.
+        view.scroll = std::clamp(view.scroll + delta, 0, std::max(0, count - pageSize));
+    }
     view.selected = std::clamp(view.selected + delta, 0, std::max(0, count - 1));
     view.scroll = std::clamp(view.scroll, std::max(0, view.selected - pageSize + 1),
                              std::min(view.selected, std::max(0, count - pageSize)));
