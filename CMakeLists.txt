@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(DynamicIsland
-    VERSION 0.1.0
+    VERSION 0.2.0
     DESCRIPTION "A phone-style dynamic island for the Windows desktop"
     LANGUAGES CXX)
 
@@ -122,8 +122,11 @@ target_link_libraries(dynamic_island_core
 
 dynamic_island_set_warnings(dynamic_island_core)
 
+enable_language(RC)
+configure_file(src/app/Version.rc.in Version.rc @ONLY)
 add_executable(DynamicIsland WIN32
     src/app/main.cpp
+    "${CMAKE_CURRENT_BINARY_DIR}/Version.rc"
 )
 target_link_libraries(DynamicIsland PRIVATE dynamic_island_core)
 dynamic_island_set_warnings(DynamicIsland)

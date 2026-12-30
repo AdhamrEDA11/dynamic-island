@@ -28,6 +28,10 @@
 AppId={{8E4E7C1A-5F3B-4B7E-9A21-3C6D5F0B2E41}
 AppName={#AppName}
 AppVersion={#AppVersion}
+VersionInfoVersion={#AppVersion}.0
+VersionInfoProductVersion={#AppVersion}.0
+VersionInfoTextVersion={#AppVersion}
+VersionInfoProductTextVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
 AppPublisherURL=https://github.com/AdhamrEDA11/dynamic-island
