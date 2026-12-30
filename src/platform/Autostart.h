@@ -4,6 +4,9 @@
 
 namespace di::platform {
 
+// Full module path, including portable builds unpacked into a deep directory.
+std::wstring ExecutablePath();
+
 // Start with Windows, through the per-user Run key.
 //
 // This is the one piece of the application that touches the registry, because it

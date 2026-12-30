@@ -10,16 +10,18 @@ namespace {
 constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr wchar_t kValueName[] = L"DynamicIsland";
 
+}  // namespace
+
 std::wstring ExecutablePath() {
     std::wstring path(MAX_PATH, L'\0');
 
-    for (int attempt = 0; attempt < 4; ++attempt) {
+    while (path.size() <= 65536) {
         const DWORD length =
             GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
         if (length == 0) {
             return {};
         }
-        if (length < path.size() - 1) {
+        if (length < path.size()) {
             path.resize(length);
             return path;
         }
@@ -28,8 +30,6 @@ std::wstring ExecutablePath() {
 
     return {};
 }
-
-}  // namespace
 
 bool IsStartWithWindowsEnabled() {
     HKEY key = nullptr;

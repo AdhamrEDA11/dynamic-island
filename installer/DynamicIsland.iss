@@ -62,7 +62,7 @@ Source: "{#BinaryDir}\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BinaryDir}\demos\*"; DestDir: "{app}\demos"; Flags: ignoreversion
 Source: "..\packaging\sounds-readme.txt"; DestDir: "{app}\sounds"; DestName: "README.txt"; Flags: onlyifdoesntexist
 ; Keep user-supplied recordings separate from the opt-in demos.
-Source: "{#BinaryDir}\sounds\*"; DestDir: "{app}\sounds"; Excludes: "self-test.wav"; Flags: skipifsourcedoesntexist ignoreversion recursesubdirs
+Source: "{#BinaryDir}\sounds\*"; DestDir: "{app}\sounds"; Excludes: "self-test.wav"; Flags: skipifsourcedoesntexist onlyifdoesntexist recursesubdirs
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"; AppUserModelID: "{#AppUserModelId}"

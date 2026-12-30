@@ -991,9 +991,7 @@ void App::SavePlacementFromWindow() {
 }
 
 void App::RegisterNotificationIdentity() {
-    wchar_t modulePath[MAX_PATH] = {};
-    const bool havePath = GetModuleFileNameW(nullptr, modulePath, MAX_PATH) != 0;
-    notify::RegisterIdentity(L"Dynamic Island", havePath ? std::wstring(modulePath) : std::wstring{});
+    notify::RegisterIdentity(L"Dynamic Island", platform::ExecutablePath());
 }
 
 void App::Notify(const std::wstring& title, const std::wstring& text) {
@@ -1463,9 +1461,10 @@ void App::LoadSoundFiles() {
 
     // The sounds folder sits next to the executable, wherever the user unzipped
     // it, so the working directory does not matter.
-    wchar_t modulePath[MAX_PATH] = {};
-    const DWORD length = GetModuleFileNameW(nullptr, modulePath, MAX_PATH);
-    if (length == 0 || length >= MAX_PATH) {
+    const auto modulePath = platform::ExecutablePath();
+    if (modulePath.empty()) {
+        demosFolder_.clear();
+        soundsFolder_.clear();
         Log::Warning("the executable's own path could not be read; no adhan sounds");
         return;
     }
@@ -1479,14 +1478,23 @@ void App::LoadSoundFiles() {
         return;
     }
 
-    for (const auto& entry : std::filesystem::directory_iterator(soundsFolder_, error)) {
-        if (!entry.is_regular_file(error)) {
+    // The folder can disappear or become unreadable during a scan.
+    for (std::filesystem::directory_iterator entry(soundsFolder_, error), end;
+         entry != end && !error; entry.increment(error)) {
+        std::error_code entryError;
+        if (!entry->is_regular_file(entryError)) {
             continue;
         }
-        const std::wstring path = entry.path().wstring();
+        const std::wstring path = entry->path().wstring();
         if (notify::IsSupportedSoundFile(path)) {
             soundFiles_.push_back(path);
         }
+    }
+    if (error) {
+        // A partial listing might look like a single shared file.
+        soundFiles_.clear();
+        Log::Warning("could not finish scanning the sounds folder");
+        return;
     }
 
     std::sort(soundFiles_.begin(), soundFiles_.end());

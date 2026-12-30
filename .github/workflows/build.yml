@@ -144,9 +144,15 @@ jobs:
 
           $target = Join-Path $env:TEMP "di-install-check"
           if (Test-Path $target) { Remove-Item -Recurse -Force $target }
+          # Simulate an existing installation with the user's own audio.
+          New-Item -ItemType Directory -Force -Path "$target\sounds" | Out-Null
+          $personal = Join-Path $target "sounds\fajr.mp3"
+          Set-Content -LiteralPath $personal -Value "personal recording fixture"
+          $personalHash = (Get-FileHash $personal).Hash
           $install = Start-Process -FilePath $setup -PassThru -Wait -ArgumentList `
             "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=`"$target`""
           if ($install.ExitCode -ne 0) { throw "the installer exited with $($install.ExitCode)" }
+          if ((Get-FileHash $personal).Hash -ne $personalHash) { throw "the installer replaced user audio" }
 
           $exe = Join-Path $target "DynamicIsland.exe"
           if (-not (Test-Path $exe)) { throw "the program is not where the installer put it" }
@@ -172,6 +178,7 @@ jobs:
           }
           if (Test-Path $exe) { throw "the program survived the uninstall" }
           if (Test-Path "$target\demos\*") { throw "the bundled demos survived uninstall" }
+          if ((Get-FileHash $personal).Hash -ne $personalHash) { throw "uninstall changed user audio" }
           Write-Host "the installer put everything in place and took it away again."
 
       - name: Upload the installer
