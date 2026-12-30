@@ -170,7 +170,7 @@ private:
     void StopMediaTimer();
 
     void UpdatePanelSize();
-    void SetShortcut(bool enabled);
+    void SetShortcut(bool enabled, bool restoring = false);
     void ShowTool(ui::Tool page);
     void CloseTool();
     void ChangeWeek(int offset);
@@ -237,6 +237,7 @@ private:
     prayer::Day prayerYesterday_{};
     prayer::Day prayerToday_{};
     prayer::Day prayerTomorrow_{};
+    prayer::Day prayerDayAfterTomorrow_{};
     int prayerDayKey_ = -1;
     prayer::Date today_{};
     prayer::Corrections corrections_{};

@@ -110,7 +110,10 @@ void ReadValue(const nlohmann::json& value, T& target) {
             target = value.get<bool>();
         }
     } else if (value.is_string()) {
-        target = value.get<std::string>();
+        // Win32 treats a NUL as the end of a path. Reject the entry
+        // instead of letting the displayed and opened names disagree.
+        const auto& text = value.get_ref<const std::string&>();
+        if (text.find('\0') == std::string::npos) target = text;
     }
 }
 

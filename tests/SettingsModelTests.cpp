@@ -279,6 +279,24 @@ TEST_CASE("every row shows words, not the key from the file", "[settings-screen]
     CHECK(model.Find("adhanSound")->note == L"Auto");
 }
 
+TEST_CASE("malformed preferences display and edit the effective scheduling defaults", "[settings-screen]") {
+    auto edited = Defaults();
+    edited.prayer.highLatitude = "unknown";
+    edited.adhan.quietHours = true;
+    edited.adhan.quietStart = "29:00";
+    edited.adhan.quietEnd = "later";
+    SettingsModel model(edited);
+    CHECK(model.Find("highLatitude")->value == "angle_based");
+    CHECK(model.Find("quietStart")->value == "23:00");
+    CHECK(model.Find("quietEnd")->value == "06:00");
+    model.SetTab(Tab::Adhan);
+    while (model.Rows()[static_cast<std::size_t>(model.Focus())].id != "quietStart") {
+        REQUIRE(model.MoveFocus(1));
+    }
+    REQUIRE(model.Adjust(1));
+    CHECK(model.Settings().adhan.quietStart == "23:05");
+}
+
 TEST_CASE("buttons have nothing to adjust", "[settings-screen]") {
     SettingsModel model(Defaults());
     model.SetTab(Tab::App);

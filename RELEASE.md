@@ -5,7 +5,7 @@
 The [Windows workflow](.github/workflows/build.yml) builds x64 Release, runs Catch2, exercises the app on the runner’s desktop, renders previews, creates the portable package and builds a per-user Inno Setup installer.
 
 - The decoder test reads each bundled MP3 through Windows Media Foundation to the end of the stream and checks for non-silent PCM samples and a duration within one second of the catalog.
-- The desktop test drags the island, checks the tray icon, mutes and unmutes, navigates the week, selects a city from Qibla, clicks Settings, switches tabs, saves changes, assigns a demo, restores automatic audio and uses the map. It also checks F1, the fasting toggle and the Sunrise tile. Exit code 8 indicates an unavailable interactive desktop. Check the log for this skip.
+- The desktop test drags the island, checks the tray icon, mutes and unmutes, navigates the week, selects a city from Qibla, clicks Settings, switches tabs, saves changes, assigns a demo, restores automatic audio and uses the map. It verifies that leaving the map restores the search and that selecting a city updates Qibla. It also checks F1, the fasting toggle, the Sunrise tile and media polling when hiding and restoring a pinned island. Exit code 8 indicates an unavailable interactive desktop. Check the log for this skip.
 - CI compares all files in `assets/adhan` against the extracted ZIP and installed copy by hash. It also checks the Start menu shortcut and uninstall behavior.
 
 ## Before tagging a release

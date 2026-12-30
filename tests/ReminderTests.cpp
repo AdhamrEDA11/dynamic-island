@@ -472,6 +472,26 @@ TEST_CASE("an early reminder can cross a daylight saving gap", "[reminders]") {
     CHECK_FALSE(due.front().silent);
 }
 
+TEST_CASE("a full day's lead can cross two midnights in spring", "[reminders]") {
+    using namespace std::chrono;
+    const sys_days date = 2027y/March/27;
+    const auto shift = [=](sys_seconds utc) { return utc < date + hours{26} ? 0.0 : 1.0; };
+    const di::prayer::Day day{5, 6, 12, 15, 17, 0.25};
+    Settings alerts;
+    alerts.minutesBefore[5] = 1440;
+    Schedule schedule;
+    schedule.SetDay(20270327, day, day, alerts, {date, 0, shift}, &day);
+    CHECK(schedule.NextDueAfter(21) == Approx(23.25));
+    const auto early = schedule.Take(23.25);
+    REQUIRE(early.size() == 1);
+    CHECK(early.front().prayer == Prayer::Isha);
+    CHECK(early.front().minutesUntilPrayer == 1440);
+    schedule.SetDay(20270328, day, day, alerts, {date + days{1}, 0, shift}, &day);
+    CHECK(schedule.Take(0.25).size() == 1);
+    schedule.SetDay(20270329, day, day, alerts, {date + days{2}, 1, shift}, &day);
+    CHECK(schedule.Fired(Prayer::Isha, true));
+}
+
 TEST_CASE("an alert in the second repeated hour cannot fire in the first", "[reminders]") {
     using namespace std::chrono;
     const sys_days date = 2027y/October/31;

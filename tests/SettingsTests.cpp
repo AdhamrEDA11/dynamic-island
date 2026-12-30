@@ -123,7 +123,8 @@ TEST_CASE("invalid settings cannot corrupt neighboring prayer choices", "[settin
             "volume": -3,
             "minutesBefore": [-1, 10, 1e90, 90, 2147483647, 5],
             "perPrayer": [false, false, "oops", false],
-            "prayerSounds": ["demo:malmo-fajr", null, "demo:aaqib-azeez"]
+            "soundFile": "old.wav\u0000new.wav",
+            "prayerSounds": ["demo:malmo-fajr", null, "demo:aaqib-azeez", "bad\u0000.mp3"]
         }
     })");
     const auto loaded = di::config::Load(path);
@@ -142,6 +143,8 @@ TEST_CASE("invalid settings cannot corrupt neighboring prayer choices", "[settin
     CHECK(settings.adhan.prayerSounds[0] == "demo:malmo-fajr");
     CHECK(settings.adhan.prayerSounds[1].empty());
     CHECK(settings.adhan.prayerSounds[2] == "demo:aaqib-azeez");
+    CHECK(settings.adhan.prayerSounds[3].empty());
+    CHECK(settings.adhan.soundFile.empty());
 }
 
 TEST_CASE("Unicode paths survive saving, logging and a failed replacement", "[settings]") {

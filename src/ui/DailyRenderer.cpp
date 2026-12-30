@@ -391,11 +391,12 @@ void Renderer::DrawTool(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, 
         if (count == 0) {
             c.Text(g.list, L"No match. Try another name or use the map.", actionFormat_.Get(), t.textSecondary);
         }
+        const auto* currentCity = prayer::CityAt(view.place);
         for (int i = 0; i < g.count && view.scroll + i < count; ++i) {
             const auto* city = view.cities[static_cast<std::size_t>(view.scroll + i)];
             const Rect row = g.Row(i).Inset(1);
             if (view.scroll + i == view.selected) c.Fill(row, 10, t.accent, 0.17f);
-            if (city->point == view.place) c.Dot(row.left + 9, row.CenterY(), 2.6f, t.accent);
+            if (city == currentCity) c.Dot(row.left + 9, row.CenterY(), 2.6f, t.accent);
             c.Text({row.left + 17, row.top, row.CenterX(), row.bottom}, city->Name(),
                    pillFormat_.Get(), t.textPrimary);
             c.Text({row.CenterX(), row.CenterY() - 8, row.right - 28, row.bottom},

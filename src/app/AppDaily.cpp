@@ -22,13 +22,17 @@ void App::UpdatePanelSize() {
         ? preferred.expandedHeight : metrics_.collapsedHeight);
 }
 
-void App::SetShortcut(bool enabled) {
+void App::SetShortcut(bool enabled, bool restoring) {
     if (selfTest_ || shortcutActive_ == enabled) return;
     if (enabled) {
         shortcutActive_ = RegisterHotKey(window_, 1, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 'I') != FALSE;
         if (!shortcutActive_) {
-            settings_.window.globalShortcut = false;
-            settingsModel_.Refresh(settings_);
+            // A temporary conflict at login must not erase the user's
+            // preference when an unrelated setting is saved later.
+            if (!restoring) {
+                settings_.window.globalShortcut = false;
+                settingsModel_.Refresh(settings_);
+            }
             settingsStatus_ = L"Shortcut unavailable";
             Log::Warning("Ctrl+Alt+I is already in use or could not be registered");
         }

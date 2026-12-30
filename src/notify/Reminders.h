@@ -75,7 +75,8 @@ public:
     // Starts a new day. The fired record is kept per day, so yesterday's Fajr
     // cannot block today's.
     void SetDay(int dayKey, const prayer::Day& today, const prayer::Day& tomorrow,
-                const Settings& settings, const prayer::LocalClock& clock = {});
+                const Settings& settings, const prayer::LocalClock& clock = {},
+                const prayer::Day* dayAfterTomorrow = nullptr);
 
     // Every reminder due at `localHours` that has not fired yet, marked as fired.
     std::vector<Event> Take(double localHours);
@@ -94,8 +95,8 @@ public:
     int DayKey() const { return dayKey_; }
 
 private:
-    // Index 1 is today. Keep yesterday for late reminders and tomorrow for
-    // early reminders, without wrapping their times onto the wrong date.
+    // Index 1 is today. A 24-hour lead can cross two midnights if
+    // tomorrow is a short day because the clocks advance.
     struct ScheduledDay {
         prayer::Day times;
         prayer::Day elapsed;
@@ -104,7 +105,8 @@ private:
     double MomentFor(std::size_t day, std::size_t index, bool isBefore) const;
 
     int dayKey_ = -1;
-    std::array<ScheduledDay, 3> days_{};
+    std::array<ScheduledDay, 4> days_{};
+    std::size_t dayCount_ = 3;
     bool haveYesterday_ = false;
     Settings settings_{};
 };

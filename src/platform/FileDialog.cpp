@@ -100,7 +100,7 @@ std::wstring PasteLine(HWND owner, std::size_t limit) {
 SaveResult SaveCalendar(HWND owner, const std::string& calendar) {
     Com<IFileSaveDialog> dialog;
     if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER,
-                                IID_IFileSaveDialog, reinterpret_cast<void**>(dialog.Put()))))
+                                IID_IFileSaveDialog, reinterpret_cast<void**>(dialog.Put()))) || !dialog)
         return SaveResult::Failed;
     const COMDLG_FILTERSPEC filter{L"iCalendar", L"*.ics"};
     FILEOPENDIALOGOPTIONS options{};
@@ -115,8 +115,8 @@ SaveResult SaveCalendar(HWND owner, const std::string& calendar) {
     if (result == HRESULT_FROM_WIN32(ERROR_CANCELLED)) return SaveResult::Cancelled;
     Com<IShellItem> item;
     PWSTR raw = nullptr;
-    if (FAILED(result) || FAILED(dialog->GetResult(item.Put())) ||
-        FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &raw))) return SaveResult::Failed;
+    if (FAILED(result) || FAILED(dialog->GetResult(item.Put())) || !item ||
+        FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &raw)) || !raw) return SaveResult::Failed;
     const std::filesystem::path path(raw);
     CoTaskMemFree(raw);
     if (_wcsicmp(path.extension().c_str(), L".ics") != 0) return SaveResult::Failed;

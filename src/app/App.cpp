@@ -198,7 +198,7 @@ bool App::Create() {
     mediaSource_.Start();
     mediaController_->Refresh();
     UpdatePanelSize();
-    SetShortcut(settings_.window.globalShortcut);
+    SetShortcut(settings_.window.globalShortcut, true);
 
     // The settings file is the source of truth for autostart; the registry is
     // brought in line with it, which also repairs a moved executable. A self test
@@ -695,6 +695,10 @@ ui::Frame App::BuildSettingsFrame() const {
     frame.previewId = previewId_;
     frame.previewSeconds = previewSeconds_;
     frame.settingsStatus = settingsStatus_;
+    if (frame.settingsStatus.empty() && settingsModel_.CurrentTab() == ui::Tab::App &&
+        !selfTest_ && settings_.window.globalShortcut && !shortcutActive_) {
+        frame.settingsStatus = L"Shortcut unavailable";
+    }
     frame.settingsHover = settingsHover_;
     frame.settingsPressed = settingsPressed_;
     frame.settingsLayout =
@@ -1639,6 +1643,8 @@ void App::RefreshPrayerTimes() {
     prayerToday_ = prayer::LocalDay(today_, prayerSettings_, corrections_, zoneOffset_);
     prayerTomorrow_ = prayer::LocalDay(today_ + std::chrono::days{1}, prayerSettings_,
                                        corrections_, zoneOffset_);
+    prayerDayAfterTomorrow_ = prayer::LocalDay(today_ + std::chrono::days{2}, prayerSettings_,
+                                                corrections_, zoneOffset_);
     UpdatePrayerView();
     if (tool_.page == ui::Tool::Week) {
         ChangeWeek(tool_.weekOffset);
@@ -1646,7 +1652,7 @@ void App::RefreshPrayerTimes() {
     }
 
     reminders_.SetDay(prayerDayKey_, prayerToday_, prayerTomorrow_, reminderSettings_,
-                      {today_, prayerSettings_.utcOffsetHours, zoneOffset_});
+                      {today_, prayerSettings_.utcOffsetHours, zoneOffset_}, &prayerDayAfterTomorrow_);
     ArmClock();
 
     Log::Info("prayer times for " + std::to_string(now.wYear) + "-" +
@@ -1669,7 +1675,7 @@ void App::ApplyReminderSettings() {
     // The schedule holds its own copy, so a change from the tray menu applies at
     // once rather than at the next midnight.
     reminders_.SetDay(prayerDayKey_, prayerToday_, prayerTomorrow_, reminderSettings_,
-                      {today_, prayerSettings_.utcOffsetHours, zoneOffset_});
+                      {today_, prayerSettings_.utcOffsetHours, zoneOffset_}, &prayerDayAfterTomorrow_);
     ArmClock();
     if (playingReminder_) {
         CheckAudio();

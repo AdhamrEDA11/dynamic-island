@@ -163,7 +163,9 @@ void SettingsModel::SyncValues() {
         } else if (row.id == "highLatitude") {
             const auto it =
                 std::find(row.options.begin(), row.options.end(), settings_.prayer.highLatitude);
-            row.option = it == row.options.end() ? 0 : static_cast<int>(it - row.options.begin());
+            // Match the calculation engine's angle-based fallback.
+            row.option = it == row.options.end() ? static_cast<int>(row.options.size()) - 1
+                                                  : static_cast<int>(it - row.options.begin());
             row.value = row.options[static_cast<std::size_t>(row.option)];
         } else if (row.id == "latitude") {
             row.value = FormatNumber(settings_.prayer.latitude, 2);
@@ -194,10 +196,10 @@ void SettingsModel::SyncValues() {
             row.value = std::to_string(settings_.adhan.volume);
         } else if (row.id == "quietHours") {
             row.value = settings_.adhan.quietHours ? "on" : "off";
-        } else if (row.id == "quietStart") {
-            row.value = settings_.adhan.quietStart;
-        } else if (row.id == "quietEnd") {
-            row.value = settings_.adhan.quietEnd;
+        } else if (row.kind == RowKind::Time) {
+            const bool start = row.id == "quietStart";
+            row.value = start ? settings_.adhan.quietStart : settings_.adhan.quietEnd;
+            if (notify::ParseClockTime(row.value, -1) < 0) row.value = start ? "23:00" : "06:00";
         } else if (row.id == "demoTarget") {
             row.option = demoTarget_;
             row.value = row.options[static_cast<std::size_t>(demoTarget_)];
@@ -516,7 +518,7 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
         std::string& value =
             row.id == "quietStart" ? settings_.adhan.quietStart : settings_.adhan.quietEnd;
         constexpr int day = 24 * 60;
-        const int updated = notify::ParseClockTime(value, 0) + kMinutesStep * (delta % day);
+        const int updated = notify::ParseClockTime(row.value, 0) + kMinutesStep * (delta % day);
         const int minutes = (updated % day + day) % day;
         char buffer[8]{};
         std::snprintf(buffer, sizeof(buffer), "%02d:%02d", minutes / 60, minutes % 60);

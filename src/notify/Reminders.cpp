@@ -73,13 +73,15 @@ bool Settings::AllowsAudio(prayer::Prayer prayer, double localHours) const {
 }
 
 void Schedule::SetDay(int dayKey, const prayer::Day& today, const prayer::Day& tomorrow,
-                      const Settings& settings, const prayer::LocalClock& clock) {
+                      const Settings& settings, const prayer::LocalClock& clock,
+                      const prayer::Day* dayAfterTomorrow) {
     if (dayKey != dayKey_) {
         haveYesterday_ = dayKey_ > 0 && Date(dayKey_) + std::chrono::days{1} == Date(dayKey);
         if (haveYesterday_) {
             days_[0] = days_[1];
             days_[1] = days_[2];
-            days_[2] = {};
+            days_[2] = days_[3];
+            days_[3] = {};
         } else {
             days_ = {};
         }
@@ -92,6 +94,11 @@ void Schedule::SetDay(int dayKey, const prayer::Day& today, const prayer::Day& t
     if (haveYesterday_) days_[0].elapsed = clock.ElapsedDay(days_[0].times, -1);
     days_[1].elapsed = clock.ElapsedDay(today);
     days_[2].elapsed = clock.ElapsedDay(tomorrow, 1);
+    dayCount_ = dayAfterTomorrow ? 4 : 3;
+    if (dayAfterTomorrow) {
+        days_[3].times = *dayAfterTomorrow;
+        days_[3].elapsed = clock.ElapsedDay(*dayAfterTomorrow, 2);
+    }
     settings_ = settings;
 }
 
@@ -109,7 +116,7 @@ double Schedule::MomentFor(std::size_t day, std::size_t index, bool isBefore) co
 
 std::vector<Event> Schedule::Take(double localHours) {
     std::vector<Event> due;
-    for (std::size_t day = haveYesterday_ ? 0 : 1; day < days_.size(); ++day) {
+    for (std::size_t day = haveYesterday_ ? 0 : 1; day < dayCount_; ++day) {
         for (std::size_t index = 0; index < settings_.perPrayer.size(); ++index) {
             for (const bool early : {false, true}) {
                 const double moment = MomentFor(day, index, early);
@@ -141,7 +148,7 @@ std::vector<Event> Schedule::Take(double localHours) {
 
 double Schedule::NextDueAfter(double localHours) const {
     double soonest = std::numeric_limits<double>::infinity();
-    for (std::size_t day = 1; day < days_.size(); ++day) {
+    for (std::size_t day = 1; day < dayCount_; ++day) {
         for (std::size_t index = 0; index < settings_.perPrayer.size(); ++index) {
             for (const bool early : {false, true}) {
                 const double moment = MomentFor(day, index, early);

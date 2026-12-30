@@ -63,7 +63,7 @@ Window dimensions and offsets use device-independent pixels at 96 DPI. The dashb
 - `window.alwaysOnTop` keeps the widget above other windows.
 - `window.classicPanel` restores the previous media-first layout and colour strip. The three planning tools remain in **Settings → Prayer**. The fasting row appears only on the dashboard.
 - `window.reduceMotion` switches instantly between the pill and panel. The app also follows the Windows animation preference.
-- `window.globalShortcut` requests Ctrl + Alt + I to show and pin the widget from anywhere. A conflict leaves the shortcut inactive.
+- `window.globalShortcut` requests Ctrl + Alt + I to show and pin the widget from anywhere. If the combination is busy at startup, **Settings → App** reports the conflict. The saved preference survives so the app can try again at the next launch.
 - `startup.startWithWindows` controls the current user's Windows Run entry.
 - `theme.skin` accepts `midnight`, `graphite`, `ocean`, `plum` and `ember`. Set `light` to true for a light surface. `accentHue` is in degrees. A negative value follows the Windows accent.
 - `logging.level` supports `debug`, `info`, `warning` and `error`.
@@ -80,13 +80,15 @@ Window dimensions and offsets use device-independent pixels at 96 DPI. The dashb
 | `fastingCountdown` | Show the time to Maghrib during the fast and to Fajr overnight |
 | `recentCities` | Up to three names selected in offline city search, most recent first. Clear them in **App → Recent cities** without changing your coordinates |
 
-The app resolves Windows time-zone offsets for individual prayer times, including days that cross a daylight saving change. Choosing a city keeps the PC’s time zone. The place picker draws public-domain Natural Earth coastlines locally. Use the coordinate rows for adjustments in steps of 0.01°. The city list, location search, timetable and Qibla calculation work offline.
+The app applies each correction before looking up the Windows time-zone offset at that instant. A prayer shifted across midnight appears on its new local date. The six columns show the first occurrence of each event on that date. A missing event appears as **--:--** and is skipped in calendar exports.
+
+Choosing a city keeps the PC’s time zone. The place picker draws public-domain Natural Earth coastlines locally. Use the coordinate rows for adjustments in steps of 0.01°. The city list, location search, timetable and Qibla calculation work offline.
 
 ## Adhan
 
 The six entries in each array follow **Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha**.
 
-- `enabled` controls the scheduler. `perPrayer` sets individual reminders and `minutesBefore` adds early reminders. A lead time of zero leaves just the scheduled reminder. Settings offers up to 60 minutes. The file accepts whole minutes up to 24 hours ahead.
+- `enabled` controls the scheduler. `perPrayer` sets individual reminders and `minutesBefore` adds early reminders. A lead time of zero leaves just the scheduled reminder. Settings offers up to 60 minutes. The file accepts whole minutes up to 24 hours ahead. Lead times count elapsed minutes across clock changes. For example, if clocks jump from 02:00 to 03:00, a 30-minute warning for 03:15 arrives at 01:45.
 - `sound`, `silentMode` and `quietHours` control scheduled audio. `quietStart` and `quietEnd` use local 24-hour time and can cross midnight. Equal endpoints give an empty interval.
 - `volume` is a percentage shared by previews and scheduled audio.
 - **Mute 1 hr** lasts only in the current session. It keeps visual reminders and explicit previews available and leaves saved audio preferences alone.
