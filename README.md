@@ -1,5 +1,7 @@
 # Dynamic Island for Windows
 
+**[v0.2.0](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.0)** · [Windows installer](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.0/DynamicIsland-0.2.0-setup.exe) · [Portable ZIP](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.0/DynamicIsland-0.2.0-win64-portable.zip) · [Adhan demo pack](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.0/DynamicIsland-0.2.0-adhan-demos.zip) · [SHA-256 checksums](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.0/SHA256SUMS.txt)
+
 A native Windows 10 and 11 widget for prayer times, adhan reminders and media controls. The pill shows the next prayer in Arabic, the countdown and the local clock. Hover over it, then **left-click Settings in the upper right**. You can open Settings and the four adhan demos whether or not a player is running.
 
 <p>
@@ -11,12 +13,19 @@ These screens come from the Windows renderer with sample media and a fixed day i
 
 ## Get started
 
-Use a successful [Windows build](https://github.com/AdhamrEDA11/dynamic-island/actions/workflows/build.yml) or [build from source](#build-and-test). The builds are unsigned, so Windows may show a SmartScreen warning.
+Choose one of the [v0.2.0 Windows x64 packages](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.0). Both include the four offline recordings and their credits.
 
-- **DynamicIsland-portable** contains a ZIP. Extract the entire ZIP and run `DynamicIsland.exe`. Keep `demos` and `sounds` beside it.
-- **DynamicIsland-setup** installs for the current user in `%LOCALAPPDATA%\DynamicIsland`, adds a Start menu shortcut and includes an uninstaller.
-- **DynamicIsland-adhan-demos** contains just the four MP3s and their credits.
-- **DynamicIsland-x64-Release** contains just the executable. Use one of the packages above for the bundled recordings.
+| Download | How to use it |
+| --- | --- |
+| [Installer](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.0/DynamicIsland-0.2.0-setup.exe) | Run the EXE to install for your account, with a Start menu shortcut and uninstaller. |
+| [Portable ZIP](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.0/DynamicIsland-0.2.0-win64-portable.zip) | Extract the entire archive and open `DynamicIsland.exe`. Keep the `demos` and `sounds` folders beside it. |
+| [Recordings only](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.0/DynamicIsland-0.2.0-adhan-demos.zip) | Extract the four MP3s and their license credits without installing the app. |
+
+The binaries are unsigned, so Windows may show a SmartScreen warning. To verify the installer, run the following command in PowerShell from your download folder and compare the result with the matching line in [SHA256SUMS.txt](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.0/SHA256SUMS.txt). For a ZIP, substitute its filename.
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.2.0-setup.exe
+```
 
 **On first run**, click **Cairo** at the top left and type a city or country. Search works offline with 133 city centres and includes Arabic names for many cities. Click a result or use the arrow keys and Enter. For a more precise location, choose **Pick on map**, zoom in and click your neighbourhood. You can fine-tune coordinates in **Settings → Prayer**.
 
