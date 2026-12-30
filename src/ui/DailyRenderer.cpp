@@ -272,14 +272,11 @@ void Renderer::DrawDashboard(ID2D1RenderTarget* target, ID2D1SolidColorBrush* br
         const auto& span = *state.fast;
         const Rect area = h.fasting;
         const float cyText = area.top + 16;
-        const auto mins = static_cast<int>(std::ceil(span.remainingMinutes));
-        const auto wait = (mins >= 60 ? std::to_wstring(mins / 60) + L"h " : L"") +
-            std::to_wstring(mins % 60) + L"m";
         c.Text({area.left, cyText - 10, area.left + 99, cyText + 10},
                (span.daylight ? L"Fajr  " : L"Maghrib  ") + prayer::FormatTime(span.start),
                chipFormat_.Get(), t.textSecondary);
         c.Text({area.left + 90, cyText - 11, area.right - 90, cyText + 11},
-               (span.daylight ? L"Iftar in " : L"Fajr in ") + wait, actionFormat_.Get(), t.textPrimary);
+               FastingText(span), actionFormat_.Get(), t.textPrimary);
         c.Text({area.right - 99, cyText - 7, area.right, cyText + 10},
                (span.daylight ? L"Maghrib  " : L"Fajr  ") + prayer::FormatTime(span.end),
                captionRightFormat_.Get(), t.textSecondary);

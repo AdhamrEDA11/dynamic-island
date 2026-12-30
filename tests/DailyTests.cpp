@@ -170,6 +170,10 @@ TEST_CASE("fasting countdown switches at the corrected boundaries and handles mi
     CHECK(midday->daylight);
     CHECK(midday->progress == Approx(0.5));
     CHECK(midday->remainingMinutes == Approx(360));
+    const auto halfHour = ui::BuildPrayerView(d, next, {}, 16.475);
+    CHECK(halfHour.remaining == L"In 31 min");
+    CHECK(ui::FastingText(*prayer::FastingAt(d, d, next, 16.475)) == L"Iftar in 31 min");
+    CHECK(ui::FastingText(*prayer::FastingAt(d, d, next, 4.999)) == L"Fajr in <1 min");
     CHECK(prayer::FastingAt(d, d, next, 5)->progress == Approx(0));
     const auto dusk = prayer::FastingAt(d, d, next, 17);
     REQUIRE(dusk);

@@ -5,17 +5,17 @@
 namespace di::ui {
 namespace {
 
-std::wstring Remaining(double minutes) {
+std::wstring Remaining(double minutes, const std::wstring& prefix = L"In ") {
     if (!std::isfinite(minutes) || minutes < 0.0) {
         return L"Time unavailable";
     }
     const int total = static_cast<int>(minutes);
     if (total == 0) {
-        return L"Less than a minute";
+        return prefix == L"In " ? L"Less than a minute" : prefix + L"<1 min";
     }
     const int hours = total / 60;
     const int rest = total % 60;
-    std::wstring result = L"In ";
+    std::wstring result = prefix;
     if (hours) {
         result += std::to_wstring(hours) + L" hr";
     }
@@ -26,6 +26,10 @@ std::wstring Remaining(double minutes) {
 }
 
 }  // namespace
+
+std::wstring FastingText(const prayer::FastingInterval& span) {
+    return Remaining(span.remainingMinutes, span.daylight ? L"Iftar in " : L"Fajr in ");
+}
 
 PrayerView BuildPrayerView(const prayer::Day& today, const prayer::Day& tomorrow,
                            const prayer::Settings& settings, double localHours,

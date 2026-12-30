@@ -44,4 +44,7 @@ PrayerView BuildPrayerView(const prayer::Day& today, const prayer::Day& tomorrow
 // A fixed day for the preview tool.
 PrayerView SamplePrayerView();
 
+// The optional fasting row follows the next-prayer countdown's rounding.
+std::wstring FastingText(const prayer::FastingInterval& span);
+
 }  // namespace di::ui
