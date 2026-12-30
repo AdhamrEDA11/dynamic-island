@@ -55,6 +55,7 @@ struct PanelLayout {
     Rect prayerCaption;
     Rect remaining;
     Rect settingsButton;
+    Rect demosButton;  // takes the place of the timeline when no player is open
     std::vector<Rect> prayerRows;
 };
 
@@ -93,6 +94,7 @@ constexpr float kRequiredHeight = kContentBottom + kStripHeight + 6.0f;
 }  // namespace panel
 
 Rect SettingsButton(const IslandLayout& island);
+Rect DemosButton(const IslandLayout& island);
 PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& media);
 
 // What a click inside the panel landed on.
@@ -108,6 +110,7 @@ enum class PanelTarget {
     LightToggle,
     AccentSwatch,
     Settings,
+    Demos,
 };
 
 struct PanelHit {

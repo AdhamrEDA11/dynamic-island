@@ -335,3 +335,16 @@ TEST_CASE("log level names parse, and anything else falls back to info", "[loggi
     CHECK(ParseLogLevel("") == LogLevel::Info);
     CHECK(ParseLogLevel("verbose") == LogLevel::Info);
 }
+
+TEST_CASE("portable voice keys and custom files survive a settings round trip", "[settings][demos]") {
+    TempDir directory;
+    const auto path = directory.file("config.json");
+    auto settings = di::config::Defaults();
+    settings.adhan.soundFile = "demo:aaqib-azeez";
+    settings.adhan.prayerSounds[0] = "demo:malmo-fajr";
+    settings.adhan.prayerSounds[3] = R"(D:\My calls\Asr.wav)";
+    REQUIRE(di::config::Save(settings, path));
+    const auto saved = di::config::Load(path);
+    REQUIRE(saved.status == di::config::LoadStatus::Loaded);
+    CHECK(saved.settings == settings);
+}

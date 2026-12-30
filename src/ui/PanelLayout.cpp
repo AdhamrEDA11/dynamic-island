@@ -27,6 +27,11 @@ Rect SettingsButton(const IslandLayout& island) {
     return Rect{left, bottom - 34.0f, left + 120.0f, bottom};
 }
 
+Rect DemosButton(const IslandLayout& island) {
+    return Rect{island.shape.left + panel::kPadding, island.shape.top + 75.0f,
+                island.shape.right - panel::kPadding, island.shape.top + 109.0f};
+}
+
 PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& media) {
     PanelLayout layout;
     layout.hasSession = media.hasSession;
@@ -106,6 +111,9 @@ PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& medi
 
     layout.remaining = layout.prayerCaption.Offset(0.0f, 25.0f);
     layout.settingsButton = SettingsButton(island);
+    if (!media.hasSession) {
+        layout.demosButton = DemosButton(island);
+    }
 
     // The day's six times, one row each: Fajr through Isha.
     const float prayerRowWidth = 184.0f;
@@ -153,6 +161,11 @@ PanelHit HitTestPanel(const PanelLayout& layout, Point point) {
     PanelHit hit;
     if (!IsEmpty(layout.settingsButton) && Contains(layout.settingsButton, point)) {
         hit.target = PanelTarget::Settings;
+        return hit;
+    }
+
+    if (!IsEmpty(layout.demosButton) && Contains(layout.demosButton, point)) {
+        hit.target = PanelTarget::Demos;
         return hit;
     }
 

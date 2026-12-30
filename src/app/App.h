@@ -39,8 +39,7 @@ public:
     static constexpr wchar_t kWindowClass[] = L"DynamicIsland.Window";
     static constexpr wchar_t kWindowTitle[] = L"Dynamic Island";
 
-    // `selfTest` runs the widget without touching the machine: no Run key, no
-    // settings file, and the checks in RunSelfTest() instead of the message loop.
+    // The desktop self-test uses a temporary settings file and skips autostart.
     App(config::Settings settings, std::filesystem::path configPath, bool selfTest = false);
     ~App();
 

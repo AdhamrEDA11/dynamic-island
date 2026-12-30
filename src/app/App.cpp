@@ -4,22 +4,22 @@
 #include <shellapi.h>
 
 #include <algorithm>
-#include <cmath>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
-#include <set>
-#include <vector>
 #include <cstdio>
-#include <fstream>
 #include <cwchar>
+#include <fstream>
 #include <iterator>
+#include <set>
 #include <string>
+#include <vector>
 
 #include "app/Log.h"
+#include "notify/DemoSounds.h"
 #include "notify/SoundFiles.h"
 #include "notify/Toast.h"
 #include "platform/Autostart.h"
-#include "notify/DemoSounds.h"
 #include "platform/SystemTheme.h"
 
 namespace di {
@@ -123,8 +123,6 @@ App::~App() {
     tray_.Remove();
     surface_.Release();
     renderer_.Release();
-
-    PersistSettings();
 }
 
 double App::NowSeconds() {
@@ -218,7 +216,8 @@ bool App::Create() {
     // The settings file is the source of truth for autostart; the registry is
     // brought in line with it, which also repairs a moved executable. A self test
     // never touches the machine.
-    if (!selfTest_ && settings_.startup.startWithWindows != platform::IsStartWithWindowsEnabled()) {
+    if (!selfTest_ && !configPath_.empty() &&
+        settings_.startup.startWithWindows != platform::IsStartWithWindowsEnabled()) {
         SetStartWithWindows(settings_.startup.startWithWindows);
     }
 
@@ -351,14 +350,17 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 if (!hovered_) {
                     OnMouseEnter();
                 }
-                const ui::Rect button = ui::SettingsButton(
-                    ui::ComputeIslandLayout(metrics_, progress_.Value()));
+                const auto island = ui::ComputeIslandLayout(metrics_, progress_.Value());
                 const float scale = static_cast<float>(dpi_) / 96.0f;
                 const float x = static_cast<short>(LOWORD(lParam)) / scale;
                 const float y = static_cast<short>(HIWORD(lParam)) / scale;
-                const bool hot = progress_.Value() >= 0.99f && x >= button.left &&
-                    x <= button.right && y >= button.top && y <= button.bottom;
-                if (hot) {
+                const auto over = [&](const ui::Rect& button) {
+                    return progress_.Value() >= 0.99f && x >= button.left &&
+                        x <= button.right && y >= button.top && y <= button.bottom;
+                };
+                const bool hot = over(ui::SettingsButton(island));
+                if (hot || (mediaController_ && !mediaController_->HasSessions() &&
+                            over(ui::DemosButton(island)))) {
                     SetCursor(LoadCursorW(nullptr, IDC_HAND));
                 }
                 if (hot != settingsHot_) {
@@ -1212,19 +1214,19 @@ void App::ToggleVisibility() {
 }
 
 void App::OpenSettingsFile() {
-    if (configPath_.empty()) {
-        Log::Warning("there is no settings path to open");
-        return;
-    }
-
-    // Make sure the file exists before handing it to the shell, so the user opens
-    // a real document rather than an error.
-    if (!std::filesystem::exists(configPath_)) {
+    // The tray can still open a malformed file for repair when saving is disabled.
+    const auto path = configPath_.empty() ? config::DefaultConfigPath() : configPath_;
+    std::error_code error;
+    if (!std::filesystem::exists(path, error)) {
+        if (configPath_.empty() || error) {
+            Log::Warning("there is no settings file to open");
+            return;
+        }
         PersistSettings();
     }
 
     const HINSTANCE result =
-        ShellExecuteW(nullptr, L"open", configPath_.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
     if (reinterpret_cast<INT_PTR>(result) <= 32) {
         Log::Warning("the settings file could not be opened (code " +
                      std::to_string(reinterpret_cast<INT_PTR>(result)) + ")");
@@ -1246,7 +1248,9 @@ void App::SetStartWithWindows(bool enabled) {
 void App::OnClockTick() {
     RefreshPrayerTimes();
     CheckReminders();
-    bool redraw = mediaController_ && mediaController_->Refresh();
+    // A track change is invisible on the pill. The media event handler owns
+    // the session snapshot, so the clock only needs to redraw for time changes.
+    bool redraw = false;
 
     const std::wstring next = CurrentClockText();
     if (!next.empty() && next != clockText_) {
@@ -1322,6 +1326,10 @@ bool App::HandlePanelClick() {
     const ui::PanelHit hit = ui::HitTestPanel(layout, point);
 
     switch (hit.target) {
+        case ui::PanelTarget::Demos:
+            settingsModel_.SetTab(ui::Tab::Demos);
+            OpenSettings();
+            return true;
         case ui::PanelTarget::Settings:
             OpenSettings();
             return true;
@@ -1916,6 +1924,7 @@ int App::RunSelfTest() {
     }
 
     // 6. Every page, clicked the way a person would click it.
+    const auto beforeTabs = std::filesystem::last_write_time(configPath_);
     for (int page = 0; page < static_cast<int>(ui::kTabCount); ++page) {
         const ui::Frame frame = BuildSettingsFrame();
         if (page >= static_cast<int>(frame.settingsLayout.tabs.size())) {
@@ -1932,7 +1941,11 @@ int App::RunSelfTest() {
             return 12;
         }
     }
-    Log::Info("self-test: all settings pages opened by clicking their tabs");
+    if (std::filesystem::last_write_time(configPath_) != beforeTabs) {
+        Log::Error("self-test: navigation rewrote the config");
+        return 12;
+    }
+    Log::Info("self-test: clicked all settings tabs without rewriting the config");
 
     ShowSettingsTab(ui::Tab::Demos);
     const auto demos = BuildSettingsFrame().settingsLayout;

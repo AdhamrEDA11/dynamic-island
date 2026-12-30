@@ -27,11 +27,8 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure -V
 
-      # The unit tests never touch Windows, so this step runs the built program
-      # itself and asks it to prove the parts that only exist on a desktop:
-      # the window, dragging with real input, the tray icon's pixels, the menu
-      # and the theme reaching the screen. Exit code 8 means the runner has no
-      # interactive desktop, which is reported rather than hidden.
+      # Input, drawing, tray and settings checks need an interactive desktop.
+      # Exit code 8 is reserved for runners without one.
       - name: Self test on a real desktop
         shell: pwsh
         run: |
@@ -67,9 +64,14 @@ jobs:
           New-Item -ItemType Directory -Force -Path build\previews | Out-Null
           build\bin\Release\DynamicIslandPreview.exe build\previews
 
-      # The portable build: unpack it and run, nothing to install. The folder is
-      # what the program expects - the executable, the licence, and a sounds
-      # folder with the note that says where adhan audio goes.
+      - name: Upload the standalone adhan recordings and attribution
+        uses: actions/upload-artifact@v7
+        with:
+          name: DynamicIsland-adhan-demos
+          path: assets/adhan/
+          if-no-files-found: error
+
+      # Keep opt-in voices separate from automatic matching in sounds/.
       - name: Package the portable build
         shell: pwsh
         run: |
@@ -84,8 +86,7 @@ jobs:
           Copy-Item "build\bin\Release\demos" $staging -Recurse
           Copy-Item "packaging\sounds-readme.txt" (Join-Path $staging "sounds\README.txt")
 
-          # The self test writes a tone into the sounds folder to prove the folder is
-          # read; that tone is not the user's adhan and does not belong in the ZIP.
+          # Older build trees may contain a silent self-test fixture.
           $sounds = "build\bin\Release\sounds"
           if (Test-Path $sounds) {
             Get-ChildItem $sounds -File |

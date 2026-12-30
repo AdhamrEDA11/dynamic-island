@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "notify/DemoSounds.h"
 #include "ui/LandOutline.h"
 #include "ui/LandOutlineFine.h"
 
@@ -798,6 +799,29 @@ void Renderer::DrawMediaBlock(ID2D1RenderTarget* target, ID2D1SolidColorBrush* b
                       subtitleFormat_.Get(), ToD2D(layout.subtitle), brush);
 
     if (!media.hasSession) {
+        const auto& button = layout.demosButton;
+        const float mid = button.CenterY();
+        brush->SetColor(ToD2D(theme.controlFill, opacity));
+        target->FillRoundedRectangle(Rounded(button, 10.0f), brush);
+        brush->SetColor(ToD2D(theme.accent, opacity));
+        float x = button.left + 15.0f;
+        for (float half : {2.0f, 5.0f, 8.0f, 4.0f, 2.0f}) {
+            target->FillRoundedRectangle(Rounded(Rect{x, mid - half, x + 2.0f, mid + half}, 1.0f), brush);
+            x += 4.0f;
+        }
+        brush->SetColor(ToD2D(theme.textPrimary, opacity));
+        const Rect title{button.left + 43.0f, button.top, button.right - 100.0f, button.bottom};
+        target->DrawTextW(L"Adhan demos", 11, pillFormat_.Get(), ToD2D(title), brush);
+        brush->SetColor(ToD2D(theme.textSecondary, opacity));
+        const auto voices = std::to_wstring(notify::kDemoSounds.size()) + L" voices";
+        const Rect count{button.right - 95.0f, mid - 7.0f, button.right - 30.0f, mid + 7.0f};
+        target->DrawTextW(voices.c_str(), static_cast<UINT32>(voices.size()),
+                          captionRightFormat_.Get(), ToD2D(count), brush);
+        const float tip = button.right - 14.0f;
+        for (float offset : {-4.0f, 4.0f}) {
+            target->DrawLine(D2D1::Point2F(tip - 4.0f, mid + offset),
+                             D2D1::Point2F(tip, mid), brush, 1.5f);
+        }
         return;
     }
 

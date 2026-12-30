@@ -39,8 +39,7 @@ struct PrayerView {
 PrayerView BuildPrayerView(const prayer::Day& today, const prayer::Day& tomorrow,
                            const prayer::Settings& settings, double localHours);
 
-// A fixed day, for the preview tool and for the first frame before the engine
-// has run.
+// A fixed day for the preview tool.
 PrayerView SamplePrayerView();
 
 }  // namespace di::ui

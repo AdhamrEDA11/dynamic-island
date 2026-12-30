@@ -181,6 +181,13 @@ TEST_CASE("nothing playing leaves the transport unclickable", "[panel]") {
     CHECK_FALSE(layout.hasSession);
     CHECK(layout.chips.empty());
     CHECK_FALSE(layout.hasSeekBar);
+    const auto& shortcut = layout.demosButton;
+    CHECK(shortcut.top > layout.artwork.bottom);
+    CHECK(shortcut.bottom < layout.divider.top);
+    CHECK(di::ui::HitTestPanel(layout, {shortcut.CenterX(), shortcut.CenterY()}).target ==
+          PanelTarget::Demos);
+    const auto active = di::ui::ComputePanelLayout(island, SingleSession(true));
+    CHECK(active.demosButton.Width() == 0.0f);
 
     const PanelHit hit = di::ui::HitTestPanel(layout, Point{layout.play.CenterX(), layout.play.CenterY()});
     CHECK(hit.target == PanelTarget::None);
