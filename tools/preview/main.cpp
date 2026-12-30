@@ -44,12 +44,17 @@ struct PreviewCase {
     bool timeline;   // whether those sessions report a seekable timeline
     bool brokenArtwork;  // hand the renderer artwork bytes that will not decode
     bool lightTheme;     // the light surface instead of the dark one
-    const char* skin = nullptr;  // a named surface, or the default one
+    const char* skin = nullptr;
+    double hour = -1;  // Set for the daily dashboard
 };
 
 // The panel is drawn with one, two and three sessions so the switcher, the
 // single-session layout and the awkward cases can be looked at side by side.
 constexpr PreviewCase kCases[] = {
+    {L"home", 1, 1.5f, 3, true, false, false, nullptr, 10.7},
+    {L"morning", 1, 2, 0, false, false, true, nullptr, 6.3},
+    {L"evening", 1, 2, 0, false, false, false, nullptr, 16.5},
+    {L"night", 1, 1.5f, 1, true, false, false, nullptr, 21.5},
     {L"pill-100", 0.0f, 1.0f, 0, false, false},
     {L"idle", 1.0f, 1.0f, 0, false, false},
     {L"panel-100", 1.0f, 1.0f, 1, true, false},
@@ -390,7 +395,7 @@ void SetupMedia(const PreviewCase& preview, IWICImagingFactory* imaging,
 // Renders one case into a fresh bitmap and writes both the transparent image and
 // the composed one.
 bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
-                const di::ui::Metrics& metrics, const PreviewCase& preview,
+                di::ui::Metrics metrics, const PreviewCase& preview,
                 const std::wstring& directory) {
     // Each case picks its own look, so a palette that reads badly shows up here.
     di::ui::ThemeRequest themeRequest;
@@ -401,6 +406,10 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     // install looks like rather than the Windows blue.
     themeRequest.accentHue = di::config::Defaults().theme.accentHue;
     const di::ui::Theme theme = di::platform::ThemeForSystem(themeRequest);
+    if (preview.hour >= 0) {
+        metrics.expandedHeight = di::ui::HomeHeight(preview.sessions > 0, preview.timeline,
+                                                   preview.sessions > 1);
+    }
     const float scale = preview.scale;
     const unsigned int dpi = static_cast<unsigned int>(std::lround(96.0f * scale));
 
@@ -439,6 +448,17 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     frame.layout = di::ui::ComputeIslandLayout(metrics, preview.progress);
     frame.theme = theme;
     frame.prayer = di::ui::SamplePrayerView();
+    if (preview.hour >= 0) {
+        using namespace std::chrono;
+        const sys_days date = 2026y/December/25;
+        const auto week = di::prayer::PlanWeek(date, {}, {}, {});
+        frame.dashboard = true;
+        frame.daily.place = L"Cairo";
+        frame.daily.date = di::prayer::DateLabel(date);
+        frame.daily.audio = L"Mute 1 hr";
+        frame.daily.sky = di::ui::SkyFor(week.days[0], preview.hour);
+        frame.prayer = di::ui::BuildPrayerView(week.days[0], week.days[1], {}, preview.hour);
+    }
     frame.skinKey = themeRequest.skin;
     frame.lightSurface = themeRequest.light;
     frame.accentHue = themeRequest.accentHue;
@@ -549,6 +569,23 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
             di::ui::ComputeSettingsLayout(pageModel, frame.layout.shape, 0.0f);
         return drawFrame(frame, name);
     };
+
+    {
+        using namespace std::chrono;
+        di::ui::ToolView tool;
+        tool.method = di::prayer::EgyptianGeneralAuthority().name;
+        tool.week = di::prayer::PlanWeek(2026y/December/25, {}, {}, {});
+        tool.cities = di::prayer::FindCities(L"");
+        auto toolFrame = frame;
+        toolFrame.layout.shape.bottom = 414;
+        toolFrame.tool = &tool;
+        tool.page = di::ui::Tool::Week;
+        if (!drawFrame(toolFrame, L"preview-week")) return false;
+        tool.page = di::ui::Tool::Cities;
+        if (!drawFrame(toolFrame, L"preview-cities")) return false;
+        tool.page = di::ui::Tool::Qibla;
+        if (!drawFrame(toolFrame, L"preview-qibla")) return false;
+    }
 
     // Every page, so a page that does not fit or a row that overflows shows up
     // in CI rather than on the user's screen.

@@ -145,6 +145,8 @@ void Renderer::Release() {
     labelFormat_.Reset();
     subtitleFormat_.Reset();
     titleFormat_.Reset();
+    heroFormat_.Reset();
+    smallCenter_.Reset();
     pillFormat_.Reset();
 
     textFactory_.Reset();
@@ -198,7 +200,11 @@ bool Renderer::CreateTextFormats() {
         return true;
     };
 
-    return create(12.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING,
+    return create(39.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING,
+                  DWRITE_PARAGRAPH_ALIGNMENT_CENTER, heroFormat_) &&
+           create(10.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER,
+                  DWRITE_PARAGRAPH_ALIGNMENT_CENTER, smallCenter_) &&
+           create(12.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING,
                   DWRITE_PARAGRAPH_ALIGNMENT_CENTER, pillFormat_) &&
            create(14.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_LEADING,
                   DWRITE_PARAGRAPH_ALIGNMENT_NEAR, titleFormat_) &&
@@ -432,13 +438,19 @@ bool Renderer::Draw(ID2D1RenderTarget* target, const Frame& frame) {
         clipped = true;
     }
 
-    if (frame.mapOpen) {
+    if (frame.tool) {
+        DrawTool(target, brush.Get(), frame);
+    } else if (frame.mapOpen) {
         DrawMap(target, brush.Get(), frame);
     } else if (frame.settingsOpen) {
         DrawSettings(target, brush.Get(), frame);
     } else {
         DrawPillContent(target, brush.Get(), frame);
-        DrawPanelContent(target, brush.Get(), frame);
+        if (frame.dashboard) {
+            DrawDashboard(target, brush.Get(), frame);
+        } else {
+            DrawPanelContent(target, brush.Get(), frame);
+        }
     }
 
     if (clipped) {

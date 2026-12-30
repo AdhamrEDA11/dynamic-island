@@ -14,6 +14,7 @@
 #include "core/Com.h"
 #include "ui/LandData.h"
 #include "ui/Layout.h"
+#include "ui/DailyView.h"
 #include "ui/MapView.h"
 #include "ui/MediaView.h"
 #include "ui/PrayerView.h"
@@ -27,6 +28,9 @@ namespace di::ui {
 struct Frame {
     IslandLayout layout;
     Theme theme;
+    bool dashboard = false;
+    DailyView daily;
+    const ToolView* tool = nullptr;
     bool hovered = false;
     bool settingsHot = false;
 
@@ -128,6 +132,8 @@ private:
     void DrawRightAligned(ID2D1RenderTarget* target, const TextRun& run,
                           ID2D1SolidColorBrush* brush, const Rect& area);
 
+    void DrawDashboard(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
+    void DrawTool(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
     void DrawSurface(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
     void DrawPillContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
     void DrawPanelContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
@@ -159,6 +165,8 @@ private:
     Com<IDWriteFactory> textFactory_;
     Com<IWICImagingFactory> imaging_;
 
+    Com<IDWriteTextFormat> heroFormat_;
+    Com<IDWriteTextFormat> smallCenter_;
     Com<IDWriteTextFormat> pillFormat_;
     Com<IDWriteTextFormat> titleFormat_;
     Com<IDWriteTextFormat> subtitleFormat_;
