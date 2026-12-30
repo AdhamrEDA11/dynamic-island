@@ -132,3 +132,17 @@ TEST_CASE("a day whose twilight never comes still fills the list", "[schedule]")
     CHECK(view.rows[1].time == L"--:--");
     CHECK(view.rows[0].time != L"--:--");
 }
+
+TEST_CASE("the panel spells out the countdown and identifies tomorrow", "[schedule]") {
+    const auto settings = Cairo(2.0);
+    const auto today = di::prayer::ComputeDay(2026, 12, 25, settings);
+    const auto tomorrow = di::prayer::ComputeDay(2026, 12, 26, settings);
+    const auto view = [&](double now) {
+        return di::ui::BuildPrayerView(today, tomorrow, settings, now);
+    };
+    CHECK(view(today.dhuhr - 1.25).remaining == L"In 1 hr 15 min");
+    CHECK(view(today.dhuhr - 0.5).remaining == L"In 30 min");
+    CHECK(view(today.dhuhr - 0.01).remaining == L"Less than a minute");
+    CHECK_FALSE(view(today.isha - 0.25).tomorrow);
+    CHECK(view(today.isha + 0.25).tomorrow);
+}

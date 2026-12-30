@@ -193,6 +193,9 @@ bool App::Create() {
     // The first frame sets the real size and position; the window starts hidden
     // so it never flashes at the wrong place.
     progress_ = ui::Progress(0.0f);
+    ApplyReminderSettings();
+    RefreshPrayerTimes();
+    clockText_ = CurrentClockText();
     RenderFrame();
     ShowWindow(window_, SW_SHOWNOACTIVATE);
     UpdateWindow(window_);
@@ -219,11 +222,7 @@ bool App::Create() {
         SetStartWithWindows(settings_.startup.startWithWindows);
     }
 
-    ApplyReminderSettings();
     LoadSoundFiles();
-    RefreshPrayerTimes();
-    clockText_ = CurrentClockText();
-    RenderFrame();
     clockTimer_ = SetTimer(window_, kClockTimerId, kClockIntervalMs, nullptr);
 
     const platform::MonitorInfo& monitor = monitors_[static_cast<size_t>(monitorIndex_)];
@@ -729,8 +728,11 @@ void App::OnMouseEnter() {
 }
 
 void App::OnMouseLeave() {
-    settingsHot_ = false;
-    settingsHover_ = -1;
+    if (settingsHot_ || settingsHover_ >= 0) {
+        settingsHot_ = false;
+        settingsHover_ = -1;
+        RenderFrame();
+    }
     if (hovered_) {
         hovered_ = false;
         UpdateExpansionState();
@@ -1336,12 +1338,14 @@ bool App::HandlePanelClick() {
             mediaController_->SeekFraction(hit.seekFraction);
             break;
         case ui::PanelTarget::Chip: {
-            const std::vector<media::SessionState>& sessions = mediaController_->Sessions();
-            if (hit.chipIndex < sessions.size()) {
-                mediaController_->SelectSession(sessions[hit.chipIndex].id);
+            if (hit.chipIndex < view.chips.size()) {
+                mediaController_->SelectSession(view.chips[hit.chipIndex].id);
             }
             break;
         }
+        case ui::PanelTarget::MoreSessions:
+            mediaController_->SelectSession(view.nextHiddenId);
+            break;
         case ui::PanelTarget::SkinSwatch: {
             const std::vector<ui::Skin>& skins = ui::AllSkins();
             if (hit.chipIndex < skins.size()) {
@@ -1460,11 +1464,11 @@ void App::LoadSoundFiles() {
     }
     const auto directory = std::filesystem::path(modulePath).parent_path();
     demosFolder_ = directory / "demos";
-    soundsFolder_ = directory / "sounds";
+    soundsFolder_ = (selfTest_ ? configPath_.parent_path() : directory) / "sounds";
 
     std::error_code error;
     if (!std::filesystem::is_directory(soundsFolder_, error)) {
-        Log::Info("no sounds folder next to the executable; the adhan will show without sound");
+        Log::Info("no sounds folder for automatic audio selection");
         return;
     }
 
@@ -1544,7 +1548,10 @@ void App::AnnounceReminder(const notify::Event& event) {
         return;
     }
 
-    StopPreview();
+    if (!previewId_.empty()) {
+        StopPreview();
+        RenderFrame();
+    }
     LoadSoundFiles();
     const std::wstring file = ChosenSoundFor(event.prayer);
     if (file.empty()) {
@@ -1666,13 +1673,7 @@ bool App::SelfTestPressCtrlComma() {
 }
 
 bool App::SelfTestSoundFile() {
-    wchar_t modulePath[MAX_PATH] = {};
-    if (GetModuleFileNameW(nullptr, modulePath, MAX_PATH) == 0) {
-        return false;
-    }
-
-    const std::filesystem::path folder =
-        std::filesystem::path(modulePath).parent_path() / "sounds";
+    const auto folder = configPath_.parent_path() / "sounds";
     std::error_code error;
     std::filesystem::create_directories(folder, error);
 
@@ -1721,7 +1722,7 @@ bool App::SelfTestSoundFile() {
     out.close();
 
     LoadSoundFiles();
-    return !soundFiles_.empty();
+    return out.good() && ChosenSoundFor(prayer::Prayer::Fajr) == file.wstring();
 }
 
 int App::RunSelfTest() {
@@ -1985,7 +1986,13 @@ int App::RunSelfTest() {
     }
     PlayTestAdhan();
     PumpFor(200);
-    Log::Info("self-test: the adhan sound was found and played");
+    adhan_.Stop();
+    std::error_code cleanupError;
+    std::filesystem::remove(soundsFolder_ / "self-test.wav", cleanupError);
+    Log::Info("self-test: found the WAV fixture and requested playback");
+    if (!adhan_.LastError().empty()) {
+        Log::Warning("self-test: audio output unavailable: " + adhan_.LastError());
+    }
 
     // 9. The place picker: its row opens the map, a click on the map moves the
     //    place, and the new coordinates reach the settings file.

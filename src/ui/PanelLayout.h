@@ -103,6 +103,7 @@ enum class PanelTarget {
     Next,
     Seek,
     Chip,
+    MoreSessions,
     SkinSwatch,
     LightToggle,
     AccentSwatch,

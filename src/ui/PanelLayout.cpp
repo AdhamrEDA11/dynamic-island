@@ -79,10 +79,11 @@ PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& medi
         const float rowBottom = rowTop + panel::kChipHeight;
 
         const std::size_t shown = media.chips.size();
-        const std::size_t total = shown + (media.hiddenSessions > 0 ? 1u : 0u);
-        const float gaps = static_cast<float>(total - 1) * panel::kChipGap;
+        constexpr float moreWidth = 40.0f;
+        const float gaps = static_cast<float>(shown - 1) * panel::kChipGap;
+        const float extra = media.hiddenSessions > 0 ? moreWidth + panel::kChipGap : 0.0f;
         const float chipWidth =
-            std::min(panel::kChipMaxWidth, (contentWidth - gaps) / static_cast<float>(total));
+            std::min(panel::kChipMaxWidth, (contentWidth - gaps - extra) / static_cast<float>(shown));
 
         float x = left;
         for (std::size_t i = 0; i < shown; ++i) {
@@ -90,7 +91,7 @@ PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& medi
             x += chipWidth + panel::kChipGap;
         }
         if (media.hiddenSessions > 0) {
-            layout.moreChip = Rect{x, rowTop, x + chipWidth, rowBottom};
+            layout.moreChip = Rect{x, rowTop, x + moreWidth, rowBottom};
         }
     }
 
@@ -189,6 +190,11 @@ PanelHit HitTestPanel(const PanelLayout& layout, Point point) {
             hit.chipIndex = i;
             return hit;
         }
+    }
+
+    if (!IsEmpty(layout.moreChip) && Contains(layout.moreChip, point)) {
+        hit.target = PanelTarget::MoreSessions;
+        return hit;
     }
 
     for (std::size_t i = 0; i < layout.skinSwatches.size(); ++i) {

@@ -108,18 +108,17 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previousInstance, PWSTR comman
     // A corrupt settings file belongs to the user. Never replace it on exit.
     const auto writablePath = outcome.status == di::config::LoadStatus::ParseError
         ? std::filesystem::path{} : configPath;
-    di::App app(selfTest ? di::config::Defaults() : outcome.settings,
-                selfTest ? selfTestConfig : writablePath, selfTest);
-    if (!app.Create()) {
-        di::Log::Error("the island could not be created; exiting");
-        di::Log::Shutdown();
-        if (SUCCEEDED(comResult)) {
-            CoUninitialize();
+    int exitCode = 1;
+    {
+        // Release the window, media workers and COM objects before shutdown.
+        di::App app(selfTest ? di::config::Defaults() : outcome.settings,
+                    selfTest ? selfTestConfig : writablePath, selfTest);
+        if (app.Create()) {
+            exitCode = selfTest ? app.RunSelfTest() : app.Run();
+        } else {
+            di::Log::Error("the island could not be created; exiting");
         }
-        return 1;
     }
-
-    const int exitCode = selfTest ? app.RunSelfTest() : app.Run();
 
     di::Log::Info("exiting with code " + std::to_string(exitCode));
     di::Log::Shutdown();

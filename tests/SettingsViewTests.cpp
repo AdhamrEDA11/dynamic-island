@@ -337,3 +337,69 @@ TEST_CASE("every row and every page has words to show", "[settings-view]") {
         CHECK_FALSE(std::wstring(di::ui::TabTitle(static_cast<Tab>(index))).empty());
     }
 }
+
+TEST_CASE("pointer adjustments focus the clicked row and ignore disabled rows", "[settings-view]") {
+    SettingsModel model = MakeModel();
+    model.SetTab(Tab::Adhan);
+    const auto layout = ComputeSettingsLayout(model, Window(), 0.0f);
+    const int volume = RowIndex(model, "volume");
+    const Rect minus = layout.secondary[Position(layout, volume)];
+    const auto step = di::ui::StepForClick(model, layout, {minus.CenterX(), minus.CenterY()});
+    REQUIRE(step.focus == volume);
+    REQUIRE(model.FocusRow(step.focus));
+    REQUIRE(model.Adjust(step.adjust));
+    CHECK(model.Settings().adhan.volume == 95);
+    CHECK(model.Settings().adhan.enabled);
+
+    const int quiet = RowIndex(model, "quietStart");
+    CHECK_FALSE(model.FocusRow(quiet));
+    CHECK_FALSE(model.FocusRow(RowIndex(model, "skin")));
+    CHECK_FALSE(model.FocusRow(-1));
+    CHECK(model.Focus() == volume);
+    const auto full = ComputeSettingsLayout(
+        model, {0, 0, settings::kWidth, di::ui::SettingsHeightFor(model)}, 0);
+    const Rect plus = full.controls[Position(full, quiet)];
+    CHECK_FALSE(di::ui::StepForClick(model, full, {plus.CenterX(), plus.CenterY()}).handled);
+}
+
+TEST_CASE("short screens keep keyboard focus visible on later tabs", "[settings-view]") {
+    SettingsModel model = MakeModel();
+    model.SetTab(Tab::Sound);
+    const Rect small{22, 22, 406, 288};
+    auto layout = ComputeSettingsLayout(model, small, 0);
+    REQUIRE(layout.showScrollbar);
+    REQUIRE(model.MoveFocus(di::ui::StepForKey(di::ui::SettingsKey::End).moveFocus));
+    CHECK(model.Focus() == layout.rowIndices.back());
+    const float end = di::ui::RevealRow(0, layout, model.Focus());
+    layout = ComputeSettingsLayout(model, small, end);
+    CHECK(layout.rows.back().bottom == Approx(layout.viewport.bottom));
+    CHECK_FALSE(HitTestSettings(layout, {layout.rows[0].CenterX(), layout.rows[0].CenterY()}).row >= 0);
+    REQUIRE(model.MoveFocus(di::ui::StepForKey(di::ui::SettingsKey::Home).moveFocus));
+    CHECK(model.Focus() == layout.rowIndices.front());
+    CHECK(di::ui::RevealRow(end, layout, model.Focus()) == Approx(0));
+}
+
+TEST_CASE("playing a demo or sound is independent of assigning it", "[settings-view]") {
+    SettingsModel model = MakeModel();
+    for (const auto tab : {Tab::Sound, Tab::Demos}) {
+        model.SetTab(tab);
+        const auto layout = ComputeSettingsLayout(model, Window(), 0.0f);
+        for (std::size_t i = 0; i < layout.rows.size(); ++i) {
+            const auto& row = model.Rows()[static_cast<std::size_t>(layout.rowIndices[i])];
+            if (row.note.empty()) {
+                continue;
+            }
+            const auto& play = tab == Tab::Demos ? layout.secondary[i] : layout.tertiary[i];
+            const auto& use = layout.controls[i];
+            CHECK(play.right < use.left);
+            const auto press = di::ui::StepForClick(model, layout, {play.CenterX(), play.CenterY()});
+            CHECK(press.preview);
+            CHECK_FALSE(press.activate);
+            CHECK_FALSE(press.reset);
+            const auto choice = di::ui::StepForClick(model, layout, {use.CenterX(), use.CenterY()});
+            CHECK(choice.activate);
+            CHECK_FALSE(choice.preview);
+        }
+    }
+    CHECK(model.Settings() == Defaults());
+}

@@ -58,6 +58,7 @@ constexpr PreviewCase kCases[] = {
     {L"panel-150", 1.0f, 1.5f, 1, true, false},
     {L"sessions-two", 1.0f, 1.0f, 2, true, false},
     {L"sessions-three", 1.0f, 1.0f, 3, true, false},
+    {L"sessions-overflow", 1.0f, 1.5f, 4, true, false},
     {L"sessions-three-150", 1.0f, 1.5f, 3, true, false},
     {L"no-timeline", 1.0f, 1.0f, 1, false, false},
     {L"artwork-broken", 1.0f, 1.0f, 1, true, true, false},
@@ -264,6 +265,7 @@ constexpr SampleSession kSamples[] = {
      false, 0.0, 0.0, false, 2},
     {"vlc", L"VLC", L"Blade Runner 2049", L"Hans Zimmer",
      L"Original Motion Picture Soundtrack", true, 723.0, 2671.0, true, 3},
+    {"radio", L"Radio", L"News", L"", L"", false, 0.0, 0.0, false, 0},
 };
 
 // A cover the preview can really draw: a gradient with a light and a printed

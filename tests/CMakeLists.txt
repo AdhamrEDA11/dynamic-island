@@ -1,6 +1,7 @@
 add_executable(dynamic_island_tests
     main.cpp
     AnimationTests.cpp
+    DemoAudioTests.cpp
     LayoutTests.cpp
     MapViewTests.cpp
     MediaTests.cpp
@@ -15,6 +16,7 @@ add_executable(dynamic_island_tests
     ToastTests.cpp
 )
 
+add_dependencies(dynamic_island_tests adhan_demos)
 target_link_libraries(dynamic_island_tests PRIVATE dynamic_island_core)
 dynamic_island_set_warnings(dynamic_island_tests)
 

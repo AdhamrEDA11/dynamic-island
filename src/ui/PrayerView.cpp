@@ -3,6 +3,29 @@
 #include <cmath>
 
 namespace di::ui {
+namespace {
+
+std::wstring Remaining(double minutes) {
+    if (!std::isfinite(minutes) || minutes < 0.0) {
+        return L"Time unavailable";
+    }
+    const int total = static_cast<int>(minutes);
+    if (total == 0) {
+        return L"Less than a minute";
+    }
+    const int hours = total / 60;
+    const int rest = total % 60;
+    std::wstring result = L"In ";
+    if (hours) {
+        result += std::to_wstring(hours) + L" hr";
+    }
+    if (rest) {
+        result += (hours ? L" " : L"") + std::to_wstring(rest) + L" min";
+    }
+    return result;
+}
+
+}  // namespace
 
 PrayerView BuildPrayerView(const prayer::Day& today, const prayer::Day& tomorrow,
                            const prayer::Settings& settings, double localHours) {
@@ -12,6 +35,8 @@ PrayerView BuildPrayerView(const prayer::Day& today, const prayer::Day& tomorrow
     view.arabicName = prayer::ArabicName(moment.next);
     view.countdown = prayer::FormatCountdown(moment.minutesToNext);
     view.progress = moment.progress;
+    view.tomorrow = moment.nextIsTomorrow;
+    view.remaining = Remaining(moment.minutesToNext);
 
     const prayer::Day& day = moment.nextIsTomorrow ? tomorrow : today;
     view.nextName = prayer::Name(moment.next);

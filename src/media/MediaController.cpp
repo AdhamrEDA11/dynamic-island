@@ -77,7 +77,7 @@ const std::vector<std::uint8_t>* MediaController::SelectedArtwork() const {
     return artwork_.Get(session->artworkKey);
 }
 
-CommandResult MediaController::Run(const std::string& sessionId, Command command) {
+CommandResult MediaController::Run(std::string sessionId, Command command) {
     if (FindSession(store_.Sessions(), sessionId) == nullptr) {
         return CommandResult::SessionGone;
     }

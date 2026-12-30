@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "notify/DemoSounds.h"
+#include "notify/Reminders.h"
 #include "notify/SoundFiles.h"
 #include "prayer/PrayerSchedule.h"
 #include "prayer/PrayerTimes.h"
@@ -36,9 +37,6 @@ std::string FormatNumber(double value, int places) {
     return buffer;
 }
 
-// Which prayer a sound row stands for: -1 for the one that covers every prayer,
-// 0 to 5 for a single prayer, and -2 for anything else. The ids are the model's
-// own, so the screen and the window agree on which row means what.
 std::wstring SoundNote(const std::string& path) {
     if (path.empty()) {
         return L"Auto";
@@ -471,23 +469,11 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
     if (row.kind == RowKind::Time) {
         std::string& value =
             row.id == "quietStart" ? settings_.adhan.quietStart : settings_.adhan.quietEnd;
-        int hour = 0;
-        int minute = 0;
-        if (std::sscanf(value.c_str(), "%d:%d", &hour, &minute) != 2) {
-            hour = 0;
-            minute = 0;
-        }
-        minute += kMinutesStep * delta;
-        while (minute < 0) {
-            minute += 60;
-            hour = (hour + 23) % 24;
-        }
-        while (minute >= 60) {
-            minute -= 60;
-            hour = (hour + 1) % 24;
-        }
+        constexpr int day = 24 * 60;
+        const int updated = notify::ParseClockTime(value, 0) + kMinutesStep * (delta % day);
+        const int minutes = (updated % day + day) % day;
         char buffer[8]{};
-        std::snprintf(buffer, sizeof(buffer), "%02d:%02d", hour, minute);
+        std::snprintf(buffer, sizeof(buffer), "%02d:%02d", minutes / 60, minutes % 60);
         value = buffer;
         return true;
     }

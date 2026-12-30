@@ -13,6 +13,7 @@
 #include <system_error>
 #include <vector>
 
+#include "notify/DemoSounds.h"
 #include "notify/Reminders.h"
 #include "notify/SoundFiles.h"
 #include "prayer/PrayerSchedule.h"
@@ -330,4 +331,18 @@ TEST_CASE("quiet hours read from the settings file", "[reminders]") {
     CHECK(quiet.Contains(2 * 60));
     CHECK_FALSE(quiet.Contains(12 * 60));
     CHECK_FALSE(quiet.Contains(6 * 60));
+}
+
+TEST_CASE("demo IDs follow a portable copy and never escape the catalog", "[reminders]") {
+    using di::notify::ResolveSound;
+    const auto folder = std::filesystem::temp_directory_path() / "relocated" / "demos";
+    for (const auto& demo : di::notify::kDemoSounds) {
+        CHECK(ResolveSound(demo.key, folder) == (folder / demo.file).wstring());
+        CHECK(ResolveSound(demo.key, {}).empty());
+        CHECK(di::notify::IsSupportedSoundFile(demo.file));
+    }
+    CHECK(ResolveSound("demo:../other.mp3", folder).empty());
+    CHECK(ResolveSound("chosen.wav", folder) == L"chosen.wav");
+    CHECK(di::notify::ChooseSoundFile({L"local.wav"}, Prayer::Fajr, {},
+          ResolveSound("demo:aaqib-azeez", folder)) == L"local.wav");
 }

@@ -18,6 +18,7 @@
 #include "media/MediaController.h"
 #include "media/MediaTypes.h"
 #include "media/SessionStore.h"
+#include "ui/MediaView.h"
 
 namespace {
 
@@ -414,4 +415,32 @@ TEST_CASE("the subtitle joins artist and album, and copes with either missing", 
 
     track.artist.clear();
     CHECK(di::media::TrackSubtitle(track) == L"Album");
+}
+
+TEST_CASE("the overflow button makes every session selectable", "[media][panel]") {
+    FakeMediaSource source;
+    MediaController controller(source);
+    source.SetSessions({MakeSession("a", L"A", L"First"), MakeSession("b", L"B", L"Second"),
+                        MakeSession("c", L"C", L"Third"), MakeSession("d", L"D", L"Fourth"),
+                        MakeSession("e", L"E", L"Fifth")});
+    REQUIRE(controller.Refresh());
+    auto view = di::ui::BuildMediaView(controller);
+    for (const auto* expected : {"d", "e", "c"}) {
+        REQUIRE(view.hiddenSessions == 2);
+        REQUIRE(view.nextHiddenId == expected);
+        REQUIRE(controller.SelectSession(view.nextHiddenId));
+        view = di::ui::BuildMediaView(controller);
+        REQUIRE(view.chips.size() == 3);
+        CHECK(view.chips.back().selected);
+        CHECK(view.chips.back().id == expected);
+        CHECK(view.chips.back().appName == view.appName);
+    }
+    REQUIRE(controller.SelectSession(view.chips.front().id));
+    source.RemoveSession("d");
+    source.RemoveSession("e");
+    REQUIRE(controller.Refresh());
+    view = di::ui::BuildMediaView(controller);
+    CHECK(view.nextHiddenId.empty());
+    CHECK(view.hiddenSessions == 0);
+    CHECK(view.chips.front().selected);
 }

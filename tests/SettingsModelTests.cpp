@@ -1,3 +1,4 @@
+#include "notify/DemoSounds.h"
 #include <catch2/catch.hpp>
 
 #include <string>
@@ -388,4 +389,37 @@ TEST_CASE("a row that cannot be changed says so and does nothing", "[settings-sc
     }
     REQUIRE(fajr >= 0);
     CHECK_FALSE(model.TogglePrayer(fajr));
+}
+
+TEST_CASE("the demo destination is temporary and respects per-prayer choices", "[settings-screen]") {
+    auto initial = Defaults();
+    initial.adhan.soundFile = "mine.wav";
+    initial.adhan.prayerSounds[3] = "asr.wav";
+    SettingsModel model(initial);
+    model.SetTab(Tab::Demos);
+    CHECK(model.Find("demoTarget")->display == L"All prayers");
+    REQUIRE(model.Adjust(1));
+    CHECK(model.Find("demoTarget")->display == L"Fajr");
+    CHECK_FALSE(model.Changed());
+    CHECK(model.Settings() == initial);
+    CHECK_FALSE(model.UseDemo("demo:missing"));
+
+    const auto& demo = di::notify::kDemoSounds.back();
+    REQUIRE(model.UseDemo(demo.key));
+    CHECK(model.Find(demo.key)->value == "selected");
+    CHECK(model.Find("sound0")->note.find(demo.title) != std::wstring::npos);
+    CHECK(model.Settings().adhan.soundFile == "mine.wav");
+    CHECK(model.Settings().adhan.prayerSounds[0] == demo.key);
+    REQUIRE(model.Adjust(-1));
+    CHECK(model.Find(demo.key)->value.empty());
+    for (const auto& voice : di::notify::kDemoSounds) {
+        REQUIRE(model.UseDemo(voice.key));
+        CHECK(model.Settings().adhan.soundFile == voice.key);
+        CHECK(model.Settings().adhan.prayerSounds[0] == demo.key);
+        CHECK(model.Settings().adhan.prayerSounds[3] == "asr.wav");
+    }
+    model.SetTab(Tab::Sound);
+    REQUIRE(model.Adjust(-1));
+    CHECK(model.Settings().adhan.soundFile.empty());
+    CHECK(model.Settings().adhan.prayerSounds[0] == demo.key);
 }

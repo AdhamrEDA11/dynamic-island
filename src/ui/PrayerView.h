@@ -26,6 +26,8 @@ struct PrayerView {
 
     // The panel: the same prayer by its English name and time, with the method
     // that produced the times named underneath.
+    bool tomorrow = false;
+    std::wstring remaining;
     std::wstring nextName;
     std::wstring nextTime;
     std::wstring caption;

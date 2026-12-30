@@ -12,12 +12,14 @@
 #include <cstdio>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
 
 #include "app/Log.h"
 #include "media/AppNames.h"
+#include "media/ArtworkCache.h"
 
 namespace di::platform {
 namespace {
@@ -90,6 +92,7 @@ std::string ArtworkKeyFor(const std::string& appId, const media::Track& track) {
 struct Shared {
     struct Handle {
         Session session{nullptr};
+        std::uint64_t revision = 0;
         winrt::event_token propertiesToken{};
         winrt::event_token playbackToken{};
         winrt::event_token timelineToken{};
@@ -99,6 +102,8 @@ struct Shared {
     std::map<std::string, media::SessionState> sessions;  // by id
     std::map<std::string, Handle> handles;                // by id
     std::map<std::string, std::vector<std::uint8_t>> artwork;  // by artwork key
+    std::uint64_t nextRevision = 0;
+    std::mutex notifyMutex;
     std::function<void()> notifier;
     std::atomic<bool> stopping{false};
     Manager manager{nullptr};
@@ -111,9 +116,14 @@ struct Shared {
     bool dirty = false;
     bool stopRequested = false;
 
-    void RequestSync() {
+    std::set<std::string> metadataChanges;
+
+    void RequestSync(const std::string& changedTrack = {}) {
         {
             std::lock_guard<std::mutex> lock(wakeMutex);
+            if (!changedTrack.empty()) {
+                metadataChanges.insert(changedTrack);
+            }
             dirty = true;
         }
         wakeCv.notify_all();
@@ -128,7 +138,9 @@ struct Shared {
     }
 
     void Notify() {
-        if (notifier) {
+        // Stop waits for an in-flight UI post before its owner can go away.
+        std::lock_guard<std::mutex> lock(notifyMutex);
+        if (!stopping && notifier) {
             notifier();
         }
     }
@@ -141,15 +153,11 @@ struct WinRtMediaSource::Impl {
     void Stop();
 
     void WorkerMain();
-    void SyncSessions();
+    void SyncSessions(std::set<std::string> changes = {});
     void ReadPlayback(const std::string& id, const Session& session);
 
     std::shared_ptr<Shared> shared_ = std::make_shared<Shared>();
     std::thread worker_;
-    std::mutex lifecycleMutex_;
-    std::condition_variable lifecycleCv_;
-    bool stopping_ = false;
-    bool dirty_ = false;
 };
 
 namespace {
@@ -158,7 +166,8 @@ namespace {
 // in WinRT, so it runs as a coroutine on a thread pool thread and writes the
 // result into the shared snapshot when it arrives. A session that closed while
 // the read was in flight is simply not found any more.
-winrt::fire_and_forget ReadMetadataOnPool(std::shared_ptr<Shared> shared, std::string id, Session session) {
+winrt::fire_and_forget ReadMetadataOnPool(std::shared_ptr<Shared> shared, std::string id,
+                                          Session session, std::uint64_t revision) {
     try {
         const auto properties = co_await session.TryGetMediaPropertiesAsync();
         if (!properties) {
@@ -178,11 +187,14 @@ winrt::fire_and_forget ReadMetadataOnPool(std::shared_ptr<Shared> shared, std::s
                 co_return;
             }
             const auto state = shared->sessions.find(id);
-            if (state == shared->sessions.end()) {
+            if (state == shared->sessions.end() || shared->handles.at(id).revision != revision) {
                 co_return;
             }
             state->second.track = track;
             key = ArtworkKeyFor(id, track);
+            if (!thumbnail || key != state->second.artworkKey) {
+                shared->artwork.erase(state->second.artworkKey);
+            }
             // Apps that publish no artwork keep an empty key, and the panel draws
             // its own placeholder instead of asking for a picture that is not
             // there.
@@ -197,7 +209,11 @@ winrt::fire_and_forget ReadMetadataOnPool(std::shared_ptr<Shared> shared, std::s
         // The cover is a stream the app owns; read it whole and hand the bytes to
         // the cache, which is what the renderer decodes.
         const auto stream = co_await thumbnail.OpenReadAsync();
-        const auto size = static_cast<std::uint32_t>(stream.Size());
+        const auto bytesToRead = stream.Size();
+        if (bytesToRead == 0 || bytesToRead > media::ArtworkCache::kMaxBytes) {
+            co_return;
+        }
+        const auto size = static_cast<std::uint32_t>(bytesToRead);
         winrt_streams::DataReader reader(stream);
         reader.InputStreamOptions(winrt_streams::InputStreamOptions::None);
         const std::uint32_t loaded = co_await reader.LoadAsync(size);
@@ -213,7 +229,8 @@ winrt::fire_and_forget ReadMetadataOnPool(std::shared_ptr<Shared> shared, std::s
                 co_return;
             }
             const auto state = shared->sessions.find(id);
-            if (state == shared->sessions.end() || state->second.artworkKey != key || bytes.empty()) {
+            if (state == shared->sessions.end() || shared->handles.at(id).revision != revision ||
+                state->second.artworkKey != key || bytes.empty()) {
                 co_return;
             }
             shared->artwork[key] = std::move(bytes);
@@ -287,9 +304,12 @@ void WinRtMediaSource::Impl::Stop() {
         return;
     }
 
+    {
+        std::lock_guard<std::mutex> lock(shared_->notifyMutex);
+        shared_->stopping = true;
+    }
     shared_->RequestStop();
     worker_.join();
-    shared_->stopping = true;
 
     // The session objects outlive this call in Windows' own registry; letting go
     // of our handlers means nothing can call back into a source that is gone.
@@ -360,12 +380,14 @@ void WinRtMediaSource::Impl::WorkerMain() {
         });
         const bool stopping = shared_->stopRequested;
         shared_->dirty = false;
+        std::set<std::string> changes;
+        changes.swap(shared_->metadataChanges);
         lock.unlock();
 
         if (stopping) {
             break;
         }
-        SyncSessions();
+        SyncSessions(std::move(changes));
     }
 
     try {
@@ -375,7 +397,7 @@ void WinRtMediaSource::Impl::WorkerMain() {
     }
 }
 
-void WinRtMediaSource::Impl::SyncSessions() {
+void WinRtMediaSource::Impl::SyncSessions(std::set<std::string> changes) {
     std::map<std::string, Session> byId;
     try {
         for (const auto& session : shared_->manager.GetSessions()) {
@@ -404,7 +426,7 @@ void WinRtMediaSource::Impl::SyncSessions() {
         return;
     }
 
-    std::vector<std::pair<std::string, Session>> added;
+    std::map<std::string, std::uint64_t> reads;
     {
         std::lock_guard<std::mutex> lock(shared_->mutex);
 
@@ -426,7 +448,7 @@ void WinRtMediaSource::Impl::SyncSessions() {
             state.id = entry.first;
             state.appName = media::FriendlyAppName(entry.first);
             shared_->sessions.emplace(entry.first, std::move(state));
-            added.emplace_back(entry.first, entry.second);
+            changes.insert(entry.first);
         }
 
         for (auto handle = shared_->handles.begin(); handle != shared_->handles.end();) {
@@ -439,16 +461,32 @@ void WinRtMediaSource::Impl::SyncSessions() {
 
         for (const auto& entry : byId) {
             Shared::Handle& handle = shared_->handles[entry.first];
+            if (changes.contains(entry.first)) {
+                handle.revision = ++shared_->nextRevision;
+                reads.emplace(entry.first, handle.revision);
+            }
             if (handle.session != nullptr) {
                 continue;
             }
             handle.session = entry.second;
-            handle.propertiesToken = entry.second.MediaPropertiesChanged(
-                [shared = shared_](auto&&, auto&&) { shared->RequestSync(); });
-            handle.playbackToken = entry.second.PlaybackInfoChanged(
-                [shared = shared_](auto&&, auto&&) { shared->RequestSync(); });
-            handle.timelineToken = entry.second.TimelinePropertiesChanged(
-                [shared = shared_](auto&&, auto&&) { shared->RequestSync(); });
+            const std::weak_ptr<Shared> weak = shared_;
+            try {
+                handle.propertiesToken = entry.second.MediaPropertiesChanged(
+                    [weak, id = entry.first](auto&&, auto&&) {
+                        if (auto shared = weak.lock()) {
+                            shared->RequestSync(id);
+                        }
+                    });
+                const auto refresh = [weak](auto&&, auto&&) {
+                    if (auto shared = weak.lock()) {
+                        shared->RequestSync();
+                    }
+                };
+                handle.playbackToken = entry.second.PlaybackInfoChanged(refresh);
+                handle.timelineToken = entry.second.TimelinePropertiesChanged(refresh);
+            } catch (const winrt::hresult_error&) {
+                Log::Debug("the media session closed during event registration");
+            }
         }
     }
 
@@ -457,9 +495,10 @@ void WinRtMediaSource::Impl::SyncSessions() {
         ReadPlayback(entry.first, entry.second);
     }
 
-    // Titles and artwork are async in WinRT; each new session starts one read.
-    for (const auto& entry : added) {
-        ReadMetadataOnPool(shared_, entry.first, entry.second);
+    // Re-read metadata only for new sessions and property events. Late
+    // responses from an earlier track cannot overwrite the latest selection.
+    for (const auto& [id, revision] : reads) {
+        ReadMetadataOnPool(shared_, id, byId.at(id), revision);
     }
 
     shared_->Notify();
@@ -507,7 +546,7 @@ void WinRtMediaSource::Start() { impl_->Start(); }
 void WinRtMediaSource::Stop() { impl_->Stop(); }
 
 void WinRtMediaSource::SetNotifier(std::function<void()> notifier) {
-    std::lock_guard<std::mutex> lock(impl_->shared_->mutex);
+    std::lock_guard<std::mutex> lock(impl_->shared_->notifyMutex);
     impl_->shared_->notifier = std::move(notifier);
 }
 

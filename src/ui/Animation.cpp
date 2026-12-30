@@ -25,16 +25,18 @@ Progress::Progress(float value)
     : value_(Clamp01(value)), target_(Clamp01(value)), from_(Clamp01(value)) {}
 
 void Progress::Integrate(double elapsed, float* value, float* velocity) const {
+    // A resume or blocked message pump can be hours late. The animation
+    // finishes at its deadline regardless of how many frames were missed.
+    if (elapsed + kElapsedTolerance >= duration_) {
+        *value = target_;
+        *velocity = 0.0f;
+        return;
+    }
     float position = from_;
     float speed = fromVelocity_;
 
     // Semi-implicit Euler at a fixed step: stable for these stiffnesses and the
     // same on every machine.
-    const auto acceleration = [this](float x) {
-        return (kStiffness * (target_ - x) - kDamping * 0.0f) / kMass;
-    };
-    (void)acceleration;
-
     double remaining = elapsed;
     while (remaining > 0.0) {
         const double step = remaining > kSubStep ? kSubStep : remaining;

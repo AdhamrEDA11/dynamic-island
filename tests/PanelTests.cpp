@@ -148,6 +148,8 @@ TEST_CASE("more sessions than the row can hold are counted", "[panel]") {
 
     REQUIRE(layout.chips.size() == 3);
     CHECK(layout.moreChip.Width() > 0.0f);
+    CHECK(di::ui::HitTestPanel(layout, {layout.moreChip.CenterX(), layout.moreChip.CenterY()}).target ==
+          PanelTarget::MoreSessions);
     CHECK(layout.moreChip.left >= layout.chips.back().right);
     CHECK(layout.moreChip.right == Approx(island.shape.right - di::ui::panel::kPadding));
 }
@@ -414,4 +416,28 @@ TEST_CASE("the default panel is tall enough for everything it draws", "[panel]")
     // And the prayer block clears the divider above it.
     CHECK(layout.prayerLabel.top > layout.divider.bottom);
     CHECK(layout.prayerRows.front().top >= layout.prayerLabel.top);
+}
+
+TEST_CASE("Settings has its own hit target with and without media", "[panel]") {
+    for (const MediaView& media : {MediaView{}, SingleSession(false), SingleSession(true)}) {
+        for (float width : {384.0f, 404.0f, 480.0f}) {
+            di::ui::Metrics metrics;
+            metrics.expandedWidth = width;
+            metrics.expandedHeight = di::ui::panel::kRequiredHeight;
+            const auto island = di::ui::ComputeIslandLayout(metrics, 1.0f);
+            const auto layout = di::ui::ComputePanelLayout(island, media);
+            const auto& button = layout.settingsButton;
+            CHECK(Inside(island.shape, button));
+            CHECK(button.top > layout.remaining.bottom);
+            CHECK(button.bottom < layout.skinSwatches.front().top);
+            CHECK(button.right < layout.prayerRows.front().left);
+            CHECK(button.Height() >= 32.0f);
+            for (float x : {button.left + 3.0f, button.CenterX(), button.right - 3.0f}) {
+                CHECK(di::ui::HitTestPanel(layout, {x, button.CenterY()}).target ==
+                      PanelTarget::Settings);
+            }
+            CHECK(di::ui::HitTestPanel(layout, {button.right + 2.0f, button.CenterY()}).target ==
+                  PanelTarget::None);
+        }
+    }
 }

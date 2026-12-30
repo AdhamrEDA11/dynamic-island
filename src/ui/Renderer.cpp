@@ -894,7 +894,7 @@ void Renderer::DrawMediaBlock(ID2D1RenderTarget* target, ID2D1SolidColorBrush* b
 
         const std::wstring more = L"+" + std::to_wstring(media.hiddenSessions);
         brush->SetColor(ToD2D(theme.textSecondary, opacity));
-        target->DrawTextW(more.c_str(), static_cast<UINT32>(more.size()), chipFormat_.Get(),
+        target->DrawTextW(more.c_str(), static_cast<UINT32>(more.size()), actionFormat_.Get(),
                           ToD2D(layout.moreChip), brush);
     }
 }
@@ -919,7 +919,7 @@ void Renderer::DrawPanelContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush*
     const PrayerView& prayer = frame.prayer;
 
     brush->SetColor(ToD2D(theme.textSecondary, opacity));
-    const std::wstring heading = L"NEXT   /   " + prayer.nextName;
+    const std::wstring heading = (prayer.tomorrow ? L"Tomorrow  ·  " : L"Next  ·  ") + prayer.nextName;
     target->DrawTextW(heading.c_str(), static_cast<UINT32>(heading.size()), pillFormat_.Get(),
                       ToD2D(layout.prayerLabel), brush);
 
@@ -933,11 +933,7 @@ void Renderer::DrawPanelContent(ID2D1RenderTarget* target, ID2D1SolidColorBrush*
     target->DrawTextW(prayer.caption.c_str(), static_cast<UINT32>(prayer.caption.size()),
                       captionFormat_.Get(), ToD2D(layout.prayerCaption), brush);
 
-    // The day's six times, with the next one lit and the ones already past
-    // stepped back.
-    const bool minutes = prayer.countdown.find(L':') == std::wstring::npos;
-    const std::wstring remaining = prayer.countdown == L"--:--" ? L"Time unavailable"
-        : L"In " + prayer.countdown + (minutes ? L" min" : L" h");
+    const std::wstring& remaining = prayer.remaining;
     brush->SetColor(ToD2D(theme.textPrimary, opacity));
     target->DrawTextW(remaining.c_str(), static_cast<UINT32>(remaining.size()), pillFormat_.Get(),
                       ToD2D(layout.remaining), brush);
@@ -1165,10 +1161,10 @@ void Renderer::DrawSettings(ID2D1RenderTarget* target, ID2D1SolidColorBrush* bru
                     target->FillRectangle(ToD2D(piece), brush);
                 }
 
-                const float position = frame.accentHue < 0.0
+                const float huePosition = frame.accentHue < 0.0
                                            ? 1.0f
                                            : static_cast<float>(frame.accentHue) / 360.0f;
-                const float knobX = control.left + control.Width() * position;
+                const float knobX = control.left + control.Width() * huePosition;
                 brush->SetColor(ToD2D(theme.textPrimary, 1.0f));
                 target->DrawEllipse(
                     D2D1::Ellipse(D2D1::Point2F(knobX, control.CenterY()), 5.0f, 5.0f), brush,
@@ -1406,8 +1402,8 @@ void Renderer::DrawMap(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
     target->FillRoundedRectangle(Rounded(layout.area, 10.0f), brush);
 
     const double spanLat = SpanLat(frame.map);
-    const double centerLon = frame.map.spanLon >= map::kMaxSpanLon - 0.5 ? 0.0 : frame.map.centerLon;
-    const double centerLat = frame.map.spanLon >= map::kMaxSpanLon - 0.5 ? 0.0 : frame.map.centerLat;
+    const double centerLon = CenterLon(frame.map);
+    const double centerLat = CenterLat(frame.map);
     const float scale = layout.area.Width() / static_cast<float>(frame.map.spanLon);
 
     Com<ID2D1Layer> layer;

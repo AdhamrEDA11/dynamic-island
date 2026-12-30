@@ -149,3 +149,15 @@ TEST_CASE("the motion is a spring, not an ease", "[animation]") {
     CHECK(di::ui::Progress::kOpenDuration <= 0.32);
     CHECK(di::ui::Progress::kCloseDuration <= di::ui::Progress::kOpenDuration);
 }
+
+TEST_CASE("an animation is already settled when the computer wakes", "[animation]") {
+    di::ui::Progress progress;
+    progress.SetTarget(1.0f, 0.0);
+    constexpr double overnight = 8 * 3600.0;
+    CHECK(progress.ValueAt(overnight) == Approx(1.0f));
+    progress.SetTarget(0.0f, overnight);
+    CHECK(progress.Value() == Approx(1.0f));
+    progress.Advance(overnight * 2.0);
+    CHECK(progress.IsSettled());
+    CHECK(progress.Value() == Approx(0.0f));
+}

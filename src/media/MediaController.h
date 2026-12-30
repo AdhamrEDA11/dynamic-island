@@ -66,7 +66,7 @@ public:
     void MarkArtworkUndecodable(const std::string& key);
 
 private:
-    CommandResult Run(const std::string& sessionId, Command command);
+    CommandResult Run(std::string sessionId, Command command);
 
     IMediaSource& source_;
     SessionStore store_;

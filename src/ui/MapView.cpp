@@ -13,11 +13,13 @@ bool ShowsWholeWorld(const MapView& view) {
     return view.spanLon >= map::kMaxSpanLon - 0.5;
 }
 
+}  // namespace
+
 double CenterLon(const MapView& view) {
     return ShowsWholeWorld(view) ? 0.0 : view.centerLon;
 }
 
-double CenterLat(const MapView& view, const Rect& area) {
+double CenterLat(const MapView& view) {
     if (ShowsWholeWorld(view)) {
         return 0.0;
     }
@@ -28,6 +30,8 @@ double CenterLat(const MapView& view, const Rect& area) {
     }
     return std::clamp(view.centerLat, -90.0 + half, 90.0 - half);
 }
+
+namespace {
 
 bool Contains(const Rect& rect, Point point) {
     return point.x >= rect.left && point.x < rect.right && point.y >= rect.top &&
@@ -80,14 +84,14 @@ MapView ViewFor(double lat, double lon, double spanLon) {
 Point MapPointFor(const MapView& view, const Rect& area, double lat, double lon) {
     const double degreesPerDip = view.spanLon / static_cast<double>(area.Width());
     return Point{area.CenterX() + static_cast<float>((lon - CenterLon(view)) / degreesPerDip),
-                 area.CenterY() - static_cast<float>((lat - CenterLat(view, area)) / degreesPerDip)};
+                 area.CenterY() - static_cast<float>((lat - CenterLat(view)) / degreesPerDip)};
 }
 
 bool CoordinatesFor(const MapView& view, const Rect& area, Point point, double& lat,
                     double& lon) {
     const double degreesPerDip = view.spanLon / static_cast<double>(area.Width());
     lon = CenterLon(view) + (point.x - area.CenterX()) * degreesPerDip;
-    lat = CenterLat(view, area) - (point.y - area.CenterY()) * degreesPerDip;
+    lat = CenterLat(view) - (point.y - area.CenterY()) * degreesPerDip;
     if (lon < -180.0 || lon > 180.0 || lat < -90.0 || lat > 90.0) {
         return false;
     }
