@@ -15,13 +15,13 @@ constexpr float kHeight = 520.0f;
 constexpr float kPadding = 20.0f;
 constexpr float kHeaderHeight = 52.0f;
 constexpr float kTabHeight = 36.0f;
-constexpr float kRowHeight = 34.0f;
+constexpr float kRowHeight = 38.0f;
 constexpr float kSwitchWidth = 38.0f;
 constexpr float kSwitchHeight = 21.0f;
-constexpr float kStepButton = 24.0f;
-constexpr float kActionWidth = 96.0f;
-constexpr float kResetWidth = 54.0f;
-constexpr float kActionHeight = 26.0f;
+constexpr float kStepButton = 26.0f;
+constexpr float kActionWidth = 76.0f;
+constexpr float kResetWidth = 50.0f;
+constexpr float kActionHeight = 28.0f;
 constexpr float kSliderWidth = 140.0f;
 constexpr float kSliderHeight = 6.0f;
 constexpr float kCloseSize = 28.0f;
@@ -82,6 +82,7 @@ SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, fl
 
 // The furthest the rows can scroll for this layout; 0 when they all fit.
 float ClampScroll(float scroll, const SettingsLayout& layout);
+float RevealRow(float scroll, const SettingsLayout& layout, int modelRow);
 
 // What a click landed on.
 struct SettingsHit {
@@ -137,6 +138,7 @@ struct SettingsClickStep {
     bool activate = false;
     // A sound row's Auto button: put the row back to the sounds folder.
     bool reset = false;
+    bool preview = false;
     float hue = -1.0f;   // 0..1 when the accent slider was clicked
 };
 

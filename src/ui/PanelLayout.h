@@ -53,6 +53,8 @@ struct PanelLayout {
     Rect prayerLabel;
     Rect prayerValue;
     Rect prayerCaption;
+    Rect remaining;
+    Rect settingsButton;
     std::vector<Rect> prayerRows;
 };
 
@@ -90,6 +92,7 @@ constexpr float kContentBottom = kPrayerTop + 6.0f * kPrayerRowStep;
 constexpr float kRequiredHeight = kContentBottom + kStripHeight + 6.0f;
 }  // namespace panel
 
+Rect SettingsButton(const IslandLayout& island);
 PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& media);
 
 // What a click inside the panel landed on.
@@ -103,6 +106,7 @@ enum class PanelTarget {
     SkinSwatch,
     LightToggle,
     AccentSwatch,
+    Settings,
 };
 
 struct PanelHit {

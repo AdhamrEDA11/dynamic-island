@@ -66,6 +66,8 @@ struct Settings {
     const Method* method = &EgyptianGeneralAuthority();
     AsrSchool asr = AsrSchool::Standard;
     HighLatitudeRule highLatitude = HighLatitudeRule::AngleBased;
+
+    bool operator==(const Settings&) const = default;
 };
 
 // One day's times, in local decimal hours (13.25 is 13:15).

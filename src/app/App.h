@@ -138,10 +138,6 @@ private:
     // attributed to the program rather than to a nameless window.
     void RegisterNotificationIdentity();
 
-    // Asks for a sound file with the Windows dialog and stores the choice for one
-    // prayer, or for every prayer when `prayerIndex` is -1. Cancelling the dialog
-    // leaves the sounds folder to decide, as before.
-    void ChooseAdhanSound(int prayerIndex);
     // The file the adhan should play for a prayer: the one chosen for it, the one
     // chosen for every prayer, or the sounds folder's own rule.
     std::wstring ChosenSoundFor(prayer::Prayer prayer) const;
@@ -155,6 +151,13 @@ private:
 
     // The settings screen: the same window, showing the rows instead of the
     // pill. Every change is applied and saved at once; there is no OK button.
+    static constexpr UINT_PTR kPreviewTimerId = 4;
+    void StopPreview();
+    void CheckPreview();
+    void PreviewSound(const ui::Row& row);
+    void ActivateSetting(const ui::Row& row);
+    void ShowSettingsTab(ui::Tab tab);
+    float SettingsHeight() const;
     void OpenSettings();
     void CloseSettings();
     bool HandleSettingsClick(float x, float y);
@@ -214,12 +217,14 @@ private:
     prayer::Day prayerToday_{};
     prayer::Day prayerTomorrow_{};
     int prayerDayKey_ = -1;
-    double prayerUtcOffsetHours_ = 0.0;
 
     notify::Schedule reminders_;
     notify::Settings reminderSettings_;
     platform::AdhanPlayer adhan_;
     std::filesystem::path soundsFolder_;
+    std::filesystem::path demosFolder_;
+    std::string previewId_;
+    std::wstring settingsStatus_;
     std::vector<std::wstring> soundFiles_;
     bool missingSoundLogged_ = false;
     bool toastChecked_ = false;
@@ -236,7 +241,7 @@ private:
     bool settingsMap_ = false;
     ui::MapView mapView_{};
     float settingsScroll_ = 0.0f;
-    int settingsFocus_ = -1;
+    bool settingsHot_ = false;
     int settingsHover_ = -1;    // the row under the pointer
     int settingsPressed_ = -1;  // the row the button went down on
 };

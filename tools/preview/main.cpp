@@ -51,6 +51,7 @@ struct PreviewCase {
 // single-session layout and the awkward cases can be looked at side by side.
 constexpr PreviewCase kCases[] = {
     {L"pill-100", 0.0f, 1.0f, 0, false, false},
+    {L"idle", 1.0f, 1.0f, 0, false, false},
     {L"panel-100", 1.0f, 1.0f, 1, true, false},
     {L"opening-100", 0.55f, 1.0f, 0, false, false},
     {L"pill-150", 0.0f, 1.5f, 0, false, false},
@@ -435,6 +436,10 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     di::ui::Frame frame;
     frame.layout = di::ui::ComputeIslandLayout(metrics, preview.progress);
     frame.theme = theme;
+    frame.prayer = di::ui::SamplePrayerView();
+    frame.skinKey = themeRequest.skin;
+    frame.lightSurface = themeRequest.light;
+    frame.accentHue = themeRequest.accentHue;
     frame.hovered = preview.progress > 0.99f;
     frame.media = di::ui::BuildMediaView(controller);
 
@@ -482,6 +487,7 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
 
     di::ui::Frame frame;
     frame.theme = theme;
+    frame.accentHue = request.accentHue;
     frame.settingsOpen = true;
     frame.settings = &model;
     frame.settingsFocus = model.Focus();
@@ -562,6 +568,16 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     di::ui::SettingsModel chosen(withSound);
     if (!renderPage(chosen, static_cast<int>(di::ui::Tab::Sound),
                     L"preview-settings-3-chosen")) {
+        return false;
+    }
+
+    di::config::Settings demos = di::config::Defaults();
+    demos.adhan.soundFile = "demo:aaqib-azeez";
+    di::ui::SettingsModel demoModel(demos);
+    frame.previewId = "demo:shalqar";
+    request.light = true;
+    frame.theme = di::ui::ThemeFor(request);
+    if (!renderPage(demoModel, static_cast<int>(di::ui::Tab::Demos), L"preview-demos-light")) {
         return false;
     }
 

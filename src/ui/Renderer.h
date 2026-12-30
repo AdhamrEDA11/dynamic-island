@@ -28,6 +28,7 @@ struct Frame {
     IslandLayout layout;
     Theme theme;
     bool hovered = false;
+    bool settingsHot = false;
 
     // The collapsed pill, laid out the way the owner's reference does it: icon,
     // divider, prayer name, countdown, divider, clock, with a progress line
@@ -39,8 +40,8 @@ struct Frame {
     MediaView media;
 
     // The prayer half: the next prayer, the day's six times and the countdown the
-    // pill shows. Sample times by default so a frame always has something to draw.
-    PrayerView prayer = SamplePrayerView();
+    // pill shows.
+    PrayerView prayer;
 
     // What the appearance strip shows as chosen.
     std::string skinKey = "midnight";
@@ -53,6 +54,8 @@ struct Frame {
     const SettingsModel* settings = nullptr;
     SettingsLayout settingsLayout;
     int settingsFocus = -1;
+    std::string previewId;
+    std::wstring settingsStatus;
     int settingsHover = -1;    // the row under the pointer
     int settingsPressed = -1;  // the row being pressed
 

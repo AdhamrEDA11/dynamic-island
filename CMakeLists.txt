@@ -34,6 +34,7 @@ include(cmake/CompilerWarnings.cmake)
 # tests and the preview tool link exactly the code the application runs.
 add_library(dynamic_island_core STATIC
     src/app/App.cpp
+    src/app/AppSettings.cpp
     src/app/Log.cpp
     src/app/SingleInstance.cpp
     src/config/Settings.cpp

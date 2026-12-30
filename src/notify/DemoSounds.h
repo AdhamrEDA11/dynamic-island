@@ -19,7 +19,7 @@ inline constexpr std::array<DemoSound, 4> kDemoSounds{{
     {"demo:aaqib-azeez", L"aaqib-azeez.mp3", L"Aaqib Azeez", L"Solo voice  ·  1:27"},
     {"demo:shalqar", L"shalqar.mp3", L"Shalqar", L"Kazakhstan  ·  2:11"},
     {"demo:makkah-maghrib", L"makkah-maghrib.mp3", L"Makkah", L"Maghrib  ·  2:57"},
-    {"demo:malmo-fajr", L"malmo-fajr.mp3", L"Besim Azemi", L"Malmö  ·  Fajr  ·  3:50"},
+    {"demo:malmo-fajr", L"malmo-fajr.mp3", L"Besim Azemi", L"Malmö  ·  Fajr  ·  3:51"},
 }};
 
 inline const DemoSound* FindDemo(const std::string& key) {

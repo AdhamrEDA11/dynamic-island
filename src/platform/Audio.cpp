@@ -6,11 +6,15 @@
 #include <mfreadwrite.h>
 #include <xaudio2.h>
 
+#include <algorithm>
+#include <array>
+#include <vector>
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
 
 #include "app/Log.h"
+#include "core/Com.h"
 
 namespace di::platform {
 namespace {
@@ -29,12 +33,14 @@ public:
     void STDMETHODCALLTYPE OnStreamEnd() override {}
     void STDMETHODCALLTYPE OnBufferStart(void*) override {}
     void STDMETHODCALLTYPE OnLoopEnd(void*) override {}
-    void STDMETHODCALLTYPE OnVoiceError(void*, HRESULT) override {}
+    void STDMETHODCALLTYPE OnVoiceError(void*, HRESULT) override {
+        failed_ = true;
+        room_.notify_all();
+    }
 
-    void STDMETHODCALLTYPE OnBufferEnd(void* context) override {
-        if (context != nullptr) {
-            static_cast<IMFMediaBuffer*>(context)->Release();
-        }
+    bool Failed() const { return failed_.load(); }
+
+    void STDMETHODCALLTYPE OnBufferEnd(void*) override {
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if (pending_ > 0) {
@@ -52,16 +58,17 @@ public:
     // Waits until fewer than `limit` buffers are queued, or until `stop` is set.
     void WaitForRoom(std::size_t limit, const std::atomic<bool>& stop) {
         std::unique_lock<std::mutex> lock(mutex_);
-        room_.wait_for(lock, std::chrono::milliseconds(20),
-                       [&] { return pending_ < limit || stop.load(); });
-    }
-
-    bool Idle() {
-        std::lock_guard<std::mutex> lock(mutex_);
-        return pending_ == 0;
+        int timeouts = 0;
+        while (pending_ >= limit && !stop.load() && !Failed()) {
+            if (room_.wait_for(lock, std::chrono::milliseconds(20)) == std::cv_status::timeout &&
+                ++timeouts >= 250) {
+                failed_ = true;
+            }
+        }
     }
 
 private:
+    std::atomic<bool> failed_{false};
     std::mutex mutex_;
     std::condition_variable room_;
     std::size_t pending_ = 0;
@@ -75,14 +82,19 @@ bool AdhanPlayer::Play(const std::filesystem::path& path, float volume) {
     Stop();
 
     std::error_code error;
-    if (path.empty() || !std::filesystem::exists(path, error)) {
-        error_ = "no sound file at " + path.string();
+    if (path.empty() || !std::filesystem::is_regular_file(path, error)) {
+        error_ = "the sound file is missing";
         return false;
     }
 
     stop_ = false;
     error_.clear();
-    worker_ = std::thread([this, path, volume] { Run(path, volume); });
+    SetVolume(volume);
+    playing_ = true;
+    worker_ = std::thread([this, path] {
+        Run(path);
+        playing_ = false;
+    });
     return true;
 }
 
@@ -94,7 +106,11 @@ void AdhanPlayer::Stop() {
     playing_ = false;
 }
 
-void AdhanPlayer::Run(std::filesystem::path path, float volume) {
+void AdhanPlayer::SetVolume(float volume) {
+    volume_ = std::clamp(volume, 0.0f, 1.0f);
+}
+
+void AdhanPlayer::Run(const std::filesystem::path& path) {
     const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     const bool uninitCom = SUCCEEDED(com);
 
@@ -111,18 +127,23 @@ void AdhanPlayer::Run(std::filesystem::path path, float volume) {
     IXAudio2MasteringVoice* master = nullptr;
     IXAudio2SourceVoice* source = nullptr;
     VoiceCallback callback;
+    // XAudio2 reads submitted bytes asynchronously. The pointer returned by
+    // IMFMediaBuffer::Lock is valid only until Unlock. Own a small FIFO of PCM
+    // blocks and release them only after DestroyVoice, including on early stop.
+    std::array<std::vector<BYTE>, kBuffersInFlight> blocks;
+    std::size_t next = 0;
 
     do {
         if (FAILED(MFCreateSourceReaderFromURL(path.c_str(), nullptr, &reader))) {
-            error_ = "the sound file could not be opened: " + path.string();
+            error_ = "the sound file could not be opened";
             break;
         }
 
         reader->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_ALL_STREAMS), FALSE);
         reader->SetStreamSelection(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), TRUE);
 
-        // Ask the decoder for plain 16-bit stereo PCM at the usual rate; Windows
-        // resamples anything that is not already in that shape.
+        // Let XAudio2 handle sample rate conversion. Keep the file's native
+        // channel count and sample rate so mono and 48 kHz files also decode.
         IMFMediaType* requested = nullptr;
         if (FAILED(MFCreateMediaType(&requested))) {
             error_ = "the audio format could not be described";
@@ -131,8 +152,6 @@ void AdhanPlayer::Run(std::filesystem::path path, float volume) {
         requested->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
         requested->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM);
         requested->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
-        requested->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, 44100);
-        requested->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 2);
         const HRESULT setType = reader->SetCurrentMediaType(
             static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), nullptr, requested);
         requested->Release();
@@ -174,65 +193,68 @@ void AdhanPlayer::Run(std::filesystem::path path, float volume) {
             break;
         }
 
-        source->SetVolume(volume < 0.0f ? 0.0f : (volume > 1.0f ? 1.0f : volume));
-        source->Start(0);
-        playing_ = true;
-
-        while (!stop_.load()) {
+        if (FAILED(source->Start(0))) {
+            error_ = "the audio output could not start";
+            break;
+        }
+        float appliedVolume = -1.0f;
+        while (!stop_.load() && !callback.Failed()) {
+            const float wanted = volume_.load();
+            if (wanted != appliedVolume) {
+                source->SetVolume(wanted);
+                appliedVolume = wanted;
+            }
             DWORD flags = 0;
             LONGLONG timestamp = 0;
-            IMFSample* sample = nullptr;
+            Com<IMFSample> sample;
             const HRESULT read = reader->ReadSample(
                 static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), 0, nullptr, &flags,
-                &timestamp, &sample);
-            if (FAILED(read)) {
+                &timestamp, sample.Put());
+            if (FAILED(read) || (flags & MF_SOURCE_READERF_ERROR) != 0) {
                 error_ = "the sound file stopped before it finished";
                 break;
             }
             if ((flags & MF_SOURCE_READERF_ENDOFSTREAM) != 0) {
                 break;
             }
-            if (sample == nullptr) {
+            if (!sample) {
                 continue;
             }
 
-            IMFMediaBuffer* buffer = nullptr;
-            if (SUCCEEDED(sample->ConvertToContiguousBuffer(&buffer)) && buffer != nullptr) {
-                BYTE* data = nullptr;
-                DWORD length = 0;
-                if (SUCCEEDED(buffer->Lock(&data, nullptr, &length)) && length > 0) {
-                    XAUDIO2_BUFFER packet{};
-                    packet.AudioBytes = length;
-                    packet.pAudioData = data;
-                    // The callback releases the buffer once the speakers are done
-                    // with it, so the memory cannot be freed under XAudio2.
-                    packet.pContext = buffer;
-                    callback.Submitted();
-                    if (FAILED(source->SubmitSourceBuffer(&packet))) {
-                        // Nothing will call back for a buffer that never queued.
-                        buffer->Release();
-                    }
-                    buffer->Unlock();
-                    buffer = nullptr;
-                }
+            Com<IMFMediaBuffer> buffer;
+            BYTE* data = nullptr;
+            DWORD length = 0;
+            if (FAILED(sample->ConvertToContiguousBuffer(buffer.Put())) || !buffer ||
+                FAILED(buffer->Lock(&data, nullptr, &length))) {
+                error_ = "the decoded samples could not be read";
+                break;
             }
-            if (buffer != nullptr) {
-                buffer->Release();
+            auto& block = blocks[next];
+            if (length != 0) {
+                block.assign(data, data + length);
             }
-            sample->Release();
-
-            callback.WaitForRoom(kBuffersInFlight, stop_);
+            buffer->Unlock();
+            if (length == 0) {
+                continue;
+            }
+            XAUDIO2_BUFFER packet{};
+            packet.AudioBytes = length;
+            packet.pAudioData = block.data();
+            callback.Submitted();
+            if (FAILED(source->SubmitSourceBuffer(&packet))) {
+                error_ = "the audio buffer could not be queued";
+                break;
+            }
+            next = (next + 1) % blocks.size();
+            callback.WaitForRoom(blocks.size(), stop_);
         }
-
-        // Let the tail play out unless the user stopped it.
-        if (!stop_.load()) {
-            for (int attempt = 0; attempt < 400 && !callback.Idle(); ++attempt) {
-                Sleep(25);
+        if (error_.empty()) {
+            callback.WaitForRoom(1, stop_);
+            if (callback.Failed()) {
+                error_ = "the audio device stopped responding";
             }
         }
     } while (false);
-
-    playing_ = false;
 
     if (source != nullptr) {
         source->Stop(0);

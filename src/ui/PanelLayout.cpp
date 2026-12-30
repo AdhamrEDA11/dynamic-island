@@ -20,6 +20,13 @@ Rect Circle(const Point& center, float radius) {
 
 }  // namespace
 
+Rect SettingsButton(const IslandLayout& island) {
+    // Keep the action anchored below the next prayer, even when there is no media.
+    const float left = island.shape.left + panel::kPadding;
+    const float bottom = island.shape.top + panel::kPrayerTop + 6 * panel::kPrayerRowStep - 6.0f;
+    return Rect{left, bottom - 34.0f, left + 120.0f, bottom};
+}
+
 PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& media) {
     PanelLayout layout;
     layout.hasSession = media.hasSession;
@@ -47,7 +54,7 @@ PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& medi
     layout.previous = Circle(Point{previousCenter, controlCenterY}, panel::kControlRadius);
 
     const float textLeft = layout.artwork.right + panel::kTextGap;
-    const float textRight = layout.previous.left - panel::kTextGap;
+    const float textRight = media.hasSession ? layout.previous.left - panel::kTextGap : right;
 
     layout.appName = Rect{textLeft, top + 12.0f, textRight, top + 24.0f};
     layout.title = Rect{textLeft, top + 25.0f, textRight, top + 43.0f};
@@ -96,6 +103,9 @@ PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& medi
     layout.prayerCaption = Rect{left, top + panel::kPrayerTop + 60.0f, left + 160.0f,
                                 top + panel::kPrayerTop + 76.0f};
 
+    layout.remaining = layout.prayerCaption.Offset(0.0f, 25.0f);
+    layout.settingsButton = SettingsButton(island);
+
     // The day's six times, one row each: Fajr through Isha.
     const float prayerRowWidth = 184.0f;
     const float prayerRowLeft = right - prayerRowWidth;
@@ -140,6 +150,10 @@ PanelLayout ComputePanelLayout(const IslandLayout& island, const MediaView& medi
 
 PanelHit HitTestPanel(const PanelLayout& layout, Point point) {
     PanelHit hit;
+    if (!IsEmpty(layout.settingsButton) && Contains(layout.settingsButton, point)) {
+        hit.target = PanelTarget::Settings;
+        return hit;
+    }
 
     if (layout.hasSession) {
         if (Contains(layout.play, point)) {
