@@ -66,6 +66,7 @@ public:
     void MarkArtworkUndecodable(const std::string& key);
 
 private:
+    bool LoadSelectedArtwork();
     CommandResult Run(std::string sessionId, Command command);
 
     IMediaSource& source_;

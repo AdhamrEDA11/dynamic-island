@@ -17,6 +17,7 @@
 #include "media/FakeMediaSource.h"
 #include "media/MediaController.h"
 #include "media/MediaTypes.h"
+#include "media/SessionBindings.h"
 #include "media/SessionStore.h"
 #include "ui/MediaView.h"
 
@@ -443,4 +444,50 @@ TEST_CASE("the overflow button makes every session selectable", "[media][panel]"
     CHECK(view.nextHiddenId.empty());
     CHECK(view.hiddenSessions == 0);
     CHECK(view.chips.front().selected);
+}
+
+TEST_CASE("background covers cannot evict the visible session or churn the cache", "[media]") {
+    FakeMediaSource source;
+    MediaController controller(source);
+    std::vector<SessionState> sessions;
+    for (std::size_t i = 0; i <= ArtworkCache::kMaxEntries; ++i) {
+        const auto id = "player" + std::to_string(i);
+        auto session = MakeSession(id, L"Player", L"Song");
+        session.artworkKey = "art-" + id;
+        source.SetArtwork(id, session.artworkKey, Bytes(20, static_cast<std::uint8_t>(i)));
+        sessions.push_back(session);
+    }
+    source.SetSessions(sessions);
+    REQUIRE(controller.Refresh());
+    REQUIRE(controller.SelectedArtwork() != nullptr);
+    const int fetches = source.ArtworkFetchCount();
+    CHECK_FALSE(controller.Refresh());
+    CHECK(source.ArtworkFetchCount() == fetches);
+    REQUIRE(controller.SelectSession(sessions.back().id));
+    REQUIRE(controller.SelectedArtwork() != nullptr);
+    CHECK(controller.SelectedArtwork()->front() == ArtworkCache::kMaxEntries);
+    REQUIRE(controller.SelectNext());
+    REQUIRE(controller.SelectedArtwork() != nullptr);
+    CHECK(controller.SelectedArtwork()->front() == 0);
+}
+
+TEST_CASE("closing or reordering browser tabs keeps controls bound to the same player", "[media]") {
+    di::media::SessionBindings<int> bindings;
+    bindings.Update({{"browser", 101}, {"browser", 102}});
+    REQUIRE(bindings.Active().size() == 2);
+    const auto first = bindings.Active().begin()->first;
+    const auto second = bindings.Active().rbegin()->first;
+    bindings.Update({{"browser", 102}, {"browser", 101}});
+    CHECK(bindings.Active().at(first).session == 101);
+    CHECK(bindings.Active().at(second).session == 102);
+    bindings.Update({{"browser", 102}});
+    REQUIRE(bindings.Active().size() == 1);
+    CHECK_FALSE(bindings.Active().contains(first));
+    CHECK(bindings.Active().at(second).session == 102);
+    bindings.Update({{"browser", 103}, {"browser", 102}});
+    CHECK_FALSE(bindings.Active().contains(first));
+    CHECK(bindings.Active().at(second).session == 102);
+    bindings.Update({});
+    bindings.Update({{"browser", 102}});
+    CHECK_FALSE(bindings.Active().contains(second));
 }
