@@ -102,6 +102,20 @@ TEST_CASE("a track change updates the metadata and keeps the session order", "[m
     CHECK_FALSE(controller.Refresh());
 }
 
+TEST_CASE("removing a row by its own id keeps a later selection", "[media]") {
+    SessionStore store;
+    store.Apply({MakeSession("first", L"Edge", L"Playing"),
+                 MakeSession("second", L"Edge", L"Closing", PlaybackState::Paused),
+                 MakeSession("third", L"Edge", L"Selected", PlaybackState::Paused)});
+    REQUIRE(store.Select("third"));
+    REQUIRE(store.Remove(store.Sessions()[1].id));
+    REQUIRE(store.Selected() != nullptr);
+    CHECK(store.Selected()->id == "third");
+    REQUIRE(store.Remove(store.Selected()->id));
+    REQUIRE(store.Selected() != nullptr);
+    CHECK(store.Selected()->id == "first");
+}
+
 TEST_CASE("closing the selected session hands the panel to what is still playing", "[media]") {
     FakeMediaSource source;
     MediaController controller(source);

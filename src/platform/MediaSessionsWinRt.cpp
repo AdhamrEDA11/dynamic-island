@@ -246,6 +246,10 @@ winrt::fire_and_forget ReadMetadataOnPool(std::shared_ptr<Shared> shared, std::s
 winrt::fire_and_forget RunCommandOnPool(std::shared_ptr<Shared> shared, Session session,
                                        media::Command command) {
     try {
+        co_await winrt::resume_background();
+        if (shared->stopping) {
+            co_return;
+        }
         switch (command) {
             case media::Command::Toggle:
                 co_await session.TryTogglePlayPauseAsync();
@@ -268,6 +272,10 @@ winrt::fire_and_forget RunCommandOnPool(std::shared_ptr<Shared> shared, Session 
 winrt::fire_and_forget RunSeekOnPool(std::shared_ptr<Shared> shared, Session session,
                                     double positionSeconds) {
     try {
+        co_await winrt::resume_background();
+        if (shared->stopping) {
+            co_return;
+        }
         co_await session.TryChangePlaybackPositionAsync(
             static_cast<int64_t>(ToTicks(positionSeconds).count()));
     } catch (const winrt::hresult_error& error) {
@@ -290,7 +298,16 @@ void WinRtMediaSource::Impl::Start() {
         shared_->dirty = false;
     }
     shared_->stopping = false;
-    worker_ = std::thread([this] { WorkerMain(); });
+    worker_ = std::thread([this] {
+        try {
+            winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        } catch (const winrt::hresult_error& error) {
+            Log::Warning("the media session worker could not start: " + winrt::to_string(error.message()));
+            return;
+        }
+        WorkerMain();
+        winrt::uninit_apartment();
+    });
 }
 
 void WinRtMediaSource::Impl::Stop() {
@@ -304,31 +321,9 @@ void WinRtMediaSource::Impl::Stop() {
     }
     shared_->RequestStop();
     worker_.join();
-
-    // Unsubscribe outside the snapshot lock. A provider can run callbacks
-    // while removing an event handler.
-    std::map<std::string, Shared::Handle> retired;
-    {
-        std::lock_guard<std::mutex> lock(shared_->mutex);
-        retired.swap(shared_->handles);
-        shared_->sessions.clear();
-        shared_->artwork.clear();
-    }
-    for (const auto& entry : retired) {
-        entry.second.Disconnect();
-    }
 }
 
 void WinRtMediaSource::Impl::WorkerMain() {
-    try {
-        // A multi-threaded apartment of its own: the UI thread stays free, and a
-        // media app that stops answering cannot stall the window.
-        winrt::init_apartment(winrt::apartment_type::multi_threaded);
-    } catch (const winrt::hresult_error& error) {
-        Log::Warning("the media session worker could not start: " + winrt::to_string(error.message()));
-        return;
-    }
-
     try {
         shared_->manager = Manager::RequestAsync().get();
     } catch (const winrt::hresult_error& error) {
@@ -386,6 +381,17 @@ void WinRtMediaSource::Impl::WorkerMain() {
     if (currentToken.value) {
         shared_->manager.CurrentSessionChanged(currentToken);
     }
+    // Release subscriptions on the worker before leaving its apartment.
+    std::map<std::string, Shared::Handle> retired;
+    {
+        std::lock_guard<std::mutex> lock(shared_->mutex);
+        retired.swap(shared_->handles);
+        shared_->sessions.clear();
+        shared_->artwork.clear();
+    }
+    for (const auto& entry : retired) {
+        entry.second.Disconnect();
+    }
     bindings_.Update({});
     shared_->manager = nullptr;
 }
@@ -410,8 +416,18 @@ void WinRtMediaSource::Impl::SyncSessions(bool refreshList, std::set<std::string
         }
     }
     const auto& byId = bindings_.Active();
+    if (!refreshList && changes.empty()) {
+        for (const auto& entry : byId) {
+            ReadPlayback(entry.first, entry.second.session);
+        }
+        if (!byId.empty()) {
+            shared_->Notify();
+        }
+        return;
+    }
     std::vector<Shared::Handle> retired;
     std::map<std::string, std::uint64_t> reads;
+    std::map<std::string, Shared::Handle> added;
     {
         std::lock_guard<std::mutex> lock(shared_->mutex);
 
@@ -455,29 +471,37 @@ void WinRtMediaSource::Impl::SyncSessions(bool refreshList, std::set<std::string
                 continue;
             }
             handle.session = entry.second.session;
-            const std::weak_ptr<Shared> weak = shared_;
-            try {
-                handle.propertiesToken = handle.session.MediaPropertiesChanged(
-                    [weak, id = entry.first](auto&&, auto&&) {
-                        if (auto shared = weak.lock()) {
-                            shared->RequestSync(id);
-                        }
-                    });
-                const auto refresh = [weak](auto&&, auto&&) {
-                    if (auto shared = weak.lock()) {
-                        shared->RequestSync();
-                    }
-                };
-                handle.playbackToken = handle.session.PlaybackInfoChanged(refresh);
-                handle.timelineToken = handle.session.TimelinePropertiesChanged(refresh);
-            } catch (const winrt::hresult_error&) {
-                Log::Debug("the media session closed during event registration");
-            }
+            added.emplace(entry.first, handle);
         }
     }
 
     for (const auto& handle : retired) {
         handle.Disconnect();
+    }
+
+    // A provider can block or deliver callbacks during registration. Only
+    // this worker changes the handle map, so publish tokens after subscribing.
+    const std::weak_ptr<Shared> weak = shared_;
+    for (auto& [id, handle] : added) {
+        try {
+            handle.propertiesToken = handle.session.MediaPropertiesChanged(
+                [weak, key = id](auto&&, auto&&) {
+                    if (auto shared = weak.lock()) {
+                        shared->RequestSync(key);
+                    }
+                });
+            const auto refresh = [weak](auto&&, auto&&) {
+                if (auto shared = weak.lock()) {
+                    shared->RequestSync();
+                }
+            };
+            handle.playbackToken = handle.session.PlaybackInfoChanged(refresh);
+            handle.timelineToken = handle.session.TimelinePropertiesChanged(refresh);
+        } catch (const winrt::hresult_error&) {
+            Log::Debug("the media session closed during event registration");
+        }
+        std::lock_guard<std::mutex> lock(shared_->mutex);
+        shared_->handles.at(id) = std::move(handle);
     }
 
     // Playback state and timeline are plain reads, so they are read straight away.
@@ -534,6 +558,8 @@ WinRtMediaSource::~WinRtMediaSource() { impl_->Stop(); }
 void WinRtMediaSource::Start() { impl_->Start(); }
 
 void WinRtMediaSource::Stop() { impl_->Stop(); }
+
+void WinRtMediaSource::RequestPlaybackRefresh() { impl_->shared_->RequestSync(); }
 
 void WinRtMediaSource::SetNotifier(std::function<void()> notifier) {
     std::lock_guard<std::mutex> lock(impl_->shared_->notifyMutex);

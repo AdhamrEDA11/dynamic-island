@@ -44,9 +44,8 @@ struct Track {
 // Deliberately plain data: the WinRT layer fills it, the fakes in the tests fill
 // it, and everything above this point works the same either way.
 struct SessionState {
-    // Stable identifier from the source. The WinRT layer uses the app's user
-    // model id plus the session's own identity, so the same app coming back
-    // keeps its identity and two tabs of one browser stay apart.
+    // Stable for the lifetime of one session. A reopened player gets a fresh
+    // id so a delayed press cannot be delivered to a different tab.
     std::string id;
 
     // "Spotify", "Microsoft Edge". Shown in the switcher and next to the title.

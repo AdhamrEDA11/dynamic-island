@@ -430,7 +430,9 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 return 0;
             }
             if (wParam == kMediaTimerId) {
-                OnMediaChanged();
+                if (!settingsOpen_ && IsWindowVisible(window_)) {
+                    mediaSource_.RequestPlaybackRefresh();
+                }
                 return 0;
             }
             break;
