@@ -122,6 +122,10 @@ std::vector<Event> Schedule::Take(double localHours) {
                 event.isBefore = early;
                 event.silent = !settings_.AllowsAudio(event.prayer, localHours);
                 event.minutesLate = static_cast<int>(std::lround(late));
+                if (early) {
+                    event.minutesUntilPrayer = static_cast<int>(
+                        std::ceil(settings_.minutesBefore[index] - late - 1e-9));
+                }
                 due.push_back(event);
             }
         }

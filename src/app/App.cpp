@@ -1531,9 +1531,8 @@ void App::AnnounceReminder(const notify::Event& event) {
 
     std::wstring title = name;
     if (event.isBefore) {
-        const int minutes = settings_.adhan.minutesBefore[static_cast<std::size_t>(
-            static_cast<int>(event.prayer))];
-        title += L" in " + std::to_wstring(minutes) + L" minutes";
+        const int minutes = event.minutesUntilPrayer;
+        title += L" in " + std::to_wstring(minutes) + (minutes == 1 ? L" minute" : L" minutes");
     } else {
         title += L" " + prayer::FormatTime(time);
     }
@@ -1550,10 +1549,6 @@ void App::AnnounceReminder(const notify::Event& event) {
         return;
     }
 
-    if (!previewId_.empty()) {
-        StopPreview();
-        RenderFrame();
-    }
     LoadSoundFiles();
     const std::wstring file = ChosenSoundFor(event.prayer);
     if (file.empty()) {
@@ -1564,6 +1559,10 @@ void App::AnnounceReminder(const notify::Event& event) {
         return;
     }
 
+    if (!previewId_.empty()) {
+        StopPreview();
+        RenderFrame();
+    }
     const float volume = static_cast<float>(std::clamp(settings_.adhan.volume, 0, 100)) / 100.0f;
     if (adhan_.Play(file, volume)) {
         playingReminder_ = event.prayer;

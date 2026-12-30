@@ -59,6 +59,8 @@ struct Event {
     bool silent = false;
     // How many minutes late this fire is; 0 when it is on time.
     int minutesLate = 0;
+    // Remaining lead at delivery, rounded up after waking from sleep.
+    int minutesUntilPrayer = 0;
     // Time on the prayer's own date, even for a late notification after midnight.
     double prayerTime = 0.0;
 };

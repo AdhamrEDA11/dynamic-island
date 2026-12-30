@@ -88,7 +88,13 @@ TEST_CASE("the early reminder fires before the prayer, once", "[reminders]") {
     REQUIRE(early.size() == 1);
     CHECK(early.front().prayer == Prayer::Dhuhr);
     CHECK(early.front().isBefore);
-    CHECK(early.front().isBefore);
+    CHECK(early.front().minutesUntilPrayer == 15);
+
+    Schedule asleep = CairoSchedule(settings);
+    // Exactly two minutes late, measured from the unrounded schedule.
+    const auto delayed = asleep.Take(early.front().prayerTime - 13.0 / 60.0);
+    REQUIRE(delayed.size() == 1);
+    CHECK(delayed.front().minutesUntilPrayer == 13);
 
     // The prayer itself still fires at its own time.
     const std::vector<Event> atPrayer = schedule.Take(11.0 + 55.0 / 60.0);
