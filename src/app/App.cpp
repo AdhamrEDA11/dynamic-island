@@ -2,6 +2,7 @@
 
 #include <windows.h>
 #include <shellapi.h>
+#include <wincodec.h>
 
 #include <algorithm>
 #include <chrono>
@@ -24,6 +25,45 @@
 
 namespace di {
 namespace {
+
+// Writes a WIC bitmap out as a PNG. The preview tool does the same thing; a
+// screen copy is already straight alpha, so no conversion step is needed here.
+bool EncodePngFile(IWICImagingFactory* imaging, IWICBitmapSource* source,
+                   const std::wstring& path) {
+    Com<IWICStream> stream;
+    if (FAILED(imaging->CreateStream(stream.Put())) ||
+        FAILED(stream->InitializeFromFilename(path.c_str(), GENERIC_WRITE))) {
+        return false;
+    }
+
+    Com<IWICBitmapEncoder> encoder;
+    if (FAILED(imaging->CreateEncoder(GUID_ContainerFormatPng, nullptr, encoder.Put())) ||
+        FAILED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache))) {
+        return false;
+    }
+
+    Com<IWICBitmapFrameEncode> frame;
+    Com<IPropertyBag2> properties;
+    if (FAILED(encoder->CreateNewFrame(frame.Put(), properties.Put())) ||
+        FAILED(frame->Initialize(properties.Get()))) {
+        return false;
+    }
+
+    UINT width = 0;
+    UINT height = 0;
+    if (FAILED(source->GetSize(&width, &height)) || FAILED(frame->SetSize(width, height))) {
+        return false;
+    }
+
+    WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
+    if (FAILED(frame->SetPixelFormat(&format))) {
+        return false;
+    }
+    if (FAILED(frame->WriteSource(source, nullptr)) || FAILED(frame->Commit())) {
+        return false;
+    }
+    return SUCCEEDED(encoder->Commit());
+}
 
 constexpr UINT_PTR kAnimationTimerId = 1;
 constexpr UINT_PTR kClockTimerId = 2;
@@ -1729,6 +1769,120 @@ bool App::SelfTestSoundFile() {
 
     LoadSoundFiles();
     return out.good() && ChosenSoundFor(prayer::Prayer::Fajr) == file.wstring();
+}
+
+bool App::SaveScreenTo(const std::filesystem::path& file) {
+    RECT rect{};
+    if (window_ == nullptr || GetWindowRect(window_, &rect) == FALSE) {
+        return false;
+    }
+
+    // A margin of desktop around the widget, so the picture shows it sitting on
+    // the screen rather than floating on nothing.
+    const int margin = 28;
+    const int left = rect.left - margin;
+    const int top = rect.top - margin;
+    const int width = (rect.right - rect.left) + margin * 2;
+    const int height = (rect.bottom - rect.top) + margin * 2;
+    if (width <= 0 || height <= 0) {
+        return false;
+    }
+
+    HDC screen = GetDC(nullptr);
+    if (screen == nullptr) {
+        return false;
+    }
+
+    BITMAPINFO info{};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = width;
+    info.bmiHeader.biHeight = -height;  // top down, the way a picture is read
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+
+    void* bits = nullptr;
+    HBITMAP bitmap = CreateDIBSection(screen, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
+    HDC memory = CreateCompatibleDC(screen);
+    bool copied = false;
+    if (bitmap != nullptr && bits != nullptr && memory != nullptr) {
+        HGDIOBJ previous = SelectObject(memory, bitmap);
+        copied = BitBlt(memory, 0, 0, width, height, screen, left, top, SRCCOPY) != FALSE;
+        SelectObject(memory, previous);
+    }
+    if (memory != nullptr) {
+        DeleteDC(memory);
+    }
+    ReleaseDC(nullptr, screen);
+
+    bool written = false;
+    if (copied) {
+        Com<IWICImagingFactory> imaging;
+        if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                       IID_IWICImagingFactory,
+                                       reinterpret_cast<void**>(imaging.Put())))) {
+            Com<IWICBitmap> image;
+            const UINT stride = static_cast<UINT>(width) * 4u;
+            if (SUCCEEDED(imaging->CreateBitmapFromMemory(
+                    static_cast<UINT>(width), static_cast<UINT>(height),
+                    GUID_WICPixelFormat32bppBGRA, stride,
+                    stride * static_cast<UINT>(height), static_cast<BYTE*>(bits),
+                    image.Put()))) {
+                written = EncodePngFile(imaging.Get(), image.Get(), file.wstring());
+            }
+        }
+    }
+    if (bitmap != nullptr) {
+        DeleteObject(bitmap);
+    }
+    return written;
+}
+
+int App::RunScreens(const std::filesystem::path& folder) {
+    Log::Info("screens: starting");
+    std::error_code error;
+    std::filesystem::create_directories(folder, error);
+
+    RECT before{};
+    if (window_ == nullptr || GetWindowRect(window_, &before) == FALSE) {
+        Log::Error("screens: there is no window");
+        return 2;
+    }
+
+    // Hovering the pill opens the card, the same way a person opens it.
+    SetForegroundWindow(window_);
+    SetCursorPos((before.left + before.right) / 2,
+                 before.top + static_cast<int>((metrics_.shadowPadding + 18.0f) * dpi_ / 96.0f));
+    PumpFor(900);
+
+    const auto panel = ui::ComputePanelLayout(BuildFrame().layout, {});
+    if (!SaveScreenTo(folder / L"1-card-with-settings-button.png")) {
+        Log::Error("screens: the card could not be captured");
+        return 3;
+    }
+    Log::Info("screens: captured the open card");
+
+    if (!SelfTestClick(panel.settingsButton.CenterX(), panel.settingsButton.CenterY()) ||
+        !settingsOpen_) {
+        Log::Error("screens: the Settings button did not open settings");
+        return 4;
+    }
+    PumpFor(500);
+    if (!SaveScreenTo(folder / L"2-settings-open.png")) {
+        Log::Error("screens: the settings screen could not be captured");
+        return 5;
+    }
+    Log::Info("screens: captured the settings screen");
+
+    ShowSettingsTab(ui::Tab::Demos);
+    PumpFor(500);
+    if (!SaveScreenTo(folder / L"3-demos-page.png")) {
+        Log::Error("screens: the Demos page could not be captured");
+        return 6;
+    }
+    Log::Info("screens: captured the Demos page");
+
+    return 0;
 }
 
 int App::RunSelfTest() {

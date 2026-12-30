@@ -59,6 +59,12 @@ public:
     // distinct code per failure so CI says which one broke.
     int RunSelfTest();
 
+    // Writes pictures of the running widget into `folder`: the open card with its
+    // Settings button, the settings screen that button opens, and the Demos page
+    // inside it. CI uses it to show the program itself on a real desktop, rather
+    // than a redraw of what it should look like. Returns 0 when all three landed.
+    int RunScreens(const std::filesystem::path& folder);
+
     // Drains the message queue for a while, so posted input is actually handled
     // while the self test waits.
     void PumpFor(int milliseconds);
@@ -68,6 +74,10 @@ public:
     bool SelfTestClick(float dipX, float dipY);
     // Presses Ctrl and comma, the shortcut that opens the settings screen.
     bool SelfTestPressCtrlComma();
+
+    // Copies the screen around the window into a PNG, so the picture shows the
+    // widget as the desktop composited it.
+    bool SaveScreenTo(const std::filesystem::path& file);
     // Writes a short wav into the sounds folder so the adhan has something to
     // load, then checks it was found.
     bool SelfTestSoundFile();

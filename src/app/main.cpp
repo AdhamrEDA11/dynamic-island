@@ -7,6 +7,8 @@
 #include <windows.h>
 #include <objbase.h>
 
+#include <cstddef>
+#include <cwchar>
 #include <filesystem>
 #include <string>
 
@@ -26,11 +28,49 @@ constexpr wchar_t kInstanceMutex[] = L"Local\\DynamicIsland.SingleInstance";
 // with a code per check. It never touches the settings file or the Run key.
 constexpr wchar_t kSelfTestFlag[] = L"--self-test";
 
+// --screens <folder> does the same drive without the checks and writes pictures
+// of the running widget into <folder>, so CI can show the program itself.
+constexpr wchar_t kScreensFlag[] = L"--screens";
+
 bool HasSelfTestFlag(PWSTR commandLine) {
     if (commandLine == nullptr) {
         return false;
     }
     return std::wstring(commandLine).find(kSelfTestFlag) != std::wstring::npos;
+}
+
+// The folder after --screens, which is one word: quotes are stripped and the
+// rest of the command line is ignored.
+std::filesystem::path ScreensFolder(PWSTR commandLine) {
+    if (commandLine == nullptr) {
+        return {};
+    }
+    const std::wstring line = commandLine;
+    const std::size_t at = line.find(kScreensFlag);
+    if (at == std::wstring::npos) {
+        return {};
+    }
+
+    std::wstring rest = line.substr(at + std::wcslen(kScreensFlag));
+    const std::size_t start = rest.find_first_not_of(L" \t");
+    if (start == std::wstring::npos) {
+        return {};
+    }
+    rest = rest.substr(start);
+    if (!rest.empty() && (rest.front() == L'"' || rest.front() == L'\'')) {
+        const wchar_t quote = rest.front();
+        rest.erase(rest.begin());
+        const std::size_t end = rest.find(quote);
+        if (end != std::wstring::npos) {
+            rest = rest.substr(0, end);
+        }
+    } else {
+        const std::size_t end = rest.find_first_of(L" \t");
+        if (end != std::wstring::npos) {
+            rest = rest.substr(0, end);
+        }
+    }
+    return rest.empty() ? std::filesystem::path{} : std::filesystem::path(rest);
 }
 
 const char* DescribeLoadStatus(di::config::LoadStatus status) {
@@ -52,7 +92,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previousInstance, PWSTR comman
     UNREFERENCED_PARAMETER(previousInstance);
     UNREFERENCED_PARAMETER(showCommand);
 
-    const bool selfTest = HasSelfTestFlag(commandLine);
+    const std::filesystem::path screensFolder = ScreensFolder(commandLine);
+    const bool screens = !screensFolder.empty();
+    const bool selfTest = screens || HasSelfTestFlag(commandLine);
 
     const bool dpiAware = di::platform::EnablePerMonitorDpiAwareness();
 
@@ -114,7 +156,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previousInstance, PWSTR comman
         di::App app(selfTest ? di::config::Defaults() : outcome.settings,
                     selfTest ? selfTestConfig : writablePath, selfTest);
         if (app.Create()) {
-            exitCode = selfTest ? app.RunSelfTest() : app.Run();
+            exitCode = screens ? app.RunScreens(screensFolder)
+                               : (selfTest ? app.RunSelfTest() : app.Run());
         } else {
             di::Log::Error("the island could not be created; exiting");
         }

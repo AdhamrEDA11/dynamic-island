@@ -1,0 +1,53 @@
+name: Screens
+
+# A throwaway branch whose only job is to run the program on a real Windows
+# desktop and photograph it. Nothing here is meant to be merged.
+
+on:
+  push:
+    branches: [screens/real-captures]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    name: Windows screenshots
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Configure
+        run: cmake -S . -B build -A x64
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      # The program drives itself into each state and copies the screen around
+      # its own window, so what comes out is the running widget, not a redraw.
+      - name: Take the pictures
+        shell: pwsh
+        run: |
+          $exe = "build\bin\Release\DynamicIsland.exe"
+          New-Item -ItemType Directory -Force -Path shots | Out-Null
+          $process = Start-Process -FilePath $exe -ArgumentList "--screens","shots" -PassThru -Wait
+          $code = $process.ExitCode
+          $log = Join-Path $env:APPDATA "DynamicIsland\dynamic-island.log"
+          if (Test-Path $log) {
+            Write-Host "---- dynamic-island.log ----"
+            Get-Content $log -Tail 40
+          }
+          Get-ChildItem shots -ErrorAction SilentlyContinue | Format-Table Name, Length
+          if ($code -ne 0) {
+            Write-Error "the screenshot run failed with exit code $code."
+            exit $code
+          }
+
+      - name: Upload the pictures
+        uses: actions/upload-artifact@v7
+        with:
+          name: island-screens
+          path: shots/*.png
