@@ -73,7 +73,7 @@ bool Settings::AllowsAudio(prayer::Prayer prayer, double localHours) const {
 }
 
 void Schedule::SetDay(int dayKey, const prayer::Day& today, const prayer::Day& tomorrow,
-                      const Settings& settings) {
+                      const Settings& settings, const prayer::LocalClock& clock) {
     if (dayKey != dayKey_) {
         haveYesterday_ = dayKey_ > 0 && Date(dayKey_) + std::chrono::days{1} == Date(dayKey);
         if (haveYesterday_) {
@@ -87,6 +87,11 @@ void Schedule::SetDay(int dayKey, const prayer::Day& today, const prayer::Day& t
     }
     days_[1].times = today;
     days_[2].times = tomorrow;
+    // Calculate lead times and lateness in elapsed minutes. Retain the
+    // wall times for notification text and for quiet hours.
+    if (haveYesterday_) days_[0].elapsed = clock.ElapsedDay(days_[0].times, -1);
+    days_[1].elapsed = clock.ElapsedDay(today);
+    days_[2].elapsed = clock.ElapsedDay(tomorrow, 1);
     settings_ = settings;
 }
 
@@ -98,7 +103,7 @@ double Schedule::MomentFor(std::size_t day, std::size_t index, bool isBefore) co
         return std::numeric_limits<double>::quiet_NaN();
     }
     // Preserve the date offset so 23:59 tonight is never 1 minute late at 00:00.
-    const double time = prayer::TimeOf(record.times, static_cast<prayer::Prayer>(index));
+    const double time = prayer::TimeOf(record.elapsed, static_cast<prayer::Prayer>(index));
     return (static_cast<double>(day) - 1.0) * 24.0 + time - lead / 60.0;
 }
 
@@ -153,10 +158,10 @@ unsigned Schedule::NextWakeMilliseconds(double localHours) const {
     if (!std::isfinite(localHours)) return 60000;
     const double now = localHours * 60.0;
     double next = std::floor(now + 1e-9) + 1.0;
-    const int transition = prayer::NextPrayerIndex(days_[1].times, localHours);
+    const int transition = prayer::NextPrayerIndex(days_[1].elapsed, localHours);
     if (transition >= 0) {
         const auto prayer = static_cast<prayer::Prayer>(transition);
-        next = std::min(next, prayer::TimeOf(days_[1].times, prayer) * 60.0);
+        next = std::min(next, prayer::TimeOf(days_[1].elapsed, prayer) * 60.0);
     }
     const double due = NextDueAfter(localHours);
     if (due > localHours) next = std::min(next, due * 60.0);

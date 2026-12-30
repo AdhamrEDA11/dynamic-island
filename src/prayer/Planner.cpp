@@ -3,11 +3,15 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 
 namespace di::prayer {
 namespace {
 
 using namespace std::chrono;
+
+constexpr std::array<double Day::*, kPrayerCount> fields{
+    &Day::fajr, &Day::sunrise, &Day::dhuhr, &Day::asr, &Day::maghrib, &Day::isha};
 
 std::string Stamp(sys_seconds time) {
     const auto date = floor<days>(time);
@@ -33,18 +37,32 @@ double LocalClock::ElapsedHour(double wallHour) const {
     return currentOffset - zone(adjusted) == delta ? wallHour + delta : wallHour;
 }
 
+Day LocalClock::ElapsedDay(const Day& day, int dayOffset) const {
+    if (!zone) return day;
+    Day elapsed;
+    const double base = 24.0 * dayOffset;
+    for (std::size_t i = 0; i < fields.size(); ++i) {
+        const auto wall = day.*fields[i];
+        elapsed.*fields[i] = day.offsets ? wall + (currentOffset - (*day.offsets)[i])
+                                         : ElapsedHour(wall + base) - base;
+    }
+    return elapsed;
+}
+
 std::optional<FastingInterval> FastingAt(const Day& yesterday, const Day& today,
                                          const Day& tomorrow, double now,
                                          const LocalClock& clock) {
     if (!std::isfinite(now) || !std::isfinite(today.fajr) || !std::isfinite(today.maghrib) ||
         today.fajr >= today.maghrib) return std::nullopt;
-    const bool daytime = now >= today.fajr && now < today.maghrib;
-    const double start = daytime ? today.fajr :
-        now < today.fajr ? yesterday.maghrib - 24 : today.maghrib;
-    const double end = daytime ? today.maghrib :
-        now < today.fajr ? today.fajr : tomorrow.fajr + 24;
-    const double from = clock.ElapsedHour(start);
-    const double to = clock.ElapsedHour(end);
+    const auto times = clock.ElapsedDay(today);
+    const bool beforeDawn = now < times.fajr;
+    const bool daytime = !beforeDawn && now < times.maghrib;
+    const double start = daytime ? today.fajr : beforeDawn ? yesterday.maghrib - 24 : today.maghrib;
+    const double end = daytime ? today.maghrib : beforeDawn ? today.fajr : tomorrow.fajr + 24;
+    const double from = daytime ? times.fajr :
+        beforeDawn ? clock.ElapsedDay(yesterday, -1).maghrib - 24 : times.maghrib;
+    const double to = daytime ? times.maghrib :
+        beforeDawn ? times.fajr : clock.ElapsedDay(tomorrow, 1).fajr + 24;
     if (!std::isfinite(from) || !std::isfinite(to) || from > now || to <= now) return std::nullopt;
     return FastingInterval{daytime, start, end, (to - now) * 60,
                            static_cast<float>((now - from) / (to - from))};
@@ -64,21 +82,38 @@ std::wstring DateLabel(Date date, bool shortForm) {
 
 Day LocalDay(Date date, Settings settings, const Corrections& corrections, const ZoneOffset& offset) {
     using namespace std::chrono;
-    const year_month_day civil{date};
-    // Noon is a starting estimate. On a transition day the morning can have
-    // a different offset, so resolve each solar instant separately.
-    if (offset) settings.utcOffsetHours = offset(date + hours{12});
-    Day result = ComputeDay(int(civil.year()), int(unsigned(civil.month())),
-                            int(unsigned(civil.day())), settings);
-    double* fields[]{&result.fajr, &result.sunrise, &result.dhuhr, &result.asr,
-                     &result.maghrib, &result.isha};
-    for (std::size_t i = 0; i < corrections.size(); ++i) {
-        auto& time = *fields[i];
-        if (!std::isfinite(time)) continue;
-        const auto instant = date + seconds{std::llround((time - settings.utcOffsetHours) * 3600.0)};
-        const double shift = offset ? offset(instant) - settings.utcOffsetHours : 0.0;
-        const auto minutes = std::clamp(corrections[i], -30, 30);
-        time = std::fmod(time + shift + minutes / 60.0 + 24.0, 24.0);
+    const double fixedOffset = settings.utcOffsetHours;
+    // Compute in mean solar time first, where the two morning events
+    // precede solar noon and the three evening events follow it.
+    const double longitudeHours = settings.coordinates.longitude / 15.0;
+    settings.utcOffsetHours = longitudeHours;
+    Day result;
+    for (const auto field : fields) result.*field = std::numeric_limits<double>::quiet_NaN();
+    if (offset) result.offsets.emplace();
+    // The selected city and PC can be on opposite sides of the date line.
+    // Keep the date until after adjustment, then take the first occurrence
+    // in the requested local day. A missing event stays unavailable.
+    for (int delta = -2; delta <= 2; ++delta) {
+        const year_month_day civil{date + days{delta}};
+        const auto solar = ComputeDay(int(civil.year()), int(unsigned(civil.month())),
+                                      int(unsigned(civil.day())), settings);
+        for (std::size_t i = 0; i < fields.size(); ++i) {
+            auto& time = result.*fields[i];
+            double hour = solar.*fields[i];
+            if (std::isfinite(time) || !std::isfinite(hour)) continue;
+            if (i < 2 && hour > solar.dhuhr) hour -= 24;
+            if (i > 2 && hour < solar.dhuhr) hour += 24;
+            const double utc = 24.0 * delta + hour - longitudeHours +
+                               std::clamp(corrections[i], -30, 30) / 60.0;
+            if (utc < -14 || utc >= 38) continue;
+            const auto instant = date + seconds{static_cast<long long>(std::floor(utc * 3600))};
+            const double bias = offset ? offset(instant) : fixedOffset;
+            const auto wall = utc + bias;
+            if (wall >= 0 && wall < 24) {
+                time = wall;
+                if (result.offsets) (*result.offsets)[i] = bias;
+            }
+        }
     }
     return result;
 }

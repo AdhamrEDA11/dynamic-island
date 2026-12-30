@@ -77,7 +77,7 @@ Moment At(const Day& today, const Day& tomorrow, double localHours, const Day* y
     int next = NextPrayerIndex(today, localHours);
     if (next < 0) {
         moment.nextIsTomorrow = true;
-        next = NextPrayerIndex(tomorrow, -1.0);
+        next = NextPrayerIndex(tomorrow, -std::numeric_limits<double>::infinity());
     }
     if (next < 0) {
         moment.minutesToNext = std::numeric_limits<double>::quiet_NaN();
@@ -87,24 +87,22 @@ Moment At(const Day& today, const Day& tomorrow, double localHours, const Day* y
     const double nextTime = moment.nextIsTomorrow ? 24.0 + TimeAt(tomorrow, next)
                                                   : TimeAt(today, next);
     moment.minutesToNext = (nextTime - localHours) * 60.0;
-    double previous = -1.0;
+    double previous = -std::numeric_limits<double>::infinity();
     for (int index = 0; index < kPrayerCount; ++index) {
         const double time = TimeAt(today, index);
         if (std::isfinite(time) && time <= localHours && time > previous) {
             previous = time;
         }
     }
-    if (previous < 0.0 && yesterday) {
+    if (!std::isfinite(previous) && yesterday) {
         // The interval that started at Isha continues past midnight.
         for (int index = 0; index < kPrayerCount; ++index) {
             const double time = TimeAt(*yesterday, index);
             if (std::isfinite(time) && time > previous) previous = time;
         }
-        if (previous >= 0.0) previous -= 24.0;
-        else previous = localHours;
-    } else if (previous < 0.0) {
-        previous = localHours;
+        previous -= 24.0;
     }
+    if (!std::isfinite(previous)) previous = localHours;
     moment.spanMinutes = (nextTime - previous) * 60.0;
     if (moment.spanMinutes > 0.0) {
         moment.progress = static_cast<float>(

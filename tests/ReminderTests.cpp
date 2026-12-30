@@ -448,3 +448,40 @@ TEST_CASE("the same audio rules apply at start and during playback", "[reminders
     settings.enabled = false;
     CHECK_FALSE(settings.AllowsAudio(Prayer::Fajr, 6.0));
 }
+
+TEST_CASE("an early reminder can cross a daylight saving gap", "[reminders]") {
+    using namespace std::chrono;
+    const sys_days date = 2027y/March/28;
+    const auto shift = [=](sys_seconds utc) { return utc < date + hours{2} ? 0.0 : 1.0; };
+    const di::prayer::Day day{3.25, 6, 12, 15, 17, 19};
+    Settings alerts;
+    alerts.minutesBefore[0] = 30;
+    alerts.quiet = {true, 0, 120};
+    Schedule schedule;
+    schedule.SetDay(20270328, day, day, alerts, {date, 0, shift});
+    CHECK(schedule.NextDueAfter(1) == Approx(1.75));
+    auto early = schedule.Take(1.75);
+    REQUIRE(early.size() == 1);
+    CHECK(early.front().minutesUntilPrayer == 30);
+    CHECK(early.front().silent);
+    CHECK(early.front().prayerTime == Approx(3.25));
+    schedule.SetDay(20270328, day, day, alerts, {date, 1, shift});
+    const auto due = schedule.Take(3.25);
+    REQUIRE(due.size() == 1);
+    CHECK_FALSE(due.front().isBefore);
+    CHECK_FALSE(due.front().silent);
+}
+
+TEST_CASE("an alert in the second repeated hour cannot fire in the first", "[reminders]") {
+    using namespace std::chrono;
+    const sys_days date = 2027y/October/31;
+    const auto shift = [=](sys_seconds utc) { return utc < date + hours{2} ? 1.0 : 0.0; };
+    di::prayer::Day day{2.25, 6, 12, 15, 17, 19};
+    day.offsets.emplace().fill(0);
+    Schedule schedule;
+    schedule.SetDay(20271031, day, day, {}, {date, 1, shift});
+    CHECK(schedule.Take(2.25).empty());
+    schedule.SetDay(20271031, day, day, {}, {date, 0, shift});
+    REQUIRE(schedule.Take(2.25).size() == 1);
+    CHECK(schedule.Take(2.26).empty());
+}

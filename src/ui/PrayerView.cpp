@@ -34,16 +34,10 @@ std::wstring FastingText(const prayer::FastingInterval& span) {
 PrayerView BuildPrayerView(const prayer::Day& today, const prayer::Day& tomorrow,
                            const prayer::Settings& settings, double localHours,
                            const prayer::Day* yesterday, const prayer::LocalClock& clock) {
-    auto moment = prayer::At(today, tomorrow, localHours, yesterday);
-    if (clock.zone && std::isfinite(moment.minutesToNext)) {
-        const double end = localHours + moment.minutesToNext / 60;
-        const double finish = clock.ElapsedHour(end);
-        const double start = clock.ElapsedHour(end - moment.spanMinutes / 60);
-        if (start <= localHours && finish > localHours) {
-            moment.minutesToNext += (finish - end) * 60;
-            moment.progress = static_cast<float>((localHours - start) / (finish - start));
-        }
-    }
+    const auto relative = clock.ElapsedDay(today);
+    const auto previous = yesterday ? clock.ElapsedDay(*yesterday, -1) : prayer::Day{};
+    const auto moment = prayer::At(relative, clock.ElapsedDay(tomorrow, 1), localHours,
+                                   yesterday ? &previous : nullptr);
 
     PrayerView view;
     view.arabicName = prayer::ArabicName(moment.next);
@@ -66,7 +60,7 @@ PrayerView BuildPrayerView(const prayer::Day& today, const prayer::Day& tomorrow
         row.name = prayer::Name(prayer);
         row.time = prayer::FormatTime(time);
         row.isNext = !moment.nextIsTomorrow && index == static_cast<int>(moment.next);
-        row.isPast = std::isfinite(time) && time <= localHours;
+        row.isPast = std::isfinite(time) && prayer::TimeOf(relative, prayer) <= localHours;
         view.rows.push_back(std::move(row));
     }
 

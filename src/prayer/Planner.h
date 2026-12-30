@@ -22,6 +22,7 @@ struct LocalClock {
     double currentOffset = 0;
     ZoneOffset zone;
     double ElapsedHour(double wallHour) const;
+    Day ElapsedDay(const Day& day, int dayOffset = 0) const;
 };
 
 struct FastingInterval {

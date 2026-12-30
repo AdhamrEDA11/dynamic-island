@@ -235,3 +235,32 @@ TEST_CASE("pill progress continues overnight through the first prayer", "[schedu
     CHECK(morning.progress == Approx(0.9f));
     CHECK(morning.minutesToNext == Approx(60.0));
 }
+
+TEST_CASE("a corrected Isha belongs to the civil date on which it occurs", "[week]") {
+    using namespace std::chrono;
+    const sys_days date = 2026y/May/11;
+    prayer::Settings settings;
+    settings.coordinates = {50.8503, 4.3517}; // Brussels
+    const auto previous = prayer::ComputeDay(2026, 5, 10, settings);
+    REQUIRE(previous.isha > 23.5);
+    const auto week = prayer::PlanWeek(date, settings, {0, 0, 0, 0, 0, 30}, {});
+    CHECK(week.days.front().isha == Approx(previous.isha + 0.5 - 24));
+    CHECK(prayer::Calendar(week, date).find("DTSTART:20260511T002000") != std::string::npos);
+}
+
+TEST_CASE("a correction across a spring clock change cannot land in the missing hour", "[week]") {
+    using namespace std::chrono;
+    const sys_days date = 2027y/March/28;
+    const auto raw = prayer::ComputeDay(2027, 3, 28, {});
+    const auto transition = date + seconds{std::llround((raw.fajr - 2.0) * 3600)} + minutes{10};
+    const auto adjusted = prayer::LocalDay(date, {}, {20}, [=](sys_seconds utc) {
+        return utc < transition ? 2.0 : 3.0;
+    });
+    CHECK(adjusted.fajr == Approx(raw.fajr + 1.0 + 20.0 / 60));
+}
+
+TEST_CASE("the skyline uses the previous day's dusk across midnight", "[home]") {
+    const prayer::Day d{5, 6, 12, 15, 23.75, 1};
+    CHECK(ui::SkyFor(d, 0.1) == ui::Sky::Sunset);
+    CHECK(ui::SkyFor(d, 1.1) == ui::Sky::Night);
+}

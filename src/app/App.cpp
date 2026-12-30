@@ -1625,7 +1625,8 @@ void App::RefreshPrayerTimes() {
         RenderFrame();
     }
 
-    reminders_.SetDay(prayerDayKey_, prayerToday_, prayerTomorrow_, reminderSettings_);
+    reminders_.SetDay(prayerDayKey_, prayerToday_, prayerTomorrow_, reminderSettings_,
+                      {today_, prayerSettings_.utcOffsetHours, zoneOffset_});
     ArmClock();
 
     Log::Info("prayer times for " + std::to_string(now.wYear) + "-" +
@@ -1647,7 +1648,8 @@ void App::ApplyReminderSettings() {
 
     // The schedule holds its own copy, so a change from the tray menu applies at
     // once rather than at the next midnight.
-    reminders_.SetDay(prayerDayKey_, prayerToday_, prayerTomorrow_, reminderSettings_);
+    reminders_.SetDay(prayerDayKey_, prayerToday_, prayerTomorrow_, reminderSettings_,
+                      {today_, prayerSettings_.utcOffsetHours, zoneOffset_});
     ArmClock();
     if (playingReminder_) {
         CheckAudio();

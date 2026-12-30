@@ -4,8 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "prayer/PrayerSchedule.h"
-#include "prayer/PrayerTimes.h"
+#include "prayer/Planner.h"
 
 namespace di::notify {
 
@@ -76,7 +75,7 @@ public:
     // Starts a new day. The fired record is kept per day, so yesterday's Fajr
     // cannot block today's.
     void SetDay(int dayKey, const prayer::Day& today, const prayer::Day& tomorrow,
-                const Settings& settings);
+                const Settings& settings, const prayer::LocalClock& clock = {});
 
     // Every reminder due at `localHours` that has not fired yet, marked as fired.
     std::vector<Event> Take(double localHours);
@@ -99,6 +98,7 @@ private:
     // early reminders, without wrapping their times onto the wrong date.
     struct ScheduledDay {
         prayer::Day times;
+        prayer::Day elapsed;
         std::array<std::array<bool, 2>, prayer::kPrayerCount> fired{};
     };
     double MomentFor(std::size_t day, std::size_t index, bool isBefore) const;
