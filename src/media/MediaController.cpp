@@ -124,7 +124,7 @@ CommandResult MediaController::Seek(double positionSeconds) {
     if (session == nullptr) {
         return CommandResult::SessionGone;
     }
-    if (!session->timeline.Seekable()) {
+    if (!session->timeline.Seekable() || !std::isfinite(positionSeconds)) {
         // No timeline means no seeking, and the panel does not offer it either.
         return CommandResult::Unsupported;
     }
@@ -133,7 +133,8 @@ CommandResult MediaController::Seek(double positionSeconds) {
     }
 
     const std::string sessionId = session->id;
-    const CommandResult result = source_.Seek(sessionId, positionSeconds);
+    const CommandResult result = source_.Seek(
+        sessionId, std::clamp(positionSeconds, 0.0, session->timeline.durationSeconds));
     if (result == CommandResult::SessionGone) {
         store_.Remove(sessionId);
         LoadSelectedArtwork();
@@ -151,7 +152,7 @@ CommandResult MediaController::SeekFraction(float fraction) {
     if (session == nullptr) {
         return CommandResult::SessionGone;
     }
-    if (!session->timeline.Seekable()) {
+    if (!session->timeline.Seekable() || !std::isfinite(fraction)) {
         return CommandResult::Unsupported;
     }
 

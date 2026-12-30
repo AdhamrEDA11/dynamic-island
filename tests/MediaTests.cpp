@@ -11,6 +11,7 @@
 #include <catch2/catch.hpp>
 
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -161,6 +162,37 @@ TEST_CASE("a session that reports no timeline offers no seek", "[media]") {
     CHECK(controller.SeekFraction(0.25f) == CommandResult::Done);
     REQUIRE(source.Seeks().size() == 1);
     CHECK(source.Seeks().front().positionSeconds == Approx(25.0));
+    CHECK(controller.SeekFraction(std::numeric_limits<float>::quiet_NaN()) == CommandResult::Unsupported);
+    CHECK(controller.Seek(std::numeric_limits<double>::infinity()) == CommandResult::Unsupported);
+    CHECK(source.Seeks().size() == 1);
+    CHECK(controller.Seek(220) == CommandResult::Done);
+    CHECK(source.Seeks().back().positionSeconds == Approx(100));
+}
+
+TEST_CASE("seek requests preserve the player's timeline origin and transport controls", "[media]") {
+    constexpr std::int64_t second = 10'000'000;
+    const auto clip = Timeline::FromTicks(80 * second, 100 * second, 85 * second, true);
+    CHECK(clip.Progress() == Approx(0.25));
+    CHECK(clip.SeekTicks(10.5) == 90 * second + second / 2);
+    CHECK(clip.SeekTicks(-1) == 80 * second);
+    CHECK(clip.SeekTicks(45) == 100 * second);
+    CHECK_FALSE(clip.SeekTicks(std::numeric_limits<double>::quiet_NaN()));
+    const auto live = Timeline::FromTicks(-second, second, 5 * second, false);
+    CHECK(live.positionSeconds == 2);
+    CHECK_FALSE(live.Seekable());
+    CHECK_FALSE(live.SeekTicks(0));
+    CHECK(Timeline::FromTicks(-second, second, 0, true).SeekTicks(0.25) == -7'500'000);
+}
+
+TEST_CASE("malformed player timelines are safe to display and scrub", "[media]") {
+    using Ticks = std::numeric_limits<std::int64_t>;
+    CHECK_FALSE(Timeline::FromTicks(Ticks::min(), Ticks::max(), 1, true).Seekable());
+    CHECK_FALSE(Timeline::FromTicks(0, Ticks::max(), 1, true).Seekable());
+    CHECK_FALSE(Timeline::FromTicks(1, 0, 0, true).Seekable());
+    const Timeline invalid{true, std::numeric_limits<double>::quiet_NaN(), 12};
+    CHECK_FALSE(invalid.Seekable());
+    CHECK(invalid.Progress() == 0);
+    CHECK(di::media::FormatDuration(std::numeric_limits<double>::max()) == L"--:--");
 }
 
 TEST_CASE("a session that closes mid-update is dropped instead of breaking the panel", "[media]") {

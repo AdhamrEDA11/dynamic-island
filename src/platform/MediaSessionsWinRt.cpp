@@ -30,18 +30,6 @@ namespace winrt_streams = winrt::Windows::Storage::Streams;
 using Session = winrt_control::GlobalSystemMediaTransportControlsSession;
 using Manager = winrt_control::GlobalSystemMediaTransportControlsSessionManager;
 
-// WinRT time is in 100-nanosecond ticks.
-constexpr double kTicksPerSecond = 10'000'000.0;
-
-double ToSeconds(winrt::Windows::Foundation::TimeSpan span) {
-    return static_cast<double>(span.count()) / kTicksPerSecond;
-}
-
-winrt::Windows::Foundation::TimeSpan ToTicks(double seconds) {
-    return winrt::Windows::Foundation::TimeSpan{
-        static_cast<int64_t>(seconds * kTicksPerSecond)};
-}
-
 media::PlaybackState ToPlaybackState(winrt_control::GlobalSystemMediaTransportControlsSessionPlaybackStatus status) {
     using Status = winrt_control::GlobalSystemMediaTransportControlsSessionPlaybackStatus;
     switch (status) {
@@ -270,14 +258,13 @@ winrt::fire_and_forget RunCommandOnPool(std::shared_ptr<Shared> shared, Session 
 }
 
 winrt::fire_and_forget RunSeekOnPool(std::shared_ptr<Shared> shared, Session session,
-                                    double positionSeconds) {
+                                    std::int64_t positionTicks) {
     try {
         co_await winrt::resume_background();
         if (shared->stopping) {
             co_return;
         }
-        co_await session.TryChangePlaybackPositionAsync(
-            static_cast<int64_t>(ToTicks(positionSeconds).count()));
+        co_await session.TryChangePlaybackPositionAsync(positionTicks);
     } catch (const winrt::hresult_error& error) {
         Log::Debug("a seek failed: " + winrt::to_string(error.message()));
         shared->Notify();
@@ -528,14 +515,11 @@ void WinRtMediaSource::Impl::ReadPlayback(const std::string& id, const Session& 
         }
 
         const auto properties = session.GetTimelineProperties();
-        if (properties != nullptr) {
-            const double duration =
-                ToSeconds(properties.EndTime() - properties.StartTime());
-            const double position =
-                ToSeconds(properties.Position() - properties.StartTime());
-            timeline.present = duration > 0.0;
-            timeline.durationSeconds = duration;
-            timeline.positionSeconds = std::max(0.0, position);
+        if (properties != nullptr && info != nullptr) {
+            const auto controls = info.Controls();
+            timeline = media::Timeline::FromTicks(properties.StartTime().count(),
+                properties.EndTime().count(), properties.Position().count(),
+                controls != nullptr && controls.IsPlaybackPositionEnabled());
         }
     } catch (...) {
         // A session that closed while being read keeps whatever it last reported.
@@ -595,6 +579,7 @@ media::CommandResult WinRtMediaSource::Send(const std::string& sessionId, media:
 
 media::CommandResult WinRtMediaSource::Seek(const std::string& sessionId, double positionSeconds) {
     Session session{nullptr};
+    std::int64_t ticks{};
     {
         std::lock_guard<std::mutex> lock(impl_->shared_->mutex);
         const auto handle = impl_->shared_->handles.find(sessionId);
@@ -602,13 +587,16 @@ media::CommandResult WinRtMediaSource::Seek(const std::string& sessionId, double
             return media::CommandResult::SessionGone;
         }
         const auto state = impl_->shared_->sessions.find(sessionId);
-        if (state == impl_->shared_->sessions.end() || !state->second.timeline.Seekable()) {
+        if (state == impl_->shared_->sessions.end()) {
             return media::CommandResult::Unsupported;
         }
+        const auto target = state->second.timeline.SeekTicks(positionSeconds);
+        if (!target) return media::CommandResult::Unsupported;
+        ticks = *target;
         session = handle->second.session;
     }
 
-    RunSeekOnPool(impl_->shared_, session, positionSeconds);
+    RunSeekOnPool(impl_->shared_, session, ticks);
     return media::CommandResult::Done;
 }
 

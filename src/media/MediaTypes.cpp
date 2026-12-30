@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cwchar>
 #include <iterator>
+#include <limits>
 
 namespace di::media {
 namespace {
@@ -12,8 +13,30 @@ namespace {
 // as "754:12".
 constexpr double kSecondsPerHour = 3600.0;
 constexpr double kSecondsPerMinute = 60.0;
+constexpr double kTicksPerSecond = 10'000'000.0;
+constexpr auto kMaxTicks = std::numeric_limits<std::int64_t>::max();
 
 }  // namespace
+
+Timeline Timeline::FromTicks(std::int64_t start, std::int64_t end, std::int64_t position,
+                             bool enabled) {
+    // Check for invalid or sentinel ranges before doing signed subtraction.
+    if (end <= start || (start < 0 && end > kMaxTicks + start)) return {};
+    return {true, static_cast<double>(std::clamp(position, start, end) - start) / kTicksPerSecond,
+            static_cast<double>(end - start) / kTicksPerSecond, start, enabled};
+}
+
+bool Timeline::Seekable() const {
+    return present && positionEnabled && std::isfinite(positionSeconds) && durationSeconds > 0 &&
+           durationSeconds * kTicksPerSecond < static_cast<double>(kMaxTicks);
+}
+
+std::optional<std::int64_t> Timeline::SeekTicks(double seconds) const {
+    if (!Seekable() || !std::isfinite(seconds)) return std::nullopt;
+    const auto delta = std::llround(std::clamp(seconds, 0.0, durationSeconds) * kTicksPerSecond);
+    if (startTicks > kMaxTicks - delta) return std::nullopt;
+    return startTicks + delta;
+}
 
 float Timeline::Progress() const {
     if (!Seekable() || positionSeconds <= 0.0) {
@@ -24,7 +47,7 @@ float Timeline::Progress() const {
 }
 
 std::wstring FormatDuration(double seconds) {
-    if (!std::isfinite(seconds) || seconds < 0.0) {
+    if (!std::isfinite(seconds) || seconds < 0.0 || seconds >= static_cast<double>(kMaxTicks)) {
         return L"--:--";
     }
 
