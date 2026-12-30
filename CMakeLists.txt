@@ -57,6 +57,8 @@ add_library(dynamic_island_core STATIC
     src/notify/SoundFiles.cpp
     src/notify/Toast.cpp
     src/prayer/PrayerSchedule.cpp
+    src/prayer/Planner.cpp
+    src/prayer/Places.cpp
     src/prayer/PrayerTimes.cpp
     src/prayer/Solar.cpp
     src/ui/Animation.cpp
@@ -68,6 +70,7 @@ add_library(dynamic_island_core STATIC
     src/ui/SettingsModel.cpp
     src/ui/SettingsView.cpp
     src/ui/PrayerView.cpp
+    src/ui/DailyView.cpp
     src/ui/Renderer.cpp
     src/ui/Surface.cpp
     src/ui/Theme.cpp

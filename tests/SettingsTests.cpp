@@ -399,3 +399,20 @@ TEST_CASE("portable voice keys and custom files survive a settings round trip", 
     REQUIRE(saved.status == di::config::LoadStatus::Loaded);
     CHECK(saved.settings == settings);
 }
+
+TEST_CASE("existing preferences upgrade to dashboard controls and keep clock corrections", "[settings]") {
+    TempDir dir;
+    auto path = dir.file("config.json");
+    WriteAll(path, R"({"schemaVersion":6,"prayer":{"corrections":[-99,0,1,2,3,99]}})");
+    auto settings = di::config::Load(path).settings;
+    CHECK_FALSE(settings.window.globalShortcut);
+    CHECK_FALSE(settings.window.classicPanel);
+    CHECK(settings.prayer.corrections.front() == -30);
+    CHECK(settings.prayer.corrections.back() == 30);
+    settings.prayer.recentCities = {"Riyadh", "London", "Cairo"};
+    settings.window.classicPanel = true;
+    settings.window.reduceMotion = true;
+    settings.window.globalShortcut = true;
+    REQUIRE(di::config::Save(settings, path));
+    CHECK(di::config::Load(path).settings == settings);
+}

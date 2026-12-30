@@ -30,6 +30,9 @@ struct WindowSettings {
     int expandedHeight = 344;
     bool alwaysOnTop = true;
     WindowPosition position{};
+    bool classicPanel = false;
+    bool reduceMotion = false;
+    bool globalShortcut = false;
 
     bool operator==(const WindowSettings&) const = default;
 };
@@ -53,6 +56,8 @@ struct PrayerSettings {
                                                 // "one_seventh", "angle_based"
     double latitude = 30.0444;                  // Cairo, until the user says otherwise
     double longitude = 31.2357;
+    std::array<int, 6> corrections{};
+    std::array<std::string, 3> recentCities{};
 
     bool operator==(const PrayerSettings&) const = default;
 };

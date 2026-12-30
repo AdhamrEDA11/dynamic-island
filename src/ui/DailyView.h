@@ -1,0 +1,68 @@
+#pragma once
+
+#include "ui/PanelLayout.h"
+#include "prayer/Places.h"
+#include "prayer/Planner.h"
+
+namespace di::ui {
+
+enum class Tool { None, Cities, Week, Qibla };
+enum class Sky { Dawn, Day, Sunset, Night };
+enum class Action {
+    None, Location, Quiet, Settings, Week, Prayer, Qibla, Demos, Pin, Palette,
+    Back, Earlier, Today, Later, Copy, Export, City, Map, Clear, Up, Down
+};
+struct Target {
+    Action action = Action::None;
+    int index = 0;
+    bool operator==(const Target&) const = default;
+};
+
+struct DailyView {
+    Sky sky = Sky::Day;
+    std::wstring place;
+    std::wstring date;
+    std::wstring audio;
+    bool pinned = false;
+    bool muted = false;
+    bool calling = false;
+    Target hover;
+};
+
+struct ToolView {
+    Tool page = Tool::None;
+    std::wstring status;
+    std::wstring query;
+    std::vector<const prayer::City*> cities;
+    int selected = 0;
+    int scroll = 0;
+    prayer::Coordinates place;
+    prayer::Week week;
+    int weekOffset = 0;
+    std::wstring method;
+};
+
+struct HomeLayout {
+    Rect scene, location, quiet, settings, date, week;
+    std::array<Rect, prayer::kPrayerCount> times;
+    Rect qibla, demos, pin, palette;
+    PanelLayout media;
+};
+struct ToolLayout {
+    Rect back, title, subheading, previous, next, centre, primary, secondary, search, clear;
+    Rect list;
+    int count = 0;
+    float rowHeight = 0;
+    Rect Row(int i) const;
+};
+
+Sky SkyFor(const prayer::Day& day, double now);
+std::wstring PlaceName(prayer::Coordinates place);
+float HomeHeight(bool hasSession, bool timeline, bool multiple);
+HomeLayout HomePositions(const IslandLayout& island, const MediaView& media);
+Target HomeHit(const HomeLayout& layout, Point point);
+ToolLayout ToolPositions(Rect window, Tool page);
+Target ToolHit(const ToolLayout& layout, const ToolView& tool, Point point);
+void MoveCity(ToolView& view, int delta, int pageSize);
+
+}  // namespace di::ui

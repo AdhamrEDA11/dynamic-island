@@ -86,10 +86,17 @@ void SettingsModel::BuildRows() {
     line("asr", RowKind::Choice, Tab::Prayer, {"standard", "hanafi"});
     line("highLatitude", RowKind::Choice, Tab::Prayer,
          {"none", "middle_of_the_night", "one_seventh", "angle_based"});
+    line("cities", RowKind::Action, Tab::Prayer);
+    line("week", RowKind::Action, Tab::Prayer);
+    line("qibla", RowKind::Action, Tab::Prayer);
     line("latitude", RowKind::Number, Tab::Prayer);
     line("longitude", RowKind::Number, Tab::Prayer);
     // The same place, picked on a map instead of typed in: the numbers stay, for
     // fine tuning what a click can only get close to.
+    for (int index = 0; index < 6; ++index) {
+        line(("adjust" + std::to_string(index)).c_str(), RowKind::Number, Tab::Prayer);
+    }
+    line("resetOffsets", RowKind::Action, Tab::Prayer);
     line("pickOnMap", RowKind::Action, Tab::Prayer);
 
     line("adhanEnabled", RowKind::Toggle, Tab::Adhan);
@@ -124,6 +131,9 @@ void SettingsModel::BuildRows() {
 
     line("startWithWindows", RowKind::Toggle, Tab::App);
     line("alwaysOnTop", RowKind::Toggle, Tab::App);
+    line("classicPanel", RowKind::Toggle, Tab::App);
+    line("reduceMotion", RowKind::Toggle, Tab::App);
+    line("globalShortcut", RowKind::Toggle, Tab::App);
     line("resetPosition", RowKind::Action, Tab::App);
 }
 
@@ -155,6 +165,15 @@ void SettingsModel::SyncValues() {
             row.value = FormatNumber(settings_.prayer.latitude, 2);
         } else if (row.id == "longitude") {
             row.value = FormatNumber(settings_.prayer.longitude, 2);
+        } else if (row.id.starts_with("adjust")) {
+            row.number = settings_.prayer.corrections[static_cast<std::size_t>(row.id.back() - '0')];
+            row.value = std::to_string(row.number);
+        } else if (row.id == "classicPanel") {
+            row.value = settings_.window.classicPanel ? "on" : "off";
+        } else if (row.id == "reduceMotion") {
+            row.value = settings_.window.reduceMotion ? "on" : "off";
+        } else if (row.id == "globalShortcut") {
+            row.value = settings_.window.globalShortcut ? "on" : "off";
         } else if (row.id == "adhanEnabled") {
             row.value = settings_.adhan.enabled ? "on" : "off";
         } else if (row.kind == RowKind::Prayer && row.id.rfind("prayer", 0) == 0) {
@@ -231,7 +250,12 @@ std::wstring SettingsModel::DisplayFor(const Row& row) const {
         }
         return L"None";
     }
-    if (row.id == "resetPosition") {
+    if (row.id.starts_with("adjust")) {
+        return (row.number > 0 ? L"+" : L"") + std::to_wstring(row.number) + L" min";
+    }
+    if (row.id == "cities") return L"Search";
+    if (row.id == "week" || row.id == "qibla") return L"Open";
+    if (row.id == "resetPosition" || row.id == "resetOffsets") {
         return L"Reset";
     }
     if (row.id == "testSound") {
@@ -425,6 +449,12 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
             settings_.adhan.quietHours = !settings_.adhan.quietHours;
         } else if (row.id == "startWithWindows") {
             settings_.startup.startWithWindows = !settings_.startup.startWithWindows;
+        } else if (row.id == "classicPanel") {
+            settings_.window.classicPanel = !settings_.window.classicPanel;
+        } else if (row.id == "reduceMotion") {
+            settings_.window.reduceMotion = !settings_.window.reduceMotion;
+        } else if (row.id == "globalShortcut") {
+            settings_.window.globalShortcut = !settings_.window.globalShortcut;
         } else if (row.id == "alwaysOnTop") {
             settings_.window.alwaysOnTop = !settings_.window.alwaysOnTop;
         } else {
@@ -434,7 +464,12 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
     }
 
     if (row.kind == RowKind::Number) {
-        if (row.id == "latitude") {
+        if (row.id.starts_with("adjust")) {
+            auto& minutes = settings_.prayer.corrections[static_cast<std::size_t>(row.id.back() - '0')];
+            const int next = std::clamp(minutes + delta, -30, 30);
+            if (next == minutes) return false;
+            minutes = next;
+        } else if (row.id == "latitude") {
             settings_.prayer.latitude =
                 std::clamp(settings_.prayer.latitude + kCoordinateStep * delta, -90.0, 90.0);
         } else if (row.id == "longitude") {

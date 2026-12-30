@@ -41,6 +41,9 @@ nlohmann::json ToJson(const Settings& settings) {
              {"expandedWidth", settings.window.expandedWidth},
              {"expandedHeight", settings.window.expandedHeight},
              {"alwaysOnTop", settings.window.alwaysOnTop},
+             {"classicPanel", settings.window.classicPanel},
+             {"reduceMotion", settings.window.reduceMotion},
+             {"globalShortcut", settings.window.globalShortcut},
              {"position",
               {
                   {"saved", settings.window.position.saved},
@@ -57,6 +60,8 @@ nlohmann::json ToJson(const Settings& settings) {
              {"highLatitude", settings.prayer.highLatitude},
              {"latitude", settings.prayer.latitude},
              {"longitude", settings.prayer.longitude},
+             {"corrections", settings.prayer.corrections},
+             {"recentCities", settings.prayer.recentCities},
          }},
         {"theme",
          {
@@ -138,6 +143,10 @@ Settings FromJson(const nlohmann::json& root) {
         ReadIfPresent(*window, "expandedHeight", settings.window.expandedHeight);
         ReadIfPresent(*window, "alwaysOnTop", settings.window.alwaysOnTop);
 
+        ReadIfPresent(*window, "classicPanel", settings.window.classicPanel);
+        ReadIfPresent(*window, "reduceMotion", settings.window.reduceMotion);
+        ReadIfPresent(*window, "globalShortcut", settings.window.globalShortcut);
+
         const auto position = window->find("position");
         if (position != window->end() && position->is_object()) {
             ReadIfPresent(*position, "saved", settings.window.position.saved);
@@ -159,6 +168,11 @@ Settings FromJson(const nlohmann::json& root) {
         ReadIfPresent(*prayer, "highLatitude", settings.prayer.highLatitude);
         ReadIfPresent(*prayer, "latitude", settings.prayer.latitude);
         ReadIfPresent(*prayer, "longitude", settings.prayer.longitude);
+        ReadIfPresent(*prayer, "corrections", settings.prayer.corrections);
+        ReadIfPresent(*prayer, "recentCities", settings.prayer.recentCities);
+        for (int& correction : settings.prayer.corrections) {
+            correction = std::clamp(correction, -30, 30);
+        }
         if (std::abs(settings.prayer.latitude) > 90.0) {
             settings.prayer.latitude = PrayerSettings{}.latitude;
         }
