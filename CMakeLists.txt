@@ -126,9 +126,15 @@ enable_language(RC)
 configure_file(src/app/Version.rc.in Version.rc @ONLY)
 add_executable(DynamicIsland WIN32
     src/app/main.cpp
+    src/app/DynamicIsland.manifest
     "${CMAKE_CURRENT_BINARY_DIR}/Version.rc"
 )
 target_link_libraries(DynamicIsland PRIVATE dynamic_island_core)
+if(MSVC)
+    # Only the playback worker needs the Media Foundation decoder stack.
+    target_link_libraries(DynamicIsland PRIVATE delayimp)
+    target_link_options(DynamicIsland PRIVATE /DELAYLOAD:MFPlat.DLL /DELAYLOAD:MFReadWrite.dll)
+endif()
 dynamic_island_set_warnings(DynamicIsland)
 
 # Keep optional recordings outside sounds/, which is scanned for automatic playback.

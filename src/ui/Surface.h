@@ -10,10 +10,8 @@ namespace di::ui {
 
 // The drawing surface of the island's layered window.
 //
-// Direct2D renders into a WIC bitmap, which is copied into a 32-bit DIB and
-// handed to UpdateLayeredWindow. A WIC bitmap target is the same kind of target
-// the preview tool uses, so the application and the preview images run
-// identical drawing code.
+// WIC and the 32-bit DIB share pixels so Direct2D draws straight into the
+// buffer passed to UpdateLayeredWindow.
 class LayeredSurface {
 public:
     LayeredSurface() = default;
@@ -22,7 +20,7 @@ public:
     LayeredSurface(const LayeredSurface&) = delete;
     LayeredSurface& operator=(const LayeredSurface&) = delete;
 
-    bool Initialize(ID2D1Factory* factory, IWICImagingFactory* imaging);
+    bool Initialize(ID2D1Factory* factory);
 
     // Rebuilds the bitmap when the pixel size or the DPI changed. Cheap and
     // idempotent when nothing changed, so it can be called every frame.
@@ -30,8 +28,7 @@ public:
 
     ID2D1RenderTarget* Target() const { return target_.Get(); }
 
-    // Copies the drawn pixels into the window's buffer and moves and resizes the
-    // window to match.
+    // Present the completed pixels and move and resize the window.
     bool Present(void* window, int x, int y);
 
     void Release();
@@ -46,7 +43,6 @@ public:
 private:
     void ReleaseSurface();
 
-    IWICImagingFactory* imaging_ = nullptr;
     ID2D1Factory* factory_ = nullptr;
 
     Com<IWICBitmap> bitmap_;

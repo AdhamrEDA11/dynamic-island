@@ -127,14 +127,7 @@ bool App::InitializeGraphics() {
         return false;
     }
 
-    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-                                IID_IWICImagingFactory,
-                                reinterpret_cast<void**>(imaging_.Put())))) {
-        Log::Error("the Windows Imaging Component could not be started");
-        return false;
-    }
-
-    if (!surface_.Initialize(renderer_.Factory(), imaging_.Get())) {
+    if (!surface_.Initialize(renderer_.Factory())) {
         Log::Error("the layered drawing surface could not be created");
         return false;
     }
@@ -195,8 +188,7 @@ bool App::Create() {
             PostMessageW(window_, kMediaMessage, 0, 0);
         }
     });
-    mediaSource_.Start();
-    mediaController_->Refresh();
+    // The pill and reminders have no media UI. Connect on first expansion.
     UpdatePanelSize();
     SetShortcut(settings_.window.globalShortcut, true);
 
@@ -804,7 +796,7 @@ void App::RenderFrame() {
             presentFailed_ = true;
         }
         surface_.Release();
-        surface_.Initialize(renderer_.Factory(), imaging_.Get());
+        surface_.Initialize(renderer_.Factory());
         return;
     }
 
@@ -1452,6 +1444,7 @@ void App::OnMediaChanged() {
 
 void App::StartMediaTimer() {
     if (mediaTimer_ == 0 && window_ != nullptr) {
+        mediaSource_.Start();  // idempotent, discovery happens on the worker
         mediaSource_.RequestPlaybackRefresh();
         mediaTimer_ = SetTimer(window_, kMediaTimerId, kMediaIntervalMs, nullptr);
     }

@@ -131,6 +131,8 @@ void Renderer::Release() {
     artwork_.clear();
     undecodable_.clear();
     imaging_.Reset();
+    land_.Reset();
+    landFine_.Reset();
 
     nextGlyph_.Reset();
     previousGlyph_.Reset();
@@ -414,6 +416,17 @@ bool Renderer::Draw(ID2D1RenderTarget* target, const Frame& frame) {
         return false;
     }
 
+    // A cached cover holds a reference to its render target. Release the old
+    // surface even if the next frame has no player or shows Settings.
+    if (!artwork_.empty() && (artwork_.begin()->second.target.Get() != target ||
+                             artwork_.begin()->first != frame.media.artworkKey)) {
+        artwork_.clear();
+    }
+    if (!frame.mapOpen) {
+        land_.Reset();
+        landFine_.Reset();
+    }
+
     // Grayscale antialiasing: ClearType assumes an opaque background, and every
     // pixel here is composited over whatever the user has on their desktop.
     target->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
@@ -433,7 +446,9 @@ bool Renderer::Draw(ID2D1RenderTarget* target, const Frame& frame) {
     Com<ID2D1Layer> layer;
     Com<ID2D1RoundedRectangleGeometry> mask;
     bool clipped = false;
-    if (SUCCEEDED(target->CreateLayer(layer.Put())) &&
+    // Settings and tools are inset and clip their scrolling rows themselves.
+    // Avoid allocating another window-sized pixel buffer for these tall pages.
+    if (!frame.settingsOpen && SUCCEEDED(target->CreateLayer(layer.Put())) &&
         SUCCEEDED(factory_->CreateRoundedRectangleGeometry(
             Rounded(frame.layout.shape, frame.layout.cornerRadius), mask.Put()))) {
         target->PushLayer(D2D1::LayerParameters(ToD2D(frame.layout.shape.Expanded(2.0f)),

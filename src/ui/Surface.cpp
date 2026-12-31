@@ -1,20 +1,19 @@
 #include "ui/Surface.h"
 
-#include <cstring>
+#include <limits>
 
 namespace di::ui {
 
 LayeredSurface::~LayeredSurface() { Release(); }
 
-bool LayeredSurface::Initialize(ID2D1Factory* factory, IWICImagingFactory* imaging) {
+bool LayeredSurface::Initialize(ID2D1Factory* factory) {
     Release();
 
-    if (factory == nullptr || imaging == nullptr) {
+    if (factory == nullptr) {
         return false;
     }
 
     factory_ = factory;
-    imaging_ = imaging;
     return true;
 }
 
@@ -65,12 +64,11 @@ bool LayeredSurface::ReadPixel(int x, int y, unsigned long* argb) const {
 
 void LayeredSurface::Release() {
     ReleaseSurface();
-    imaging_ = nullptr;
     factory_ = nullptr;
 }
 
 bool LayeredSurface::Resize(int pixelWidth, int pixelHeight, unsigned int dpi) {
-    if (imaging_ == nullptr || factory_ == nullptr) {
+    if (factory_ == nullptr) {
         return false;
     }
     if (pixelWidth < 1 || pixelHeight < 1) {
@@ -86,9 +84,31 @@ bool LayeredSurface::Resize(int pixelWidth, int pixelHeight, unsigned int dpi) {
 
     ReleaseSurface();
 
-    if (FAILED(imaging_->CreateBitmap(static_cast<UINT>(pixelWidth), static_cast<UINT>(pixelHeight),
-                                      GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad,
-                                      bitmap_.Put()))) {
+    // WIC and GDI map the same anonymous section. With a top-down DIB the
+    // two views have identical stride, BGRA byte order and premultiplied alpha.
+    // EndDraw completes before UpdateLayeredWindow reads the pixels.
+    const auto bytes = static_cast<unsigned long long>(pixelWidth) * pixelHeight * 4u;
+    if (bytes > std::numeric_limits<DWORD>::max()) return false;
+    HANDLE section = CreateFileMappingW(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE,
+                                        0, static_cast<DWORD>(bytes), nullptr);
+    if (!section) return false;
+
+    BITMAPINFO info{};
+    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth = pixelWidth;
+    info.bmiHeader.biHeight = -pixelHeight;
+    info.bmiHeader.biPlanes = 1;
+    info.bmiHeader.biBitCount = 32;
+    info.bmiHeader.biCompression = BI_RGB;
+
+    dib_ = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &dibBits_, section, 0);
+    const HRESULT result = WICCreateBitmapFromSectionEx(
+        static_cast<UINT>(pixelWidth), static_cast<UINT>(pixelHeight),
+        GUID_WICPixelFormat32bppPBGRA, section, static_cast<UINT>(pixelWidth) * 4u, 0,
+        WICSectionAccessLevelReadWrite, bitmap_.Put());
+    CloseHandle(section); // Both views keep the backing store alive.
+    if (FAILED(result) || !dib_ || !dibBits_) {
+        ReleaseSurface();
         return false;
     }
 
@@ -102,26 +122,11 @@ bool LayeredSurface::Resize(int pixelWidth, int pixelHeight, unsigned int dpi) {
         return false;
     }
 
-    BITMAPINFO info{};
-    info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    info.bmiHeader.biWidth = pixelWidth;
-    info.bmiHeader.biHeight = -pixelHeight;  // top-down, matching Direct2D's row order
-    info.bmiHeader.biPlanes = 1;
-    info.bmiHeader.biBitCount = 32;
-    info.bmiHeader.biCompression = BI_RGB;
-
-    dib_ = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &dibBits_, nullptr, 0);
-    if (dib_ == nullptr || dibBits_ == nullptr) {
-        ReleaseSurface();
-        return false;
-    }
-
     memoryDC_ = CreateCompatibleDC(nullptr);
-    if (memoryDC_ == nullptr) {
+    if (!memoryDC_ || !SelectObject(memoryDC_, dib_)) {
         ReleaseSurface();
         return false;
     }
-    SelectObject(memoryDC_, dib_);
 
     width_ = pixelWidth;
     height_ = pixelHeight;
@@ -133,33 +138,6 @@ bool LayeredSurface::Present(void* window, int x, int y) {
     if (window == nullptr || !bitmap_ || memoryDC_ == nullptr || dibBits_ == nullptr) {
         return false;
     }
-
-    // Copy the rendered pixels out of the WIC bitmap. Direct2D has finished
-    // drawing by the time this runs, so the bitmap can be read.
-    WICRect area{0, 0, width_, height_};
-    Com<IWICBitmapLock> lock;
-    if (FAILED(bitmap_->Lock(&area, WICBitmapLockRead, lock.Put()))) {
-        return false;
-    }
-
-    UINT bufferSize = 0;
-    BYTE* pixels = nullptr;
-    UINT stride = 0;
-    if (FAILED(lock->GetDataPointer(&bufferSize, &pixels)) || FAILED(lock->GetStride(&stride))) {
-        return false;
-    }
-
-    const size_t rowBytes = static_cast<size_t>(width_) * 4u;
-    auto* destination = static_cast<BYTE*>(dibBits_);
-    if (stride == rowBytes) {
-        std::memcpy(destination, pixels, rowBytes * static_cast<size_t>(height_));
-    } else {
-        for (int row = 0; row < height_; ++row) {
-            std::memcpy(destination + static_cast<size_t>(row) * rowBytes,
-                        pixels + static_cast<size_t>(row) * stride, rowBytes);
-        }
-    }
-    lock.Reset();
 
     HDC screen = GetDC(nullptr);
     if (screen == nullptr) {

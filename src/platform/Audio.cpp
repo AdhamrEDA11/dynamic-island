@@ -115,7 +115,11 @@ void AdhanPlayer::Run(const std::filesystem::path& path) {
     const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     const bool uninitCom = SUCCEEDED(com);
 
-    if (FAILED(MFStartup(MF_VERSION))) {
+    // Resolve the optional Windows media components from System32 before
+    // calling a delay-loaded import. N editions can lack the Media Feature Pack.
+    static const HMODULE platform = LoadLibraryExW(L"mfplat.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    static const HMODULE readers = LoadLibraryExW(L"mfreadwrite.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!platform || !readers || FAILED(MFStartup(MF_VERSION, MFSTARTUP_LITE))) {
         error_ = "the media foundation could not start";
         if (uninitCom) {
             CoUninitialize();

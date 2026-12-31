@@ -199,7 +199,6 @@ private:
 
     ui::Renderer renderer_;
     ui::LayeredSurface surface_;
-    Com<IWICImagingFactory> imaging_;
     ui::Theme theme_;
     ui::Metrics metrics_;
 
