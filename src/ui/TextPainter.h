@@ -24,6 +24,7 @@ class TextPainter {
     TextPainter& operator=(const TextPainter&) = delete;
 
     bool Prepare(Raster* target);
+    void Reset();
     float Width(std::wstring_view text, TextStyle style, bool rtl = false);
     void Draw(Raster* target, std::wstring_view text, TextStyle style, Rect area, Brush* brush,
               bool rtl = false);
@@ -31,8 +32,6 @@ class TextPainter {
   private:
     bool SetFont(TextStyle style);
     bool EnsureMask(int width, int height);
-    void Reset();
-
     struct Font {
         int size = 0, weight = 0;
         HFONT handle = nullptr;
@@ -43,6 +42,7 @@ class TextPainter {
     std::uint32_t* pixels_ = nullptr;
     int stride_ = 0, rows_ = 0;
     float scale_ = 1;
+    int samples_ = 2;
 };
 
 } // namespace di::ui

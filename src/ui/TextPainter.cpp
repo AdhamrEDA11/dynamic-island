@@ -7,8 +7,7 @@
 namespace di::ui {
 namespace {
 // Resolve half-DIP type sizes without ClearType colour fringes on translucent
-// surfaces. We turn four coverage samples into one premultiplied output pixel.
-constexpr int kSamples = 2;
+// surfaces. At 192 DPI the native grayscale mask already has that precision.
 constexpr UINT kFlags = DT_SINGLELINE | DT_NOPREFIX;
 } // namespace
 
@@ -37,6 +36,7 @@ bool TextPainter::Prepare(Raster* target) {
         return true;
     Reset();
     scale_ = target->Scale();
+    samples_ = scale_ >= 2 ? 1 : 2;
     dc_ = CreateCompatibleDC(nullptr);
     if (!dc_ || scale_ <= 0)
         return false;
@@ -46,7 +46,7 @@ bool TextPainter::Prepare(Raster* target) {
 }
 
 bool TextPainter::SetFont(TextStyle style) {
-    const int size = std::max(1, static_cast<int>(std::lround(style.size * scale_ * kSamples)));
+    const int size = std::max(1, static_cast<int>(std::lround(style.size * scale_ * samples_)));
     for (auto& font : fonts_) {
         if (!font.handle) {
             font = {size, style.weight,
@@ -68,7 +68,7 @@ float TextPainter::Width(std::wstring_view text, TextStyle style, bool rtl) {
     RECT rect{};
     DrawTextW(dc_, text.data(), static_cast<int>(text.size()), &rect,
               kFlags | DT_CALCRECT | (rtl ? DT_RTLREADING : 0));
-    return static_cast<float>(rect.right - rect.left) / (scale_ * kSamples) + 1;
+    return static_cast<float>(rect.right - rect.left) / (scale_ * samples_) + 1;
 }
 
 bool TextPainter::EnsureMask(int width, int height) {
@@ -108,11 +108,11 @@ void TextPainter::Draw(Raster* target, std::wstring_view text, TextStyle style, 
     const int width = px(area.right) - px(area.left);
     const int height = std::min(px(area.bottom) - px(area.top), px(style.size * 1.65f));
     if (width < 1 || height < 1 || width > 4096 || height > 512 || tint.a <= 0 ||
-        !EnsureMask(width * kSamples, height * kSamples))
+        !EnsureMask(width * samples_, height * samples_))
         return;
     const int top =
         (style.alignment & DT_VCENTER) ? (px(area.top) + px(area.bottom) - height) / 2 : px(area.top);
-    RECT rect{0, 0, width * kSamples, height * kSamples};
+    RECT rect{0, 0, width * samples_, height * samples_};
     for (int y = 0; y < rect.bottom; ++y) {
         std::memset(pixels_ + y * stride_, 0, rect.right * sizeof(DWORD));
     }
@@ -120,19 +120,21 @@ void TextPainter::Draw(Raster* target, std::wstring_view text, TextStyle style, 
               kFlags | style.alignment | DT_END_ELLIPSIS | (rtl ? DT_RTLREADING : 0));
     GdiFlush();
 
-    // Downsample in place. Every output row precedes the next pair of input
-    // rows. The mask has equal colour channels, so one byte is enough.
+    // Downsample and tint in place. Output never overtakes unread input.
+    // The mask has equal colour channels, so one byte is enough.
     const auto byte = [](float c) {
         return static_cast<unsigned>(std::clamp(c, 0.f, 1.f) * 255 + .5f);
     };
     const unsigned r = byte(tint.r), g = byte(tint.g), b = byte(tint.b), opacity = byte(tint.a);
+    const unsigned divisor = samples_ == 2 ? 1020u : 255u;
     for (int y = 0; y < height; ++y) {
-        const auto* row = pixels_ + y * kSamples * stride_;
+        const auto* row = pixels_ + y * samples_ * stride_;
         for (int x = 0; x < width; ++x) {
-            const auto* p = row + x * kSamples;
-            const auto sum =
-                (p[0] & 255) + (p[1] & 255) + (p[stride_] & 255) + (p[stride_ + 1] & 255);
-            const auto a = (sum * opacity + 510) / 1020;
+            const auto* p = row + x * samples_;
+            auto sum = p[0] & 255u;
+            if (samples_ == 2)
+                sum += (p[1] & 255) + (p[stride_] & 255) + (p[stride_ + 1] & 255);
+            const auto a = (sum * opacity + divisor / 2) / divisor;
             pixels_[y * width + x] =
                 (a << 24) | ((a * r / 255) << 16) | ((a * g / 255) << 8) | (a * b / 255);
         }

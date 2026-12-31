@@ -77,6 +77,7 @@ public:
     void SetArtworkFailureHandler(ArtworkFailureHandler handler);
 
     bool Draw(Raster* target, const Frame& frame);
+    void ReleaseIdleResources() { labels_.Reset(); }
 
 private:
     void DrawDashboard(Raster* target, Brush* brush, const Frame& frame);

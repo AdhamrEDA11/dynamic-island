@@ -133,21 +133,36 @@ void Raster::Shape(Rect rect, float rx, float ry, Color first, Color last, float
     rx = std::min(rx * scale_ + half, r.Width() * .5f);
     ry = std::min(ry * scale_ + half, r.Height() * .5f);
     const int bottom = std::min(height_, Ceil(r.bottom));
-    for (int y = std::max(0, Floor(r.top)); y < bottom; ++y) {
+    const int start = std::max(0, Floor(r.top));
+    if (horizontal) {
+        // The dashboard fades span many rows. Compute each column once in
+        // small stack blocks, independent of monitor resolution.
+        constexpr int block = 256;
+        Pixel colors[block];
+        const int end = std::min(width_, Floor(r.right));
+        for (int base = std::max(0, Ceil(r.left)); base < end; base += block) {
+            const int limit = std::min(end, base + block);
+            for (int x = base; x < limit; ++x) {
+                const float f = (static_cast<float>(x) + .5f - r.left) / r.Width();
+                colors[x - base] = Pack(Mix(first, last, f));
+            }
+            for (int y = start; y < bottom; ++y) {
+                const auto clip = Clip(y);
+                const float dx = Inset(r, rx, ry, static_cast<float>(y) + .5f);
+                const int left = std::max(base, Ceil(std::max(r.left + dx, clip.left)));
+                const int right = std::min(limit, Floor(std::min(r.right - dx, clip.right)));
+                auto* row = data_ + y * stride_;
+                for (int x = left; x < right; ++x)
+                    row[x] = Over(row[x], colors[x - base]);
+            }
+        }
+        return;
+    }
+    for (int y = start; y < bottom; ++y) {
         const float top = static_cast<float>(y), cy = top + .5f;
         const float dx = Inset(r, rx, ry, cy);
         const float left = r.left + dx, right = r.right - dx;
         const float coverage = std::min(top + 1, r.bottom) - std::max(top, r.top);
-        if (horizontal) {
-            const auto clip = Clip(y);
-            const int end = Floor(std::min(right, clip.right));
-            for (int x = Ceil(std::max(left, clip.left)); x < end; ++x) {
-                const float f = Clamp01((static_cast<float>(x) + .5f - left) / r.Width());
-                Pixel& dst = data_[y * stride_ + x];
-                dst = Over(dst, Pack(Mix(first, last, f)));
-            }
-            continue;
-        }
         const Pixel ink = Fade(Pack(Mix(first, last, Clamp01((cy - r.top) / r.Height()))), coverage);
         if (half <= 0 || inner.Width() <= 0 || cy < inner.top || cy >= inner.bottom) {
             Paint(y, left, right, ink);
@@ -210,7 +225,7 @@ void Raster::Surface(Rect rect, float radius, const Theme& theme, bool hovered) 
             std::abs(static_cast<float>(y) + .5f - r.CenterY() - 3 * scale_) - r.Height() * .5f + rad;
         const int end = std::min(width_, Ceil(r.right + spread));
         for (int x = std::max(0, Floor(r.left - spread)); x < end; ++x) {
-            if (v < rad - 4 * scale_ && x > r.left + rad && x < r.right - rad) {
+            if (v < rad - 4 * scale_ && x > Floor(r.left + rad) && x < Ceil(r.right - rad)) {
                 x = Floor(r.right - rad);
                 continue;
             }
@@ -285,10 +300,10 @@ void Raster::Cover(Rect area, float radius, const std::uint8_t* pixels, int edge
     for (int y = std::max(0, Floor(r.top)); y < std::min(height_, Ceil(r.bottom)); ++y) {
         const auto clip = Clip(y);
         const int sy =
-            std::clamp(Floor((static_cast<float>(y) + .5f - r.top) * edge / r.Height()), 0, edge - 1);
+            std::clamp(Floor((static_cast<float>(y) + .5f - r.top) * static_cast<float>(edge) / r.Height()), 0, edge - 1);
         for (int x = Ceil(clip.left); x < Floor(clip.right); ++x) {
             const int sx = std::clamp(
-                Floor((static_cast<float>(x) + .5f - r.left) * edge / r.Width()), 0, edge - 1);
+                Floor((static_cast<float>(x) + .5f - r.left) * static_cast<float>(edge) / r.Width()), 0, edge - 1);
             Pixel src;
             std::memcpy(&src, pixels + (sy * edge + sx) * 4, 4);
             Pixel& dst = data_[y * stride_ + x];

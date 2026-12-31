@@ -210,6 +210,14 @@ In city search, use **Ctrl + V** to paste a name and **Delete** to clear the que
 
 Edits save immediately to [`%APPDATA%\DynamicIsland\config.json`](docs/configuration.md). The log is in the same directory as `dynamic-island.log`. A malformed JSON document is left untouched and edits are temporary until it is repaired. The [configuration reference](docs/configuration.md) includes defaults, method names and portable demo keys.
 
+## Memory and idle CPU
+
+The island paints directly into one Windows bitmap. Opening the dashboard starts media discovery. Collapsing it suspends timeline polling, and idle settings pages give back their drawing buffers. The artwork cache holds up to three 96 × 96 thumbnails. Local audio decoding starts on demand.
+
+The target is **5 MiB of private working set** at 100% scale on a clean Windows desktop. This is a measurement goal. Display scaling, active players, audio drivers and shell dialogs can change the result. Total working set also counts shared Windows libraries.
+
+Pushes to `perf/**` run [a desktop comparison](tools/performance/Measure-Island.ps1) with the checksum-verified v0.2.0 portable build. Look for `PERF` in the Windows job log. Each build gets the same interactions, including all Settings tabs, the map, repeated expansion, hide and restore, a demo preview request and 65 seconds idle. The probe samples private resident memory every 20 ms and reports total residency, private commit and process CPU time separately. A runner without speakers tests the audio error path. Use a disposable Windows profile for this script because it creates a configuration and moves the pointer.
+
 ## Build from source
 
 | Requirement | Version |
@@ -230,14 +238,14 @@ ctest --test-dir build -C Release --output-on-failure
 build\bin\Release\DynamicIsland.exe
 ```
 
-To render sample PNGs with Direct2D, run `build\bin\Release\DynamicIslandPreview.exe previews`. The optional `DynamicIsland.exe --self-test` drives the mouse and keyboard on an interactive desktop. It uses a temporary settings file and sound fixture.
+To render sample PNGs with the same software renderer as the window, run `build\bin\Release\DynamicIslandPreview.exe previews`. The optional `DynamicIsland.exe --self-test` drives the mouse and keyboard on an interactive desktop. It uses a temporary settings file and sound fixture.
 
 ## Tests and continuous integration
 
 | Suite | Covers |
 | --- | --- |
-| Catch2 unit tests | Fifteen suites under [tests](tests), from solar calculations and reminder rules to layout, hit testing, settings and the media session store. |
-| [GitHub Actions](.github/workflows/build.yml) | Runs on pushes to main, pull requests and manual dispatch. Builds x64 Release, runs Catch2 including Windows decoding of every demo, exercises the desktop UI when an interactive desktop is available, renders previews and checks both packages. |
+| Catch2 unit tests | Suites under [tests](tests), from solar calculations and reminder rules to layout, hit testing, settings and the media session store. |
+| [GitHub Actions](.github/workflows/build.yml) | Runs on pushes to main and `perf/**`, pull requests and manual dispatch. Builds x64 Release, runs Catch2 including Windows decoding of every demo, exercises the desktop UI when an interactive desktop is available, renders previews and checks both packages. |
 | Package checks | Compare demo files and credits by hash after extraction and installation, then exercise uninstall. |
 
 See [release checks](RELEASE.md) for hardware and desktop testing.
@@ -247,7 +255,7 @@ See [release checks](RELEASE.md) for hardware and desktop testing.
 | Directory | Responsibility |
 | --- | --- |
 | [src/app](src/app) | Window lifetime, input, timers, settings actions and desktop self-test |
-| [src/ui](src/ui) | Shared layout and hit testing, animation, themes, map, Direct2D and DirectWrite rendering |
+| [src/ui](src/ui) | Shared layout and hit testing, animation, themes, map, a BGRA scanline renderer and GDI text |
 | [src/media](src/media) | Media session selection, controls, artwork cache and fake source |
 | [src/platform](src/platform) | Windows media events, Media Foundation and XAudio2 playback, tray, startup and displays |
 | [src/prayer](src/prayer) and [src/notify](src/notify) | Offline solar calculations, locations, Qibla, calendar, fasting intervals, reminder rules, sound selection and toasts |

@@ -39,7 +39,7 @@ jobs:
             throw 'Release checksum mismatch'
           }
           Expand-Archive $zip -DestinationPath build\baseline
-          ./tools/performance/Measure-Island.ps1 -Executable 'build\baseline\DynamicIsland.exe','build\bin\Release\DynamicIsland.exe'
+          ./tools/performance/Measure-Island.ps1 -IdleSeconds 65 -Executable 'build\baseline\DynamicIsland.exe','build\bin\Release\DynamicIsland.exe'
 
       # Input, drawing, tray and settings checks need an interactive desktop.
       # Exit code 8 is reserved for runners without one.

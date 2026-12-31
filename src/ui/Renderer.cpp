@@ -830,7 +830,7 @@ void Renderer::DrawMap(Raster* target, Brush* brush,
     const Rect header{shape.left + 20.0f, shape.top + 4.0f, shape.right - 60.0f,
                       shape.top + 46.0f};
     brush->SetColor(Tint(theme.textPrimary, 1.0f));
-    labels_.Draw(target, L"PICK THE PLACE", titleFormat_, header, brush);
+    labels_.Draw(target, L"Pick a location", {14, 600, DT_VCENTER}, header, brush);
 
     {
         const Rect& close = layout.close;

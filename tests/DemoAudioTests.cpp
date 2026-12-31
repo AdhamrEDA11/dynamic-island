@@ -17,7 +17,7 @@ namespace {
 
 struct DecoderRuntime {
     HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    HRESULT media = SUCCEEDED(com) ? MFStartup(MF_VERSION) : com;
+    HRESULT media = SUCCEEDED(com) ? MFStartup(MF_VERSION, MFSTARTUP_LITE) : com;
 
     ~DecoderRuntime() {
         if (SUCCEEDED(media)) {

@@ -439,8 +439,13 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
         case WM_TIMER:
             if (wParam == kIdleTimerId) {
                 KillTimer(window_, kIdleTimerId);
-                if (!IsWindowVisible(window_) ||
-                    (!settingsOpen_ && progress_.IsSettled() && progress_.Value() == 0.0f)) {
+                const bool hidden = !IsWindowVisible(window_);
+                if (hidden || settingsOpen_ ||
+                    (progress_.IsSettled() && progress_.Value() == 0.0f)) {
+                    renderer_.ReleaseIdleResources();
+                    // UpdateLayeredWindow retains the presented image. Settings
+                    // may have a large high-DPI backing store while open.
+                    if (hidden || settingsOpen_) surface_.Release();
                     // Return unused heap blocks after interaction, without
                     // evicting live pages or causing faults on every clock tick.
                     HEAP_OPTIMIZE_RESOURCES_INFORMATION info{};
@@ -810,6 +815,7 @@ void App::RenderFrame() {
         return;
     }
 
+    if (settingsOpen_) SetTimer(window_, kIdleTimerId, 1500, nullptr);
     if (!surface_.Present(window_, originX, originY, windowWidth, windowHeight) && !presentFailed_) {
         Log::Error("the island could not be shown (error " + std::to_string(GetLastError()) + ")");
         presentFailed_ = true;
@@ -969,9 +975,10 @@ void App::DragToCursor() {
     }
     const auto& monitor = monitors_[static_cast<size_t>(std::max(monitorIndex_, 0))];
 
-    const float scale = static_cast<float>(ui::FitDpi(dpi_,
+    const auto dragDpi = ui::FitDpi(dpi_,
         ScreenDipWidth() - 2 * metrics_.shadowPadding, ScreenDipHeight() - 2 * metrics_.shadowPadding,
-        monitor.WorkWidth(), monitor.WorkHeight())) / 96.0f;
+        monitor.WorkWidth(), monitor.WorkHeight());
+    const float scale = static_cast<float>(dragDpi) / 96.0f;
     const int padding = static_cast<int>(std::lround(metrics_.shadowPadding * scale));
     const int shapeWidth =
         static_cast<int>(std::lround(ScreenDipWidth() * scale)) - 2 * padding;
@@ -988,9 +995,14 @@ void App::DragToCursor() {
                          std::max(monitor.workTop - padding,
                                   monitor.workBottom - shapeHeight - padding));
 
-    if (originX != dragOrigin_.x || originY != dragOrigin_.y) {
+    if (originX != dragOrigin_.x || originY != dragOrigin_.y || dragDpi != contentDpi_) {
         dragOrigin_ = POINT{originX, originY};
-        RenderFrame();
+        // The layered window already owns these pixels. Repaint only if
+        // crossing monitors changes their scale or the move failed.
+        if (dragDpi != contentDpi_ || !SetWindowPos(window_, nullptr, originX, originY, 0, 0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)) {
+            RenderFrame();
+        }
     }
 }
 

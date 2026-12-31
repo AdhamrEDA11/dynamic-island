@@ -94,3 +94,56 @@ TEST_CASE("the layered surface keeps the rendered pixels across reuse and resize
         CHECK(pixel == 0xffff0000u);
     }
 }
+
+TEST_CASE("scaled nested clips isolate pixels and leave row padding untouched", "[memory][drawing]") {
+    using namespace di::ui;
+    constexpr int stride = 23, width = 20, height = 16;
+    constexpr std::uint32_t guard = 0x12345678;
+    std::vector<std::uint32_t> pixels(stride * height, guard);
+    Raster raster(pixels.data(), width, height, stride, 2);
+    raster.Clear();
+    raster.PushClip({1, 0, 9, 8});
+    raster.PushClip({0, 2, 10, 6});
+    const Brush red{{1, 0, 0, .5f}};
+    raster.FillRectangle({-10, -5, 25, 26}, &red);
+    CHECK(pixels[4 * stride + 2] == 0x80800000u);
+    raster.Gradient({{-1, 0, 10, 9}, 0}, {1, 0, 0, 1}, {0, 0, 1, 1}, true);
+    CHECK((pixels[5 * stride + 3] & 255u) < (pixels[5 * stride + 16] & 255u));
+    raster.DrawLine({-2, -1}, {13, 10}, &red, 1);
+    raster.Moon({-1, 9}, &red);
+    raster.PopClip();
+    raster.PopClip();
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < stride; ++x) {
+            const auto p = pixels[y * stride + x];
+            if (x >= width) {
+                CHECK(p == guard);
+            } else if (x < 2 || x >= 18 || y < 4 || y >= 12) {
+                CHECK(p == 0);
+            } else {
+                const auto alpha = p >> 24;
+                CHECK((p & 255u) <= alpha);
+                CHECK(((p >> 16) & 255u) <= alpha);
+            }
+        }
+    }
+}
+
+TEST_CASE("off-screen artwork, text and map rings respect the target boundary", "[memory][drawing]") {
+    using namespace di::ui;
+    std::vector<std::uint32_t> pixels(16 * 16);
+    Raster raster(pixels.data(), 16, 16, 16, 1);
+    const std::uint32_t tile[4] = {0xff123456, 0xff123456, 0xff123456, 0xff123456};
+    raster.Cover({-5, -5, 5, 5}, 1, reinterpret_cast<const std::uint8_t*>(tile), 2, 1);
+    CHECK(pixels.front() == tile[0]);
+    CHECK(pixels[5] == 0);
+    raster.Bitmap(15, 15, 2, 2, tile);
+    CHECK(pixels.back() == tile[0]);
+    // Opposite winding cuts a lake out of a filled coastline.
+    const MapPoint points[] = {{-1, 1}, {18, 1}, {18, -17}, {-1, -17},
+                               {4, -4}, {4, -12}, {12, -12}, {12, -4}};
+    const LandRing rings[] = {{0, 4}, {4, 4}};
+    raster.Coastlines(points, rings, 2, {0, 0}, 1, {0, 1, 0, 1}, {0, 1, 0, 1});
+    CHECK(pixels[8 * 16 + 2] == 0xff00ff00u);
+    CHECK(pixels[8 * 16 + 8] == 0);
+}

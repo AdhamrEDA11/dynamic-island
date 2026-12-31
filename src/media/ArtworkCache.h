@@ -8,12 +8,8 @@
 
 namespace di::media {
 
-// Holds the artwork bytes the sessions published, keyed by artwork key.
-//
-// Artwork arrives as an encoded stream (PNG or JPEG, usually a few kilobytes but
-// occasionally a full-size cover) and every app that publishes it will publish it
-// again for every track. Two things matter: never fetch the same picture twice
-// while it is on screen, and never let a week of music leave a cache behind.
+// Holds small premultiplied BGRA thumbnails keyed by track. The Windows
+// source crops and scales the selected cover before passing it to the UI.
 //
 // Lives on the UI thread: the controller fills it and the renderer reads it, both
 // from the thread that owns the window.

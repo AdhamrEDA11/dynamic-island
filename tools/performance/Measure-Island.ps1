@@ -1,6 +1,9 @@
 # Run only on a disposable Windows desktop. The public and candidate builds
 # get the same settings, cursor movement, screen size and keyboard input.
-param([Parameter(Mandatory)][string[]]$Executable)
+param(
+    [Parameter(Mandatory)][string[]]$Executable,
+    [ValidateRange(0, 3600)][int]$IdleSeconds = 0
+)
 $ErrorActionPreference = 'Stop'
 $profileDir = Join-Path $env:APPDATA 'DynamicIsland'
 if ((Test-Path $profileDir) -or (Get-Process DynamicIsland -ErrorAction SilentlyContinue)) {
@@ -21,6 +24,7 @@ public static class Probe {
     }
     [DllImport("kernel32.dll")] static extern bool K32GetProcessMemoryInfo(IntPtr h, ref Counters m, uint size);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string name, string title);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Bounds b);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int msg, int w, int l);
@@ -33,13 +37,20 @@ public static class Probe {
     }
     static volatile bool done;
     static Thread sampler;
-    static ulong peak;
+    static long peak;
+    public static void Observe(ulong bytes) {
+        long old;
+        do {
+            old = Interlocked.Read(ref peak);
+            if ((long)bytes <= old) return;
+        } while (Interlocked.CompareExchange(ref peak, (long)bytes, old) != old);
+    }
     public static void Begin(IntPtr h) {
         done = false;
         peak = 0;
         sampler = new Thread(() => {
             while (!done) {
-                try { peak = Math.Max(peak, Sample(h).privateResident); }
+                try { Observe(Sample(h).privateResident); }
                 catch { break; } // Interactive checks report unexpected exits.
                 Thread.Sleep(20);
             }
@@ -76,6 +87,7 @@ function Measure-State([string]$label,[int]$samples=5) {
     $app.Refresh()
     $ms = ($app.TotalProcessorTime - $start).TotalMilliseconds
     $m = $readings | Sort-Object privateResident | Select-Object -Last 1
+    [Probe]::Observe($m.privateResident)
     $privateKiB = $m.privateResident / 1KB
     Write-Host ("PERF {0} {1} {2}x{3} privateWS={4}KiB WS={5}KiB privateCommit={6}KiB CPU={7:F1}ms/{8}ms" -f $build,$label,($b.Right-$b.Left),($b.Bottom-$b.Top),$privateKiB,($m.resident/1KB),($m.commit/1KB),$ms,$timer.ElapsedMilliseconds)
     if ($app.HasExited) { throw 'Unexpected exit' }
@@ -123,7 +135,16 @@ foreach ($path in $Executable) {
         $prayer = Get-Bounds
         if ($prayer.Bottom-$prayer.Top -le $panel.Bottom-$panel.Top) { throw 'Prayer tab missing' }
         Measure-State prayer
-        foreach ($tab in 'adhan','sound','demos') { Press-Key 9; Measure-State $tab }
+        Start-Sleep -Milliseconds 1500
+        Measure-State prayerIdle
+        # Move to the last prayer row and open the map. Down stops at the end.
+        for ($i=0; $i -lt 20; ++$i) { Press-Key 40 }
+        Press-Key 13
+        $map = Get-Bounds
+        if ($map.Bottom-$map.Top -ge $prayer.Bottom-$prayer.Top) { throw 'Map did not open' }
+        Measure-State map
+        Press-Key 27
+        foreach ($tab in 'adhan','sound','demos','app') { Press-Key 9; Measure-State $tab }
         Press-Key 27
         Start-Sleep -Seconds 3
         Measure-State collapsed 30
@@ -135,12 +156,16 @@ foreach ($path in $Executable) {
         }
         Measure-State repeated
         [void][Probe]::SendMessage($window,0x8001,1,0x202)
+        if ([Probe]::IsWindowVisible($window)) { throw 'Hide failed' }
+        Start-Sleep -Milliseconds 1500
         Measure-State hidden
         [void][Probe]::SendMessage($window,0x8001,1,0x202)
         Start-Sleep -Milliseconds 500
+        if (![Probe]::IsWindowVisible($window)) { throw 'Restore failed' }
         Measure-State restored
         [Probe]::StopSampling()
-        Write-Host "PERF $build peak through restore $([Probe]::PeakKiB) KiB"
+        $uiPeak = [Probe]::PeakKiB
+        Write-Host "PERF $build peak through restore $uiPeak KiB"
         Write-Host "PERF $build CPU total $($app.TotalProcessorTime.TotalMilliseconds) ms"
         # The hosted runner may not have an output device. Exercise the real
         # preview request separately, without claiming audible output.
@@ -159,8 +184,21 @@ foreach ($path in $Executable) {
         Press-Key 27
         Start-Sleep -Seconds 3
         Measure-State afterPreview
+        if ($IdleSeconds) {
+            $app.Refresh()
+            $cpu = $app.TotalProcessorTime
+            $idle = [Diagnostics.Stopwatch]::StartNew()
+            Start-Sleep -Seconds $IdleSeconds
+            $app.Refresh()
+            Write-Host "PERF $build idle CPU $(($app.TotalProcessorTime-$cpu).TotalMilliseconds) ms / $($idle.ElapsedMilliseconds) ms"
+            Measure-State idle
+        }
         [Probe]::StopSampling()
-        Write-Host "PERF $build peak through preview $([Probe]::PeakKiB) KiB"
+        $previewPeak = [Probe]::PeakKiB
+        Write-Host "PERF $build peak through preview $previewPeak KiB"
+        if ($build -ne 'baseline' -and [Math]::Max($uiPeak, $previewPeak) -gt 5120) {
+            Write-Warning 'Sample exceeded the 5 MiB private working set target. Check the PERF rows.'
+        }
     } finally {
         [Probe]::StopSampling()
         if ($window) { [void][Probe]::SendMessage($window,0x10,0,0) }
