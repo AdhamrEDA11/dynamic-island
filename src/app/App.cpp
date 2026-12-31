@@ -813,8 +813,8 @@ void App::UpdateExpansionState() {
     const float target = (hovered_ || pinned_) ? 1.0f : 0.0f;
     // The panel can already be fully expanded after leaving settings or
     // restoring a pinned island. Resume polling even without an animation.
-    if (target > 0.0f && IsWindowVisible(window_)) StartMediaTimer();
-    else StopMediaTimer();
+    if (target > 0.0f && IsWindowVisible(window_)) ShowMedia();
+    else HideMedia();
     if (progress_.IsSettled() && std::abs(progress_.Target() - target) < 1e-4f) {
         return;
     }
@@ -1346,7 +1346,7 @@ void App::HandleTrayCommand(int command) {
 void App::ToggleVisibility() {
     if (IsWindowVisible(window_) != FALSE) {
         StopPreview();
-        StopMediaTimer();
+        HideMedia();
         ShowWindow(window_, SW_HIDE);
         OnMouseLeave();
         Log::Info("island hidden from the tray");
@@ -1433,25 +1433,40 @@ std::wstring App::CurrentClockText() const {
 }
 
 void App::OnMediaChanged() {
-    if (!mediaController_) {
+    if (!mediaController_ || !mediaVisible_) {
         return;
     }
     if (mediaController_->Refresh()) {
         UpdatePanelSize();
+        UpdateMediaTimer();
         if (!settingsOpen_ && progress_.Value() > 0.0f && IsWindowVisible(window_)) RenderFrame();
     }
 }
 
-void App::StartMediaTimer() {
-    if (mediaTimer_ == 0 && window_ != nullptr) {
-        mediaSource_.Start();  // idempotent, discovery happens on the worker
-        mediaSource_.RequestPlaybackRefresh();
-        mediaTimer_ = SetTimer(window_, kMediaTimerId, kMediaIntervalMs, nullptr);
-    }
+void App::ShowMedia() {
+    if (mediaVisible_ || !mediaController_) return;
+    mediaVisible_ = true;
+    mediaSource_.SetPanelVisible(true);
+    mediaSource_.Start();  // idempotent, discovery happens on the worker
+    if (mediaController_->Refresh()) UpdatePanelSize();
+    UpdateMediaTimer();
 }
 
-void App::StopMediaTimer() {
-    if (mediaTimer_ != 0 && window_ != nullptr) {
+void App::HideMedia() {
+    if (!mediaVisible_) return;
+    mediaVisible_ = false;
+    mediaSource_.SetPanelVisible(false);
+    UpdateMediaTimer();
+}
+
+void App::UpdateMediaTimer() {
+    if (!window_) return;
+    // Windows announces new players. Polling an empty session list cannot
+    // advance a timeline and would wake a pinned dashboard indefinitely.
+    const bool poll = mediaVisible_ && mediaController_ && mediaController_->HasSessions();
+    if (poll && !mediaTimer_) {
+        mediaTimer_ = SetTimer(window_, kMediaTimerId, kMediaIntervalMs, nullptr);
+    } else if (!poll && mediaTimer_) {
         KillTimer(window_, kMediaTimerId);
         mediaTimer_ = 0;
     }
@@ -2432,13 +2447,14 @@ int App::RunSelfTest() {
     Log::Info("self-test: keyboard guide, fasting countdown and prayer shortcut passed");
     CloseSettings();
     ToggleVisibility();
-    if (mediaTimer_ || IsWindowVisible(window_)) {
+    if (mediaVisible_ || mediaTimer_ || IsWindowVisible(window_)) {
         Log::Error("self-test: a hidden island is still polling for media");
         return 19;
     }
     ToggleVisibility();
-    if (!mediaTimer_ || !IsWindowVisible(window_) || !pinned_) {
-        Log::Error("self-test: a restored pinned island did not resume media polling");
+    if (!mediaVisible_ || (mediaTimer_ != 0) != mediaController_->HasSessions() ||
+        !IsWindowVisible(window_) || !pinned_) {
+        Log::Error("self-test: incorrect media state after restoring the pinned island");
         return 19;
     }
     PumpFor(150);

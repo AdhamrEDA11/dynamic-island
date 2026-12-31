@@ -37,7 +37,7 @@ void App::OpenSettings() {
         homeHover_ = {};
         settingsHover_ = settingsPressed_ = -1;
         settingsStatus_.clear();
-        StopMediaTimer();
+        HideMedia();
         progress_ = ui::Progress(1.0f);
         RenderFrame();
     }

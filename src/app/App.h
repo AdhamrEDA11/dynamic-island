@@ -166,8 +166,9 @@ private:
     bool HandleSettingsClick(float x, float y);
     bool HandleSettingsKey(unsigned int key);
     void ApplySettingsChange();
-    void StartMediaTimer();
-    void StopMediaTimer();
+    void ShowMedia();
+    void HideMedia();
+    void UpdateMediaTimer();
 
     void UpdatePanelSize();
     void SetShortcut(bool enabled, bool restoring = false);
@@ -212,6 +213,7 @@ private:
     platform::WinRtMediaSource mediaSource_;
     std::unique_ptr<media::MediaController> mediaController_;
     media::ChangeNotifier mediaNotifier_;
+    bool mediaVisible_ = false;
     UINT_PTR mediaTimer_ = 0;
 
     ui::Progress progress_;

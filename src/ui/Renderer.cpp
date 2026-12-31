@@ -658,7 +658,7 @@ void Renderer::SetArtworkFailureHandler(ArtworkFailureHandler handler) {
 }
 
 ID2D1Bitmap* Renderer::ArtworkBitmap(ID2D1RenderTarget* target, const std::string& key,
-                                     const std::vector<std::uint8_t>* bytes) {
+                                     const std::vector<std::uint8_t>* bytes, bool thumbnailPixels) {
     if (target == nullptr || key.empty() || bytes == nullptr || bytes->empty()) {
         return nullptr;
     }
@@ -684,39 +684,49 @@ ID2D1Bitmap* Renderer::ArtworkBitmap(ID2D1RenderTarget* target, const std::strin
         return nullptr;
     };
 
-    if (!imaging_) {
-        return nullptr;
-    }
-
-    Com<IWICStream> stream;
-    if (FAILED(imaging_->CreateStream(stream.Put())) ||
-        FAILED(stream->InitializeFromMemory(const_cast<BYTE*>(bytes->data()),
-                                           static_cast<DWORD>(bytes->size())))) {
-        return fail();
-    }
-
-    Com<IWICBitmapDecoder> decoder;
-    if (FAILED(imaging_->CreateDecoderFromStream(stream.Get(), nullptr,
-                                                WICDecodeMetadataCacheOnDemand, decoder.Put()))) {
-        return fail();
-    }
-
-    Com<IWICBitmapFrameDecode> frame;
-    if (FAILED(decoder->GetFrame(0, frame.Put()))) {
-        return fail();
-    }
-
-    Com<IWICFormatConverter> converter;
-    if (FAILED(imaging_->CreateFormatConverter(converter.Put())) ||
-        FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA,
-                                     WICBitmapDitherTypeNone, nullptr, 0.0,
-                                     WICBitmapPaletteTypeCustom))) {
-        return fail();
-    }
-
     Com<ID2D1Bitmap> bitmap;
-    if (FAILED(target->CreateBitmapFromWicBitmap(converter.Get(), bitmap.Put()))) {
-        return fail();
+    if (thumbnailPixels) {
+        constexpr UINT edge = media::ArtworkCache::kThumbnailEdge;
+        constexpr UINT stride = edge * 4u;
+        const auto properties = D2D1::BitmapProperties(
+            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+        if (bytes->size() != edge * stride ||
+            FAILED(target->CreateBitmap(D2D1::SizeU(edge, edge), bytes->data(), stride,
+                                        properties, bitmap.Put()))) return fail();
+    } else {
+        if (!imaging_) {
+            return nullptr;
+        }
+
+        Com<IWICStream> stream;
+        if (FAILED(imaging_->CreateStream(stream.Put())) ||
+            FAILED(stream->InitializeFromMemory(const_cast<BYTE*>(bytes->data()),
+                                               static_cast<DWORD>(bytes->size())))) {
+            return fail();
+        }
+
+        Com<IWICBitmapDecoder> decoder;
+        if (FAILED(imaging_->CreateDecoderFromStream(stream.Get(), nullptr,
+                                                    WICDecodeMetadataCacheOnDemand, decoder.Put()))) {
+            return fail();
+        }
+
+        Com<IWICBitmapFrameDecode> frame;
+        if (FAILED(decoder->GetFrame(0, frame.Put()))) {
+            return fail();
+        }
+
+        Com<IWICFormatConverter> converter;
+        if (FAILED(imaging_->CreateFormatConverter(converter.Put())) ||
+            FAILED(converter->Initialize(frame.Get(), GUID_WICPixelFormat32bppPBGRA,
+                                         WICBitmapDitherTypeNone, nullptr, 0.0,
+                                         WICBitmapPaletteTypeCustom))) {
+            return fail();
+        }
+
+        if (FAILED(target->CreateBitmapFromWicBitmap(converter.Get(), bitmap.Put()))) {
+            return fail();
+        }
     }
 
     CachedArtwork entry;
@@ -735,7 +745,8 @@ ID2D1Bitmap* Renderer::ArtworkBitmap(ID2D1RenderTarget* target, const std::strin
 void Renderer::DrawArtwork(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
                            const Frame& frame, const Rect& area) {
     const float opacity = frame.layout.expandedContent;
-    ID2D1Bitmap* bitmap = ArtworkBitmap(target, frame.media.artworkKey, frame.media.artworkBytes);
+    ID2D1Bitmap* bitmap = ArtworkBitmap(target, frame.media.artworkKey,
+                                         frame.media.artworkBytes, frame.media.thumbnailPixels);
     if (bitmap != nullptr) {
         // The cover is clipped to the artwork's rounded corner, so it sits in the
         // panel the same way an album cover sits in a player.

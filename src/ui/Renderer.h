@@ -161,7 +161,7 @@ private:
     // render target; bytes that will not decode are remembered so the island does
     // not try them again on every frame.
     ID2D1Bitmap* ArtworkBitmap(ID2D1RenderTarget* target, const std::string& key,
-                               const std::vector<std::uint8_t>* bytes);
+                               const std::vector<std::uint8_t>* bytes, bool thumbnailPixels);
 
     Com<ID2D1Factory> factory_;
     Com<IDWriteFactory> textFactory_;

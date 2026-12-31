@@ -54,6 +54,7 @@ add_library(dynamic_island_core STATIC
     src/platform/Monitors.cpp
     src/platform/SystemTheme.cpp
     src/platform/Tray.cpp
+    src/platform/Thumbnail.cpp
     src/notify/Reminders.cpp
     src/notify/SoundFiles.cpp
     src/notify/Toast.cpp

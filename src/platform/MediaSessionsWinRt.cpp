@@ -1,9 +1,13 @@
 #include "platform/MediaSessionsWinRt.h"
 
+#include <windows.h>
+#include <objidl.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Media.Control.h>
 #include <winrt/Windows.Storage.Streams.h>
+
+#include <shcore.h>
 
 #include <algorithm>
 #include <atomic>
@@ -17,6 +21,8 @@
 #include <utility>
 
 #include "app/Log.h"
+#include "core/Com.h"
+#include "platform/Thumbnail.h"
 #include "media/AppNames.h"
 #include "media/ArtworkCache.h"
 #include "media/SessionBindings.h"
@@ -55,6 +61,7 @@ struct Shared {
     struct Handle {
         Session session{nullptr};
         std::uint64_t revision = 0;
+        winrt_streams::IRandomAccessStreamReference thumbnail{nullptr};
         winrt::event_token propertiesToken{};
         winrt::event_token playbackToken{};
         winrt::event_token timelineToken{};
@@ -78,7 +85,9 @@ struct Shared {
     mutable std::mutex mutex;
     std::map<std::string, media::SessionState> sessions;  // by id
     std::map<std::string, Handle> handles;                // by id
-    std::map<std::string, std::vector<std::uint8_t>> artwork;  // by artwork key
+    // One in-flight selection and at most one completed thumbnail for the UI.
+    std::string requestedCover;
+    std::vector<std::uint8_t> readyCover;
     std::uint64_t nextRevision = 0;
     std::mutex notifyMutex;
     std::function<void()> notifier;
@@ -93,6 +102,7 @@ struct Shared {
     bool dirty = false;
     bool listChanged = false;
     bool stopRequested = false;
+    bool panelVisible = true;
 
     std::set<std::string> metadataChanges;
 
@@ -104,6 +114,7 @@ struct Shared {
             }
             listChanged = listChanged || refreshList;
             dirty = true;
+            if (!panelVisible) return;
         }
         wakeCv.notify_all();
     }
@@ -167,55 +178,10 @@ winrt::fire_and_forget ReadMetadataOnPool(std::shared_ptr<Shared> shared, std::s
                 shared->handles.at(id).revision != revision) {
                 co_return;
             }
-            if (!thumbnail || track != state->second.track) {
-                shared->artwork.erase(state->second.artworkKey);
-                state->second.artworkKey.clear();
-            }
-            state->second.track = track;
-        }
-        shared->Notify();
-
-        if (!thumbnail) {
-            co_return;
-        }
-
-        // The cover is a stream the app owns; read it whole and hand the bytes to
-        // the cache, which is what the renderer decodes.
-        const auto stream = co_await thumbnail.OpenReadAsync();
-        const auto bytesToRead = stream.Size();
-        if (bytesToRead == 0 || bytesToRead > media::ArtworkCache::kMaxBytes) {
-            co_return;
-        }
-        const auto size = static_cast<std::uint32_t>(bytesToRead);
-        winrt_streams::DataReader reader(stream);
-        reader.InputStreamOptions(winrt_streams::InputStreamOptions::None);
-        const std::uint32_t loaded = co_await reader.LoadAsync(size);
-
-        if (loaded != size) {
-            co_return;
-        }
-        std::vector<std::uint8_t> bytes(loaded);
-        reader.ReadBytes(winrt::array_view<std::uint8_t>(bytes.data(), bytes.data() + bytes.size()));
-
-        {
-            std::lock_guard<std::mutex> lock(shared->mutex);
-            if (shared->stopping) {
-                co_return;
-            }
-            const auto state = shared->sessions.find(id);
-            if (state == shared->sessions.end() || shared->handles.at(id).revision != revision) {
-                co_return;
-            }
-            // Artwork can change without a new title (for example, live radio).
-            // Publish a fresh key together with the bytes, only if they changed.
-            auto& key = state->second.artworkKey;
-            const auto previous = shared->artwork.find(key);
-            if (previous != shared->artwork.end() && previous->second == bytes) {
-                co_return;
-            }
-            shared->artwork.erase(key);
-            key = std::to_string(revision);
-            shared->artwork.emplace(key, std::move(bytes));
+            shared->handles.at(id).thumbnail = thumbnail;
+            state->second.artworkKey = thumbnail ? std::to_string(revision) : std::string{};
+            state->second.thumbnailPixels = true;
+            state->second.track = std::move(track);
         }
         shared->Notify();
     } catch (const winrt::hresult_error& error) {
@@ -223,6 +189,37 @@ winrt::fire_and_forget ReadMetadataOnPool(std::shared_ptr<Shared> shared, std::s
                    winrt::to_string(error.message()));
     } catch (...) {
         Log::Debug("a media session's metadata could not be read");
+    }
+}
+
+// The player retains its encoded image. Do not load every tab's full album
+// cover, copy it through DataReader, or decode again on each animation frame.
+winrt::fire_and_forget ReadCover(std::shared_ptr<Shared> shared, std::string key,
+                                winrt_streams::IRandomAccessStreamReference thumbnail) {
+    try {
+        co_await winrt::resume_background();
+        if (shared->stopping) co_return;
+        const auto input = co_await thumbnail.OpenReadAsync();
+        if (!input || input.Size() == 0 || input.Size() > 8u * 1024u * 1024u) co_return;
+        {
+            std::lock_guard<std::mutex> lock(shared->mutex);
+            if (shared->stopping || key != shared->requestedCover) co_return;
+        }
+        Com<IStream> stream;
+        if (FAILED(CreateStreamOverRandomAccessStream(winrt::get_unknown(input), IID_IStream,
+                   reinterpret_cast<void**>(stream.Put())))) co_return;
+        auto pixels = ReadThumbnail(stream.Get());
+        if (pixels.empty()) co_return;
+        {
+            std::lock_guard<std::mutex> lock(shared->mutex);
+            if (shared->stopping || key != shared->requestedCover) co_return;
+            shared->readyCover = std::move(pixels);
+        }
+        shared->Notify();
+    } catch (...) {
+        // A provider can close during a read. Leave the placeholder until
+        // the next selection or property change instead of polling it.
+        Log::Debug("a media thumbnail was unavailable");
     }
 }
 
@@ -347,7 +344,7 @@ void WinRtMediaSource::Impl::WorkerMain() {
     while (true) {
         std::unique_lock<std::mutex> lock(shared_->wakeMutex);
         shared_->wakeCv.wait(lock, [this] {
-            return shared_->dirty || shared_->stopRequested;
+            return (shared_->panelVisible && shared_->dirty) || shared_->stopRequested;
         });
         const bool stopping = shared_->stopRequested;
         shared_->dirty = false;
@@ -374,7 +371,8 @@ void WinRtMediaSource::Impl::WorkerMain() {
         std::lock_guard<std::mutex> lock(shared_->mutex);
         retired.swap(shared_->handles);
         shared_->sessions.clear();
-        shared_->artwork.clear();
+        shared_->requestedCover.clear();
+        shared_->readyCover = {};
     }
     for (const auto& entry : retired) {
         entry.second.Disconnect();
@@ -421,7 +419,6 @@ void WinRtMediaSource::Impl::SyncSessions(bool refreshList, std::set<std::string
         // Sessions Windows no longer reports are gone, and so is their artwork.
         for (auto session = shared_->sessions.begin(); session != shared_->sessions.end();) {
             if (byId.find(session->first) == byId.end()) {
-                shared_->artwork.erase(session->second.artworkKey);
                 session = shared_->sessions.erase(session);
             } else {
                 ++session;
@@ -542,6 +539,19 @@ WinRtMediaSource::~WinRtMediaSource() { impl_->Stop(); }
 void WinRtMediaSource::Start() { impl_->Start(); }
 
 void WinRtMediaSource::Stop() { impl_->Stop(); }
+void WinRtMediaSource::SetPanelVisible(bool visible) {
+    auto& shared = *impl_->shared_;
+    {
+        std::lock_guard<std::mutex> lock(shared.wakeMutex);
+        if (shared.panelVisible == visible) return;
+        shared.panelVisible = visible;
+        if (!visible) return;
+        // Coalesce changes while hidden. Re-read playback on every return,
+        // including the players that don't send timeline notifications.
+        shared.dirty = true;
+    }
+    shared.wakeCv.notify_one();
+}
 
 void WinRtMediaSource::RequestPlaybackRefresh() { impl_->shared_->RequestSync(); }
 
@@ -606,17 +616,25 @@ bool WinRtMediaSource::FetchArtwork(const std::string& sessionId, const std::str
         return false;
     }
 
-    std::lock_guard<std::mutex> lock(impl_->shared_->mutex);
-    const auto state = impl_->shared_->sessions.find(sessionId);
-    if (state == impl_->shared_->sessions.end() || state->second.artworkKey != key) {
-        return false;
+    const auto shared = impl_->shared_;
+    winrt_streams::IRandomAccessStreamReference thumbnail{nullptr};
+    {
+        std::lock_guard<std::mutex> lock(shared->mutex);
+        const auto state = shared->sessions.find(sessionId);
+        if (state == shared->sessions.end() || state->second.artworkKey != key) return false;
+        if (shared->requestedCover == key) {
+            if (shared->readyCover.empty()) return false;
+            *bytes = std::move(shared->readyCover);
+            shared->requestedCover.clear();
+            return true;
+        }
+        thumbnail = shared->handles.at(sessionId).thumbnail;
+        if (!thumbnail) return false;
+        shared->requestedCover = key;
+        shared->readyCover.clear();
     }
-    const auto artwork = impl_->shared_->artwork.find(key);
-    if (artwork == impl_->shared_->artwork.end() || artwork->second.empty()) {
-        return false;
-    }
-    *bytes = artwork->second;
-    return true;
+    ReadCover(shared, key, std::move(thumbnail));
+    return false;
 }
 
 }  // namespace di::platform

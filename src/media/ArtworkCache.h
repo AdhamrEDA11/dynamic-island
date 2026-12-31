@@ -19,8 +19,9 @@ namespace di::media {
 // from the thread that owns the window.
 class ArtworkCache {
 public:
-    static constexpr std::size_t kMaxEntries = 12;
-    static constexpr std::size_t kMaxBytes = 8u * 1024u * 1024u;
+    static constexpr unsigned kThumbnailEdge = 96;
+    static constexpr std::size_t kMaxEntries = 3;
+    static constexpr std::size_t kMaxBytes = 128u * 1024u;
 
     // Stores the bytes for `key`, refreshing its recency. Empty bytes and
     // anything larger than the whole budget are ignored: there is nothing useful

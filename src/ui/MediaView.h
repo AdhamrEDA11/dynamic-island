@@ -38,6 +38,7 @@ struct MediaView {
     bool unresponsive = false;
 
     std::string artworkKey;
+    bool thumbnailPixels = false;
     const std::vector<std::uint8_t>* artworkBytes = nullptr;
 
     // Empty for a single session: one app needs no switcher, it just fills the
