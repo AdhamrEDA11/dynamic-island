@@ -9,6 +9,7 @@ if ((Test-Path $profileDir) -or (Get-Process DynamicIsland -ErrorAction Silently
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
+using System.Threading;
 public static class Probe {
     [StructLayout(LayoutKind.Sequential)]
     public struct Bounds { public int Left, Top, Right, Bottom; }
@@ -29,6 +30,26 @@ public static class Probe {
         if (!K32GetProcessMemoryInfo(h,ref m,m.cb) || m.privateResident==0 || m.privateResident>m.resident)
             throw new Exception("PROCESS_MEMORY_COUNTERS_EX2 requires recent Windows x64");
         return m;
+    }
+    static volatile bool done;
+    static Thread sampler;
+    static ulong peak;
+    public static void Begin(IntPtr h) {
+        done = false;
+        peak = 0;
+        sampler = new Thread(() => {
+            while (!done) {
+                try { peak = Math.Max(peak, Sample(h).privateResident); }
+                catch { break; } // Interactive checks report unexpected exits.
+                Thread.Sleep(20);
+            }
+        }) { IsBackground = true };
+        sampler.Start();
+    }
+    public static ulong End() {
+        done = true;
+        sampler.Join();
+        return peak;
     }
 }
 '@
@@ -71,6 +92,7 @@ foreach ($path in $Executable) {
     } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 $config
     Move-Pointer 5 5
     $app = Start-Process -FilePath $path -PassThru
+    [Probe]::Begin($app.Handle)
     $window = [IntPtr]::Zero
     try {
         for ($i=0; $i -lt 80; $i++) {
@@ -117,8 +139,28 @@ foreach ($path in $Executable) {
         [void][Probe]::SendMessage($window,0x8001,1,0x202)
         Start-Sleep -Milliseconds 500
         Measure-State restored
+        Write-Host "PERF $build peak through restore $([Probe]::End()/1KB) KiB"
         Write-Host "PERF $build CPU total $($app.TotalProcessorTime.TotalMilliseconds) ms"
+        # The hosted runner may not have an output device. Exercise the real
+        # preview request separately, without claiming audible output.
+        [Probe]::Begin($app.Handle)
+        Move-Pointer (($pill.Left+$pill.Right)/2) (($pill.Top+$pill.Bottom)/2)
+        Start-Sleep -Milliseconds 650
+        Move-Pointer ($panel.Left+200*$scale) ($panel.Top+309*$scale)
+        Start-Sleep -Milliseconds 150
+        [void][Probe]::SendMessage($window,0x201,1,0)
+        [void][Probe]::SendMessage($window,0x202,0,0)
+        Move-Pointer 5 5
+        Start-Sleep -Milliseconds 150
+        Press-Key 40
+        Press-Key 80
+        Measure-State preview 15
+        Press-Key 27
+        Start-Sleep -Seconds 3
+        Measure-State afterPreview
+        Write-Host "PERF $build peak through preview $([Probe]::End()/1KB) KiB"
     } finally {
+        [void][Probe]::End()
         if ($window) { [void][Probe]::SendMessage($window,0x10,0,0) }
         if (!$app.WaitForExit(8000) -or $app.ExitCode -ne 0) { throw 'Unclean exit' }
     }

@@ -29,7 +29,7 @@ public:
     ID2D1RenderTarget* Target() const { return target_.Get(); }
 
     // Present the completed pixels and move and resize the window.
-    bool Present(void* window, int x, int y);
+    bool Present(void* window, int x, int y, int visibleWidth, int visibleHeight);
 
     void Release();
 

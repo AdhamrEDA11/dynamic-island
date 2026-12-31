@@ -28,6 +28,7 @@ namespace {
 constexpr UINT_PTR kAnimationTimerId = 1;
 constexpr UINT_PTR kClockTimerId = 2;
 constexpr UINT_PTR kMediaTimerId = 3;
+constexpr UINT_PTR kIdleTimerId = 6;
 constexpr UINT kAnimationIntervalMs = 16;
 // While the panel is open the sessions are re-read on a slow timer as well as on
 // Windows' own events, so a position that no app bothers to announce still moves.
@@ -447,6 +448,18 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             return 0;
 
         case WM_TIMER:
+            if (wParam == kIdleTimerId) {
+                KillTimer(window_, kIdleTimerId);
+                if (!IsWindowVisible(window_) ||
+                    (!settingsOpen_ && progress_.IsSettled() && progress_.Value() == 0.0f)) {
+                    // Return unused heap blocks after interaction, without
+                    // evicting live pages or causing faults on every clock tick.
+                    HEAP_OPTIMIZE_RESOURCES_INFORMATION info{};
+                    info.Version = HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION;
+                    HeapSetInformation(nullptr, HeapOptimizeResources, &info, sizeof(info));
+                }
+                return 0;
+            }
             if (wParam == kMuteTimerId) {
                 if (GetTickCount64() >= muteUntil_) SetTemporaryMute(false);
                 return 0;
@@ -772,7 +785,22 @@ void App::RenderFrame() {
         }
     }
 
-    if (!surface_.Resize(windowWidth, windowHeight, contentDpi_)) {
+    // Keep one target throughout the spring. The visible window still follows
+    // the actual shape, and a settled pill immediately drops the large buffer.
+    const bool animating = !settingsOpen_ && !progress_.IsSettled();
+    int bufferWidth = windowWidth, bufferHeight = windowHeight;
+    if (animating) {
+        const auto expandedWidth = ui::WindowDipWidth(metrics_, 1);
+        const auto expandedHeight = ui::WindowDipHeight(metrics_, 1);
+        const auto fit = ui::FitDpi(dpi_, expandedWidth - 2 * metrics_.shadowPadding,
+            expandedHeight - 2 * metrics_.shadowPadding, monitor.WorkWidth(), monitor.WorkHeight());
+        // Never reserve the unscaled size of a panel too big for this monitor.
+        if (fit == contentDpi_) {
+            bufferWidth = std::max(windowWidth, static_cast<int>(std::lround(expandedWidth * scale)));
+            bufferHeight = std::max(windowHeight, static_cast<int>(std::lround(expandedHeight * scale)));
+        }
+    }
+    if (!surface_.Resize(bufferWidth, bufferHeight, contentDpi_)) {
         if (!presentFailed_) {
             Log::Error("the island's drawing surface could not be created at " +
                        std::to_string(windowWidth) + "x" + std::to_string(windowHeight));
@@ -800,7 +828,7 @@ void App::RenderFrame() {
         return;
     }
 
-    if (!surface_.Present(window_, originX, originY) && !presentFailed_) {
+    if (!surface_.Present(window_, originX, originY, windowWidth, windowHeight) && !presentFailed_) {
         Log::Error("the island could not be shown (error " + std::to_string(GetLastError()) + ")");
         presentFailed_ = true;
     }
@@ -811,6 +839,8 @@ void App::UpdateExpansionState() {
         return;
     }
     const float target = (hovered_ || pinned_) ? 1.0f : 0.0f;
+    if (target > 0.0f) KillTimer(window_, kIdleTimerId);
+    else SetTimer(window_, kIdleTimerId, 1200, nullptr);
     // The panel can already be fully expanded after leaving settings or
     // restoring a pinned island. Resume polling even without an animation.
     if (target > 0.0f && IsWindowVisible(window_)) ShowMedia();
@@ -1349,6 +1379,7 @@ void App::ToggleVisibility() {
         HideMedia();
         ShowWindow(window_, SW_HIDE);
         OnMouseLeave();
+        SetTimer(window_, kIdleTimerId, 1200, nullptr);
         Log::Info("island hidden from the tray");
         return;
     }

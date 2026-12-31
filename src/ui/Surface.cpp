@@ -134,8 +134,9 @@ bool LayeredSurface::Resize(int pixelWidth, int pixelHeight, unsigned int dpi) {
     return true;
 }
 
-bool LayeredSurface::Present(void* window, int x, int y) {
-    if (window == nullptr || !bitmap_ || memoryDC_ == nullptr || dibBits_ == nullptr) {
+bool LayeredSurface::Present(void* window, int x, int y, int visibleWidth, int visibleHeight) {
+    if (!window || !bitmap_ || !memoryDC_ || !dibBits_ || visibleWidth < 1 || visibleHeight < 1 ||
+        visibleWidth > width_ || visibleHeight > height_) {
         return false;
     }
 
@@ -152,7 +153,7 @@ bool LayeredSurface::Present(void* window, int x, int y) {
 
     POINT destinationPoint{x, y};
     POINT sourcePoint{0, 0};
-    SIZE size{width_, height_};
+    SIZE size{visibleWidth, visibleHeight};
 
     const BOOL presented =
         UpdateLayeredWindow(static_cast<HWND>(window), screen, &destinationPoint, &size, memoryDC_,

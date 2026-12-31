@@ -109,7 +109,7 @@ bool Renderer::Initialize() {
         return false;
     }
 
-    if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, kDWriteFactoryIid,
+    if (FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_ISOLATED, kDWriteFactoryIid,
                                    reinterpret_cast<IUnknown**>(textFactory_.Put())))) {
         return false;
     }
