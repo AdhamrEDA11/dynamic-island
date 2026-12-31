@@ -54,7 +54,15 @@ A native Windows 10 and 11 widget that keeps prayer times and adhan reminders be
 
 ## Screenshots
 
-Every image below is a render of the Windows application itself, captured with sample media on a fixed day in Cairo.
+**Settings and Classic panel in v0.2.0**
+
+Hover over the island and left-click **Settings** at the top right of the [dashboard](docs/screenshots/v0.2.0/daily-prayer-dashboard.png). Select a tab or press **Tab** to switch pages. For the media-first layout, turn on **App → Classic panel** and close Settings.
+
+| Settings tabs | App → Classic panel | Classic panel |
+| --- | --- | --- |
+| [![Look selected with all six Settings tabs visible](docs/screenshots/v0.2.0/settings-look-and-tabs.png)](docs/screenshots/v0.2.0/settings-look-and-tabs.png) | [![App tab with Classic panel switched on](docs/screenshots/v0.2.0/settings-app-classic-panel-enabled.png)](docs/screenshots/v0.2.0/settings-app-classic-panel-enabled.png) | [![Classic layout with media above prayer times and Settings at the lower left](docs/screenshots/v0.2.0/classic-media-panel.png)](docs/screenshots/v0.2.0/classic-media-panel.png) |
+
+[Browse all 13 live Windows screenshots](docs/screenshots/v0.2.0/), including each Settings tab. The examples below and at the top of this page use the Windows renderer with sample data for a fixed day in Cairo.
 
 **Dashboard and skyline**
 
