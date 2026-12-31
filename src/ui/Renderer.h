@@ -1,7 +1,7 @@
 #pragma once
 
 #include <d2d1.h>
-#include <dwrite.h>
+#include "ui/TextPainter.h"
 #include <wincodec.h>
 
 #include <cstdint>
@@ -73,14 +73,6 @@ struct Frame {
     double mapLongitude = 0.0;
 };
 
-// One measured line of text, ready to draw.
-struct TextRun {
-    Com<IDWriteTextLayout> layout;
-    float width = 0.0f;
-};
-
-// Draws the island with Direct2D and DirectWrite.
-//
 // The renderer knows nothing about windows: it draws into any Direct2D render
 // target it is handed. The application passes the layered window's target and
 // the preview tool passes an off-screen bitmap target, so both run this exact
@@ -97,8 +89,6 @@ public:
     void Release();
 
     ID2D1Factory* Factory() const { return factory_.Get(); }
-    IDWriteFactory* TextFactory() const { return textFactory_.Get(); }
-
     // The font family actually used, for the log.
     const std::wstring& FontFamily() const { return fontFamily_; }
 
@@ -111,28 +101,8 @@ public:
     bool Draw(ID2D1RenderTarget* target, const Frame& frame);
 
 private:
-    bool CreateTextFormats();
     bool CreateGlyphs();
     Com<ID2D1PathGeometry> CreateTriangle(float ax, float ay, float bx, float by, float cx, float cy);
-
-    // Shapes a line with the right reading direction and measures it, so mixed
-    // Arabic and Latin content keeps its intended order.
-    TextRun BuildRun(const std::wstring& text, IDWriteTextFormat* format,
-                     DWRITE_READING_DIRECTION direction) const;
-
-    // The same, with tabular figures: every digit the same width, so a column of
-    // numbers does not shift when a value changes from 9 to 10.
-    TextRun BuildTabularRun(const std::wstring& text, IDWriteTextFormat* format) const;
-
-    // A run laid out in a box of a fixed width that ends in an ellipsis when the
-    // text does not fit. Text too long for its column stops at a known edge
-    // instead of running into whatever sits beside it.
-    TextRun BuildTrimmedRun(const std::wstring& text, IDWriteTextFormat* format,
-                            float maxWidth) const;
-
-    // Draws a run right-aligned in `area`, on the row's centre line.
-    void DrawRightAligned(ID2D1RenderTarget* target, const TextRun& run,
-                          ID2D1SolidColorBrush* brush, const Rect& area);
 
     void DrawDashboard(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
     void DrawTool(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame);
@@ -164,26 +134,21 @@ private:
                                const std::vector<std::uint8_t>* bytes, bool thumbnailPixels);
 
     Com<ID2D1Factory> factory_;
-    Com<IDWriteFactory> textFactory_;
     Com<IWICImagingFactory> imaging_;
 
-    struct CachedLine {
-        std::wstring text;
-        TextRun run;
-    };
-    CachedLine pillName_, pillCountdown_, pillClock_;
-    Com<IDWriteTextFormat> heroFormat_;
-    Com<IDWriteTextFormat> smallCenter_;
-    Com<IDWriteTextFormat> pillFormat_;
-    Com<IDWriteTextFormat> titleFormat_;
-    Com<IDWriteTextFormat> subtitleFormat_;
-    Com<IDWriteTextFormat> labelFormat_;
-    Com<IDWriteTextFormat> valueFormat_;
-    Com<IDWriteTextFormat> captionFormat_;
-    Com<IDWriteTextFormat> captionRightFormat_;
-    Com<IDWriteTextFormat> chipFormat_;
-    Com<IDWriteTextFormat> actionFormat_;
-    Com<IDWriteTextFormat> countdownFormat_;
+    TextPainter labels_;
+    static constexpr TextStyle heroFormat_{39, 600, DT_VCENTER};
+    static constexpr TextStyle smallCenter_{10.5f, 400, DT_CENTER | DT_VCENTER};
+    static constexpr TextStyle pillFormat_{12.5f, 600, DT_VCENTER};
+    static constexpr TextStyle titleFormat_{14, 600, DT_TOP};
+    static constexpr TextStyle subtitleFormat_{11.5f, 400, DT_TOP};
+    static constexpr TextStyle labelFormat_{10, 600, DT_TOP};
+    static constexpr TextStyle valueFormat_{30, 300, DT_TOP};
+    static constexpr TextStyle captionFormat_{11, 400, DT_TOP};
+    static constexpr TextStyle captionRightFormat_{11, 400, DT_RIGHT};
+    static constexpr TextStyle chipFormat_{10.5f, 400, DT_VCENTER};
+    static constexpr TextStyle actionFormat_{12, 600, DT_CENTER | DT_VCENTER};
+    static constexpr TextStyle countdownFormat_{30, 600, DT_TOP};
 
     Com<ID2D1PathGeometry> land_;
     Com<ID2D1PathGeometry> landFine_;
