@@ -46,10 +46,10 @@ public static class Probe {
         }) { IsBackground = true };
         sampler.Start();
     }
-    public static ulong End() {
+    public static double PeakKiB { get { return peak / 1024.0; } }
+    public static void StopSampling() {
         done = true;
         sampler.Join();
-        return peak;
     }
 }
 '@
@@ -139,7 +139,8 @@ foreach ($path in $Executable) {
         [void][Probe]::SendMessage($window,0x8001,1,0x202)
         Start-Sleep -Milliseconds 500
         Measure-State restored
-        Write-Host "PERF $build peak through restore $([Probe]::End()/1KB) KiB"
+        [Probe]::StopSampling()
+        Write-Host "PERF $build peak through restore $([Probe]::PeakKiB) KiB"
         Write-Host "PERF $build CPU total $($app.TotalProcessorTime.TotalMilliseconds) ms"
         # The hosted runner may not have an output device. Exercise the real
         # preview request separately, without claiming audible output.
@@ -158,9 +159,10 @@ foreach ($path in $Executable) {
         Press-Key 27
         Start-Sleep -Seconds 3
         Measure-State afterPreview
-        Write-Host "PERF $build peak through preview $([Probe]::End()/1KB) KiB"
+        [Probe]::StopSampling()
+        Write-Host "PERF $build peak through preview $([Probe]::PeakKiB) KiB"
     } finally {
-        [void][Probe]::End()
+        [Probe]::StopSampling()
         if ($window) { [void][Probe]::SendMessage($window,0x10,0,0) }
         if (!$app.WaitForExit(8000) -or $app.ExitCode -ne 0) { throw 'Unclean exit' }
     }

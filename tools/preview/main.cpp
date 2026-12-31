@@ -10,7 +10,6 @@
 
 #include <windows.h>
 #include <d2d1.h>
-#include <dwrite.h>
 #include <objbase.h>
 #include <wincodec.h>
 
@@ -678,7 +677,7 @@ int wmain(int argumentCount, wchar_t** arguments) {
 
         di::ui::Renderer renderer;
         if (!renderer.Initialize()) {
-            std::fwprintf(stderr, L"Direct2D or DirectWrite could not be started\n");
+            std::fwprintf(stderr, L"The graphics renderer could not be started\n");
             CoUninitialize();
             return 1;
         }

@@ -124,7 +124,7 @@ double App::NowSeconds() {
 
 bool App::InitializeGraphics() {
     if (!renderer_.Initialize()) {
-        Log::Error("Direct2D or DirectWrite could not be started");
+        Log::Error("The graphics renderer could not be started");
         return false;
     }
 
