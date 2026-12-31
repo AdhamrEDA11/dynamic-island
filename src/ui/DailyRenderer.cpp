@@ -8,8 +8,6 @@
 namespace di::ui {
 namespace {
 
-using D2D1::Point2F;
-using D2D1::RectF;
 constexpr float pi = std::numbers::pi_v<float>;
 
 Color Ink(unsigned rgb, float alpha = 1) {
@@ -17,59 +15,47 @@ Color Ink(unsigned rgb, float alpha = 1) {
             float(rgb & 255) / 255, alpha};
 }
 
-D2D1_RECT_F Box(Rect r) { return RectF(r.left, r.top, r.right, r.bottom); }
-
 // Primitives share one solid brush and the renderer's immutable type formats.
 struct Canvas {
-    ID2D1RenderTarget* target;
-    ID2D1SolidColorBrush* brush;
+    Raster* target;
+    Brush* brush;
     float alpha;
     TextPainter& labels;
 
     void Tint(Color c, float opacity = 1) const {
-        brush->SetColor(D2D1::ColorF(c.r, c.g, c.b, alpha * c.a * opacity));
+        brush->SetColor(Color(c.r, c.g, c.b, alpha * c.a * opacity));
     }
     void Text(Rect r, const std::wstring& text, TextStyle font, Color c) const {
         Tint(c);
-        labels.Draw(target, text, font, Box(r), brush);
+        labels.Draw(target, text, font, r, brush);
     }
     void Fill(Rect r, float radius, Color c, float opacity = 1) const {
         Tint(c, opacity);
-        target->FillRoundedRectangle(D2D1::RoundedRect(Box(r), radius, radius), brush);
+        target->FillRoundedRectangle(RoundBox{r, radius}, brush);
     }
     void Edge(Rect r, float radius, Color c, float opacity = 1) const {
         Tint(c, opacity);
-        target->DrawRoundedRectangle(D2D1::RoundedRect(Box(r), radius, radius), brush, 1);
+        target->DrawRoundedRectangle(RoundBox{r, radius}, brush, 1);
     }
     void Dot(float x, float y, float radius, Color c) const {
         Tint(c);
-        target->FillEllipse(D2D1::Ellipse(Point2F(x, y), radius, radius), brush);
+        target->FillEllipse(Oval(Point(x, y), radius, radius), brush);
     }
     void Ring(float x, float y, float radius, Color c, float width = 1.3f) const {
         Tint(c);
-        target->DrawEllipse(D2D1::Ellipse(Point2F(x, y), radius, radius), brush, width);
+        target->DrawEllipse(Oval(Point(x, y), radius, radius), brush, width);
     }
     void Line(float x1, float y1, float x2, float y2, Color c, float weight = 1.4f) const {
         Tint(c);
-        target->DrawLine(Point2F(x1, y1), Point2F(x2, y2), brush, weight);
+        target->DrawLine(Point(x1, y1), Point(x2, y2), brush, weight);
     }
     void Chevron(float x, float y, Color c, float dx = 3.5f) const {
         for (const float dy : {-4.0f, 4.0f}) Line(x - dx / 2, y + dy, x + dx / 2, y, c);
     }
     void Fade(Rect r, Color a, Color b, bool horizontal = false) const {
-        const D2D1_GRADIENT_STOP stops[] = {
-            {0, D2D1::ColorF(a.r, a.g, a.b, a.a * alpha)},
-            {1, D2D1::ColorF(b.r, b.g, b.b, b.a * alpha)}};
-        Com<ID2D1GradientStopCollection> collection;
-        Com<ID2D1LinearGradientBrush> gradient;
-        const auto vector = D2D1::LinearGradientBrushProperties(
-            Point2F(r.left, r.top), horizontal ? Point2F(r.right, r.top) : Point2F(r.left, r.bottom));
-        if (SUCCEEDED(target->CreateGradientStopCollection(stops, 2, collection.Put())) &&
-            SUCCEEDED(target->CreateLinearGradientBrush(vector, collection.Get(), gradient.Put()))) {
-            target->FillRectangle(Box(r), gradient.Get());
-        } else {
-            Fill(r, 0, a);
-        }
+        a.a *= alpha;
+        b.a *= alpha;
+        target->Gradient({r, 0}, a, b, horizontal);
     }
 };
 
@@ -90,7 +76,7 @@ void DrawSky(const Canvas& c, Rect sky, Sky phase) {
     const auto colors = Palette(phase);
     const bool night = phase == Sky::Night;
     const float right = sky.right, ground = sky.bottom;
-    c.target->PushAxisAlignedClip(Box(sky), D2D1_ANTIALIAS_MODE_ALIASED);
+    c.target->PushClip(sky);
     c.Fade(sky, Ink(colors.top), Ink(colors.horizon));
     // A few cloud streaks or stars. No continuously running animation.
     for (int i = 0; i < 32; ++i) {
@@ -161,7 +147,7 @@ void DrawSky(const Canvas& c, Rect sky, Sky phase) {
     }
     c.Fade({sky.left, sky.top, right - 94, ground}, Ink(0x071725, 0.98f), Ink(0x111a33, 0), true);
     c.Fade({sky.left, sky.top, right - 171, ground}, Ink(0x081729, 0.65f), Ink(0x081729, 0), true);
-    c.target->PopAxisAlignedClip();
+    c.target->PopClip();
 }
 
 void TimeIcon(const Canvas& c, float x, float y, int index, Color ink) {
@@ -179,8 +165,7 @@ void TimeIcon(const Canvas& c, float x, float y, int index, Color ink) {
     }
     const bool horizon = index == 1 || index == 4;
     const float cy = y + (horizon ? 3.0f : 0.0f);
-    if (horizon) c.target->PushAxisAlignedClip(RectF(x - 12, y - 11, x + 12, cy),
-                                                D2D1_ANTIALIAS_MODE_ALIASED);
+    if (horizon) c.target->PushClip(Rect(x - 12, y - 11, x + 12, cy));
     c.Ring(x, cy, 4.3f, ink);
     for (int i = 0; i < 8; ++i) {
         const float a = static_cast<float>(i) * pi * 0.25f;
@@ -188,7 +173,7 @@ void TimeIcon(const Canvas& c, float x, float y, int index, Color ink) {
         c.Line(x + 6.4f * dx, cy + 6.4f * dy, x + 8.4f * dx, cy + 8.4f * dy, ink);
     }
     if (horizon) {
-        c.target->PopAxisAlignedClip();
+        c.target->PopClip();
         c.Line(x - 9, cy, x + 9, cy, ink);
         if (index == 4) c.Line(x - 5, cy + 3, x + 5, cy + 3, ink);
     }
@@ -197,7 +182,7 @@ void TimeIcon(const Canvas& c, float x, float y, int index, Color ink) {
 
 }  // namespace
 
-void Renderer::DrawDashboard(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
+void Renderer::DrawDashboard(Raster* target, Brush* brush,
                              const Frame& frame) {
     if (frame.layout.expandedContent <= 0.01f) return;
     const Canvas c{target, brush, frame.layout.expandedContent, labels_};
@@ -317,7 +302,7 @@ void Renderer::DrawDashboard(ID2D1RenderTarget* target, ID2D1SolidColorBrush* br
     }
 }
 
-void Renderer::DrawTool(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame) {
+void Renderer::DrawTool(Raster* target, Brush* brush, const Frame& frame) {
     const auto& view = *frame.tool;
     const auto& t = frame.theme;
     const Canvas c{target, brush, 1, labels_};

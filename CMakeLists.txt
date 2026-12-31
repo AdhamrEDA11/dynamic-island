@@ -75,6 +75,7 @@ add_library(dynamic_island_core STATIC
     src/ui/DailyView.cpp
     src/ui/DailyRenderer.cpp
     src/ui/Renderer.cpp
+    src/ui/Raster.cpp
     src/ui/Surface.cpp
     src/ui/TextPainter.cpp
     src/ui/Theme.cpp
@@ -110,7 +111,6 @@ target_link_libraries(dynamic_island_core
         gdi32
         advapi32
         shcore
-        d2d1
         windowscodecs
         # The Windows Runtime projection the media sessions are read through.
         WindowsApp

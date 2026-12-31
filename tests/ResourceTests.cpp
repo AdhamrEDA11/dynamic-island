@@ -78,18 +78,15 @@ TEST_CASE("the Windows thumbnail decoder crops to the middle and rejects broken 
 TEST_CASE("the layered surface keeps the rendered pixels across reuse and resize", "[memory]") {
     Apartment com;
     REQUIRE(SUCCEEDED(com.status));
-    di::Com<ID2D1Factory> factory;
-    REQUIRE(SUCCEEDED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, factory.Put())));
     di::ui::LayeredSurface surface;
-    REQUIRE(surface.Initialize(factory.Get()));
     CHECK_FALSE(surface.Resize(0, 100, 96));
     CHECK_FALSE(surface.Resize(100000, 100000, 96));
     for (int w : {268, 448, 701, 268}) {
         REQUIRE(surface.Resize(w, 84, 96));
         auto* target = surface.Target();
-        target->BeginDraw();
-        target->Clear(D2D1::ColorF(1, 0, 0, 1));
-        REQUIRE(SUCCEEDED(target->EndDraw()));
+        target->Clear();
+        const di::ui::Brush red{{1,0,0,1}};
+        target->FillRectangle({0,0,static_cast<float>(w),84}, &red);
         REQUIRE(surface.Resize(w, 84, 96));
         CHECK(surface.Target() == target);
         unsigned long pixel = 0;

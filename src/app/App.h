@@ -31,7 +31,7 @@ namespace di {
 
 // Owns the island window, its animation and the message loop.
 //
-// The window is a layered popup with per-pixel alpha: Direct2D draws the shape
+// The window is a layered popup with per-pixel alpha: the renderer draws the shape
 // into a bitmap, UpdateLayeredWindow hands it to the desktop compositor, and the
 // window is sized to the shape so transparent pixels never swallow a click meant
 // for the desktop behind it.

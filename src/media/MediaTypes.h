@@ -67,8 +67,6 @@ struct SessionState {
     // A key that changes whenever the artwork changes and is empty when the app
     // publishes none. The artwork bytes themselves live in the artwork cache.
     std::string artworkKey;
-    // Windows supplies a ready-to-draw square. Preview fixtures use encoded images.
-    bool thumbnailPixels = false;
 
     bool IsPlaying() const { return state == PlaybackState::Playing; }
 

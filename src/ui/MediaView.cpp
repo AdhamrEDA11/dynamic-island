@@ -55,7 +55,6 @@ MediaView BuildMediaView(const media::MediaController& controller) {
     }
 
     view.artworkKey = selected->artworkKey;
-    view.thumbnailPixels = selected->thumbnailPixels;
     view.artworkBytes = controller.SelectedArtwork();
 
     // The switcher only appears when there is something to switch between. With

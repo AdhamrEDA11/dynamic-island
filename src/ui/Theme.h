@@ -5,8 +5,8 @@
 
 namespace di::ui {
 
-// A straight (not premultiplied) colour. The renderer hands it to Direct2D,
-// which premultiplies for the layered window, so the theme is written the way
+// A straight colour. The software renderer converts it to premultiplied BGRA
+// for the layered window, so the theme is written the way
 // it reads on screen.
 struct Color {
     float r = 0.0f;

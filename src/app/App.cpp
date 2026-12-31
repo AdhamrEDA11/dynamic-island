@@ -108,7 +108,6 @@ App::~App() {
 
     tray_.Remove();
     surface_.Release();
-    renderer_.Release();
 }
 
 double App::NowSeconds() {
@@ -123,16 +122,6 @@ double App::NowSeconds() {
 }
 
 bool App::InitializeGraphics() {
-    if (!renderer_.Initialize()) {
-        Log::Error("The graphics renderer could not be started");
-        return false;
-    }
-
-    if (!surface_.Initialize(renderer_.Factory())) {
-        Log::Error("the layered drawing surface could not be created");
-        return false;
-    }
-
     ApplyTheme();
     metrics_ = ui::MetricsFromSettings(settings_);
     // Older configs could request a panel smaller than its fixed-size controls.
@@ -809,22 +798,15 @@ void App::RenderFrame() {
         return;
     }
 
-    ID2D1RenderTarget* target = surface_.Target();
-    target->BeginDraw();
+    auto* target = surface_.Target();
     const auto frame = BuildFrame();
     if (tool_.page == ui::Tool::Cities) {
         // A change of work area or DPI can reduce the visible row count.
         ui::MoveCity(tool_, 0, ui::ToolPositions(frame.layout.shape, tool_.page).count);
     }
-    renderer_.Draw(target, frame);
-    const HRESULT drawResult = target->EndDraw();
-    if (FAILED(drawResult)) {
-        if (!presentFailed_) {
-            Log::Error("drawing the island failed (error " + std::to_string(drawResult) + ")");
-            presentFailed_ = true;
-        }
-        surface_.Release();
-        surface_.Initialize(renderer_.Factory());
+    if (!renderer_.Draw(target, frame)) {
+        if (!presentFailed_) Log::Error("drawing the island failed");
+        presentFailed_ = true;
         return;
     }
 

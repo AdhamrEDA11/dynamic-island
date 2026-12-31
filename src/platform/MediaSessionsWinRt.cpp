@@ -180,7 +180,6 @@ winrt::fire_and_forget ReadMetadataOnPool(std::shared_ptr<Shared> shared, std::s
             }
             shared->handles.at(id).thumbnail = thumbnail;
             state->second.artworkKey = thumbnail ? std::to_string(revision) : std::string{};
-            state->second.thumbnailPixels = true;
             state->second.track = std::move(track);
         }
         shared->Notify();
