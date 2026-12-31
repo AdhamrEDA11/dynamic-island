@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, "perf/**"]
   pull_request:
   workflow_dispatch:
 
@@ -26,6 +26,20 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure -V
+
+      - name: Compare memory on an interactive Windows desktop
+        if: startsWith(github.ref, 'refs/heads/perf/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = 'DynamicIsland-0.2.0-win64-portable.zip'
+          gh release download v0.2.0 --pattern $zip
+          if ($LASTEXITCODE -or (Get-FileHash $zip).Hash -ne '1c112c93151aa95d0a718ad7d8537579bf743efd3e81a5661eebd94dd5ddab02') {
+            throw 'Release checksum mismatch'
+          }
+          Expand-Archive $zip -DestinationPath build\baseline
+          ./tools/performance/Measure-Island.ps1 -Executable 'build\baseline\DynamicIsland.exe','build\bin\Release\DynamicIsland.exe'
 
       # Input, drawing, tray and settings checks need an interactive desktop.
       # Exit code 8 is reserved for runners without one.

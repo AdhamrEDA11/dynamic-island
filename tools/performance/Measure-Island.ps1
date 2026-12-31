@@ -1,0 +1,125 @@
+# Run only on a disposable Windows desktop. The public and candidate builds
+# get the same settings, cursor movement, screen size and keyboard input.
+param([Parameter(Mandatory)][string[]]$Executable)
+$ErrorActionPreference = 'Stop'
+$profileDir = Join-Path $env:APPDATA 'DynamicIsland'
+if ((Test-Path $profileDir) -or (Get-Process DynamicIsland -ErrorAction SilentlyContinue)) {
+    throw 'Use a clean Windows profile with no running island'
+}
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class Probe {
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Bounds { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Counters {
+        public uint cb, faults;
+        public ulong peak, resident, peakPaged, paged, peakNonPaged, nonPaged,
+                     pageFile, peakPageFile, commit, privateResident, sharedCommit;
+    }
+    [DllImport("kernel32.dll")] static extern bool K32GetProcessMemoryInfo(IntPtr h, ref Counters m, uint size);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string name, string title);
+    [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Bounds b);
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int msg, int w, int l);
+    [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
+    public static Counters Sample(IntPtr h) {
+        var m = new Counters { cb=(uint)Marshal.SizeOf<Counters>() };
+        if (!K32GetProcessMemoryInfo(h,ref m,m.cb) || m.privateResident==0 || m.privateResident>m.resident)
+            throw new Exception("PROCESS_MEMORY_COUNTERS_EX2 requires recent Windows x64");
+        return m;
+    }
+}
+'@
+function Get-Bounds {
+    $b = [Probe+Bounds]::new()
+    if (![Probe]::GetWindowRect($window,[ref]$b)) { throw 'Window missing' }
+    $b
+}
+function Move-Pointer([int]$x, [int]$y) {
+    if (![Probe]::SetCursorPos($x,$y)) { throw 'Desktop input unavailable' }
+}
+function Press-Key([int]$key) {
+    [void][Probe]::SendMessage($window,0x100,$key,0)
+    [void][Probe]::SendMessage($window,0x101,$key,0)
+}
+function Measure-State([string]$label,[int]$samples=5) {
+    $b = Get-Bounds
+    $start = $app.TotalProcessorTime
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $readings = for ($i=0; $i -lt $samples; ++$i) {
+        Start-Sleep -Milliseconds 100
+        [Probe]::Sample($app.Handle)
+    }
+    $app.Refresh()
+    $ms = ($app.TotalProcessorTime - $start).TotalMilliseconds
+    $m = $readings | Sort-Object privateResident | Select-Object -Last 1
+    $privateKiB = $m.privateResident / 1KB
+    Write-Host ("PERF {0} {1} {2}x{3} privateWS={4}KiB WS={5}KiB privateCommit={6}KiB CPU={7:F1}ms/{8}ms" -f $build,$label,($b.Right-$b.Left),($b.Bottom-$b.Top),$privateKiB,($m.resident/1KB),($m.commit/1KB),$ms,$timer.ElapsedMilliseconds)
+    if ($app.HasExited) { throw 'Unexpected exit' }
+}
+[void][Probe]::SetThreadDpiAwarenessContext(-4)
+New-Item -ItemType Directory -Path $profileDir | Out-Null
+foreach ($path in $Executable) {
+    $build = Split-Path (Split-Path $path) -Leaf
+    $config = Join-Path $profileDir 'config.json'
+    @{
+        schemaVersion=6
+        startup=@{startWithWindows=$false}
+        window=@{position=@{saved=$true;centerX=450;top=36}}
+    } | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 $config
+    Move-Pointer 5 5
+    $app = Start-Process -FilePath $path -PassThru
+    $window = [IntPtr]::Zero
+    try {
+        for ($i=0; $i -lt 80; $i++) {
+            $window = [Probe]::FindWindow('DynamicIsland.Window','Dynamic Island')
+            if ($window -ne [IntPtr]::Zero) { break }
+            Start-Sleep -Milliseconds 125
+        }
+        if (!$window -or $app.HasExited) { throw 'Failed to start' }
+        Start-Sleep -Seconds 2
+        $pill = Get-Bounds
+        Measure-State startup 30
+        $cpu = $app.TotalProcessorTime
+        Move-Pointer (($pill.Left+$pill.Right)/2) (($pill.Top+$pill.Bottom)/2)
+        Start-Sleep -Milliseconds 1000
+        $panel = Get-Bounds
+        if ($panel.Bottom-$panel.Top -le $pill.Bottom-$pill.Top) { throw 'Hover failed' }
+        Write-Host "PERF $build hover CPU $(($app.TotalProcessorTime-$cpu).TotalMilliseconds) ms"
+        Measure-State expanded
+        $scale = ($panel.Right-$panel.Left)/448
+        Move-Pointer ($panel.Left+365*$scale) ($panel.Top+50*$scale)
+        Start-Sleep -Milliseconds 150
+        [void][Probe]::SendMessage($window,0x201,1,0)
+        [void][Probe]::SendMessage($window,0x202,0,0)
+        Move-Pointer 5 5
+        Start-Sleep -Milliseconds 250
+        Measure-State settings
+        Press-Key 9
+        $prayer = Get-Bounds
+        if ($prayer.Bottom-$prayer.Top -le $panel.Bottom-$panel.Top) { throw 'Prayer tab missing' }
+        Measure-State prayer
+        foreach ($tab in 'adhan','sound','demos') { Press-Key 9; Measure-State $tab }
+        Press-Key 27
+        Start-Sleep -Seconds 3
+        Measure-State collapsed 30
+        for ($i=0; $i -lt 4; $i++) {
+            Move-Pointer (($pill.Left+$pill.Right)/2) (($pill.Top+$pill.Bottom)/2)
+            Start-Sleep -Milliseconds 650
+            Move-Pointer 5 5
+            Start-Sleep -Milliseconds 650
+        }
+        Measure-State repeated
+        [void][Probe]::SendMessage($window,0x8001,1,0x202)
+        Measure-State hidden
+        [void][Probe]::SendMessage($window,0x8001,1,0x202)
+        Start-Sleep -Milliseconds 500
+        Measure-State restored
+        Write-Host "PERF $build CPU total $($app.TotalProcessorTime.TotalMilliseconds) ms"
+    } finally {
+        if ($window) { [void][Probe]::SendMessage($window,0x10,0,0) }
+        if (!$app.WaitForExit(8000) -or $app.ExitCode -ne 0) { throw 'Unclean exit' }
+    }
+}
