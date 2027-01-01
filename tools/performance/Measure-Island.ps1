@@ -2,7 +2,8 @@
 # get the same settings, cursor movement, screen size and keyboard input.
 param(
     [Parameter(Mandatory)][string[]]$Executable,
-    [ValidateRange(0, 3600)][int]$IdleSeconds = 0
+    [ValidateRange(0, 3600)][int]$IdleSeconds = 0,
+    [int[]]$ScalePercent = @(125, 150, 175, 200, 100)
 )
 $ErrorActionPreference = 'Stop'
 $profileDir = Join-Path $env:APPDATA 'DynamicIsland'
@@ -28,6 +29,16 @@ public static class Probe {
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Bounds b);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, int msg, int w, int l);
+    [DllImport("user32.dll", EntryPoint="SendMessageW")]
+    static extern IntPtr SendDpi(IntPtr window, int message, int dpi, ref Bounds rect);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+    public static void SimulateDpi(IntPtr window, int dpi) {
+        Bounds rect;
+        if (!GetWindowRect(window, out rect)) throw new Exception("Window missing");
+        // Exercise the island's real WM_DPICHANGED handler without changing
+        // desktop preferences. The app computes placement from its own anchor.
+        SendDpi(window, 0x02E0, dpi | (dpi << 16), ref rect);
+    }
     [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr value);
     public static Counters Sample(IntPtr h) {
         var m = new Counters { cb=(uint)Marshal.SizeOf<Counters>() };
@@ -51,7 +62,9 @@ public static class Probe {
         sampler = new Thread(() => {
             while (!done) {
                 try { Observe(Sample(h).privateResident); }
-                catch { break; } // Interactive checks report unexpected exits.
+                // EX2 can return zero very early in startup. Keep sampling
+                // through that interval. Measure-State checks for failures.
+                catch { }
                 Thread.Sleep(20);
             }
         }) { IsBackground = true };
@@ -92,6 +105,58 @@ function Measure-State([string]$label,[int]$samples=5) {
     Write-Host ("PERF {0} {1} {2}x{3} privateWS={4}KiB WS={5}KiB privateCommit={6}KiB CPU={7:F1}ms/{8}ms" -f $build,$label,($b.Right-$b.Left),($b.Bottom-$b.Top),$privateKiB,($m.resident/1KB),($m.commit/1KB),$ms,$timer.ElapsedMilliseconds)
     if ($app.HasExited) { throw 'Unexpected exit' }
 }
+function Measure-ScaledUI([int]$percent) {
+    if ($percent -lt 100 -or $percent -gt 400) { throw "Invalid scale: $percent%" }
+    $dpi = [int][Math]::Round($percent * 96 / 100)
+    $label = "dpi${percent}"
+    $app.Refresh()
+    $cpu = $app.TotalProcessorTime
+    [Probe]::Begin($app.Handle)
+    try {
+        [Probe]::SimulateDpi($window, $dpi)
+        $pill = Get-Bounds
+        if ([Math]::Abs(($pill.Right-$pill.Left) - 268*$dpi/96) -gt 1) {
+            throw "Pill did not respond to $dpi DPI"
+        }
+        Measure-State "$label-pill" 2
+        Move-Pointer (($pill.Left+$pill.Right)/2) (($pill.Top+$pill.Bottom)/2)
+        Start-Sleep -Milliseconds 700
+        $panel = Get-Bounds
+        if ($panel.Bottom-$panel.Top -le $pill.Bottom-$pill.Top) { throw "$label hover failed" }
+        Measure-State "$label-panel" 2
+        # Palette always opens Appearance, independent of the previous tab.
+        $scale = ($panel.Right-$panel.Left)/448
+        Move-Pointer ($panel.Left+305*$scale) ($panel.Top+309*$scale)
+        Start-Sleep -Milliseconds 100
+        [void][Probe]::SendMessage($window,0x201,1,0)
+        [void][Probe]::SendMessage($window,0x202,0,0)
+        Move-Pointer 5 5
+        Measure-State "$label-look" 2
+        Press-Key 9
+        Measure-State "$label-prayer" 2
+        for ($i=0; $i -lt 20; ++$i) { Press-Key 40 }
+        Press-Key 13
+        $map = Get-Bounds
+        # The map is 384 x 330 DIP plus the same 22 DIP padding on all sides.
+        # A scrolled Prayer page can be shorter than the map at high DPI.
+        if ([Math]::Abs(($map.Bottom-$map.Top) - ($map.Right-$map.Left)*374/428) -gt 2) {
+            throw "$label map did not open"
+        }
+        Measure-State "$label-map" 2
+        Press-Key 27
+        foreach ($tab in 'adhan','sound','demos','app') { Press-Key 9; Measure-State "$label-$tab" 2 }
+        Press-Key 27
+        Start-Sleep -Milliseconds 1600
+        $closed = Get-Bounds
+        if ($closed.Bottom-$closed.Top -ne $pill.Bottom-$pill.Top) { throw "$label collapse failed" }
+        Measure-State "$label-closed" 2
+    } finally {
+        [Probe]::StopSampling()
+    }
+    $peak = [Probe]::PeakKiB
+    Write-Host "PERF $build $label simulated peak $peak KiB CPU $(($app.TotalProcessorTime-$cpu).TotalMilliseconds) ms"
+    if ($peak -gt 5120) { Write-Warning "$percent% exceeded the 5 MiB private working set target" }
+}
 [void][Probe]::SetThreadDpiAwarenessContext(-4)
 New-Item -ItemType Directory -Path $profileDir | Out-Null
 foreach ($path in $Executable) {
@@ -113,6 +178,9 @@ foreach ($path in $Executable) {
             Start-Sleep -Milliseconds 125
         }
         if (!$window -or $app.HasExited) { throw 'Failed to start' }
+        [uint32]$owner = 0
+        [void][Probe]::GetWindowThreadProcessId($window, [ref]$owner)
+        if ($owner -ne $app.Id) { $window = [IntPtr]::Zero; throw 'Unexpected island window' }
         Start-Sleep -Seconds 2
         $pill = Get-Bounds
         Measure-State startup 30
@@ -198,6 +266,9 @@ foreach ($path in $Executable) {
         Write-Host "PERF $build peak through preview $previewPeak KiB"
         if ($build -ne 'baseline' -and [Math]::Max($uiPeak, $previewPeak) -gt 5120) {
             Write-Warning 'Sample exceeded the 5 MiB private working set target. Check the PERF rows.'
+        }
+        if ($build -ne 'baseline') {
+            foreach ($percent in $ScalePercent) { Measure-ScaledUI $percent }
         }
     } finally {
         [Probe]::StopSampling()
