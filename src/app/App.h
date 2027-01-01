@@ -16,6 +16,7 @@
 #include "platform/MediaSessionsWinRt.h"
 #include "platform/Monitors.h"
 #include "prayer/PrayerSchedule.h"
+#include "prayer/Adhkar.h"
 #include "prayer/PrayerTimes.h"
 #include "platform/Tray.h"
 #include "ui/Animation.h"
@@ -82,7 +83,7 @@ private:
     // Draws the current animation frame and blits it to the window.
     void RenderFrame();
 
-    void UpdateExpansionState();
+    void UpdateExpansionState(bool newHover = false);
     void StartAnimationTimer();
     void OnAnimationTick();
 
@@ -246,6 +247,7 @@ private:
     ui::ToolView tool_;
     std::vector<ui::ToolView> toolHistory_;
     ui::Target homeHover_;
+    prayer::Adhkar adhkar_;
     bool returnToSettings_ = false;
     bool shortcutActive_ = false;
     ULONGLONG muteUntil_ = 0;

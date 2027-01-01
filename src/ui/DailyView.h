@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ui/PanelLayout.h"
+#include "prayer/Adhkar.h"
 #include "prayer/Places.h"
 #include "prayer/Planner.h"
 
@@ -46,7 +47,7 @@ struct ToolView {
 };
 
 struct HomeLayout {
-    Rect scene, location, quiet, settings, date, week;
+    Rect scene, location, quiet, settings, dhikr, date, week;
     std::array<Rect, prayer::kPrayerCount> times;
     Rect fasting, qibla, demos, pin, palette;
     PanelLayout media;
@@ -61,8 +62,12 @@ struct ToolLayout {
 
 Sky SkyFor(const prayer::Day& day, double now);
 std::wstring PlaceName(prayer::Coordinates place);
-float HomeHeight(bool hasSession, bool timeline, bool multiple, bool fasting = false);
-HomeLayout HomePositions(const IslandLayout& island, const MediaView& media, bool fasting = false);
+inline constexpr float kDhikrHeight = 46;
+Rect DhikrArea(const IslandLayout& island, bool dashboard);
+float HomeHeight(bool hasSession, bool timeline, bool multiple, bool fasting = false,
+                 bool adhkar = true);
+HomeLayout HomePositions(const IslandLayout& island, const MediaView& media, bool fasting = false,
+                         bool adhkar = true);
 Target HomeHit(const HomeLayout& layout, Point point);
 ToolLayout ToolPositions(Rect window, Tool page);
 Target ToolHit(const ToolLayout& layout, const ToolView& tool, Point point);

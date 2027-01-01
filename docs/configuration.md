@@ -50,6 +50,7 @@ The island loads `%APPDATA%\DynamicIsland\config.json` at startup. Exit from the
     "longitude": 31.2357,
     "corrections": [0, 0, 0, 0, 0, 0],
     "fastingCountdown": false,
+    "adhkar": "auto",
     "recentCities": ["", "", ""]
   },
   "logging": { "level": "info" }
@@ -58,7 +59,7 @@ The island loads `%APPDATA%\DynamicIsland\config.json` at startup. Exit from the
 
 ## Window and appearance
 
-Window dimensions and offsets use device-independent pixels at 96 DPI. The dashboard starts at 318 units tall and grows to fit the optional fasting row and active media controls. An `expandedHeight` above the default sets a minimum. The minimum width is 384. The island limits its window bitmap to 2 MiB, including the shadow. Long settings pages scroll, and oversized panels scale down to fit the bitmap and the monitor’s work area. These adjustments leave the saved dimensions unchanged. Dragging saves the monitor device name, horizontal centre and top edge relative to that work area. **App → Reset position** restores automatic placement.
+Window dimensions and offsets use device-independent pixels at 96 DPI. The dashboard starts at 364 units tall with hover adhkar enabled or 318 with them off. It grows to fit the optional fasting row and active media controls. An `expandedHeight` above the default sets a minimum. The minimum width is 384. The island limits its window bitmap to 2 MiB, including the shadow. Long settings pages scroll, and oversized panels scale down to fit the bitmap and the monitor’s work area. These adjustments leave the saved dimensions unchanged. Dragging saves the monitor device name, horizontal centre and top edge relative to that work area. **App → Reset position** restores automatic placement.
 
 - `window.alwaysOnTop` keeps the widget above other windows.
 - `window.classicPanel` shows media controls above prayer times and adds a colour strip. The three planning tools remain in **Settings → Prayer**. The fasting row appears only on the dashboard.
@@ -78,11 +79,20 @@ Window dimensions and offsets use device-independent pixels at 96 DPI. The dashb
 | `latitude`, `longitude` | Decimal degrees, positive north and east |
 | `corrections` | Six signed whole minutes from −30 to +30 in Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha order. Applies before any early alerts |
 | `fastingCountdown` | Show the time to Maghrib during the fast and to Fajr overnight |
+| `adhkar` | [Hover adhkar](#hover-adhkar) in either panel. Choose `auto`, `ramadan`, `dhul_hijjah`, `daily` or `off` |
 | `recentCities` | Up to three names selected in offline city search, most recent first. Clear them in **App → Recent cities** without changing your coordinates |
 
 The app applies each correction before looking up the Windows time-zone offset at that instant. A prayer shifted across midnight appears on its new local date. The six columns show the first occurrence of each event on that date. A missing event appears as **--:--** and is skipped in calendar exports.
 
 Choosing a city keeps the PC’s time zone. The place picker draws public-domain Natural Earth coastlines locally. Use the coordinate rows for adjustments in steps of 0.01°. The city list, location search, timetable and Qibla calculation work offline.
+
+### Hover adhkar
+
+Choose **Settings → Prayer → Hover adhkar**. Each pointer entry shows one Arabic reminder. Leave the island and return to advance, even while pinned. Moving inside, playing media or opening a tool keeps the same text. The mode is saved. The rotation starts again when you restart the app or change modes.
+
+**Auto** uses 12 daily phrases, adding six supplications during Ramadan or two takbirs during the first ten days of Dhul Hijjah. The panel displays each entry once per cycle. Gold crescents mark Ramadan. The texts are silent and independent of adhan alerts and the fasting countdown.
+
+The offline [Umm al-Qura dates](../src/prayer/Adhkar.cpp) cover AH 1440–1500. The season changes on the first visit after local Maghrib, or at the change of date if Maghrib is unavailable. Outside these dates Auto uses daily phrases. If local moon sightings differ, choose **Ramadan**, **Dhul Hijjah** or **Daily** and return to **Auto** when ready. **Off** hides the row.
 
 ## Adhan
 

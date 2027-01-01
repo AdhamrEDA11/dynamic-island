@@ -14,13 +14,16 @@ void App::UpdatePanelSize() {
     // without generating a system media event.
     UpdateMediaTimer();
     const auto preferred = ui::MetricsFromSettings(settings_);
+    const bool adhkar = settings_.prayer.adhkar != "off";
     if (settings_.window.classicPanel) {
-        metrics_.expandedHeight = std::max(preferred.expandedHeight, ui::panel::kRequiredHeight);
+        metrics_.expandedHeight = std::max(preferred.expandedHeight,
+            ui::panel::kRequiredHeight + (adhkar ? ui::kDhikrHeight : 0));
         return;
     }
     const float height = ui::HomeHeight(mediaController_ && mediaController_->HasSessions(),
         mediaController_ && mediaController_->CanSeek(),
-        mediaController_ && mediaController_->SessionCount() > 1, settings_.prayer.fastingCountdown);
+        mediaController_ && mediaController_->SessionCount() > 1, settings_.prayer.fastingCountdown,
+        adhkar);
     metrics_.expandedHeight = std::max(height, preferred.expandedHeight > 344
         ? preferred.expandedHeight : metrics_.collapsedHeight);
 }

@@ -11,7 +11,9 @@
 #include "core/Com.h"
 #include "media/ArtworkCache.h"
 #include "platform/Thumbnail.h"
+#include "prayer/Adhkar.h"
 #include "ui/Surface.h"
+#include "ui/TextPainter.h"
 
 namespace {
 struct Apartment {
@@ -34,6 +36,28 @@ TEST_CASE("the UI cache never retains more than three thumbnail buffers", "[memo
     CHECK_FALSE(cache.Contains("bad"));
     cache.Retain({"49"});
     CHECK(cache.Bytes() == bytes);
+}
+
+TEST_CASE("every Arabic phrase fits the narrowest panel at common Windows scales", "[adhkar]") {
+    using namespace di;
+    for (unsigned dpi : {96u, 120u, 144u, 168u, 192u}) {
+        ui::LayeredSurface surface;
+        REQUIRE(surface.Resize(768, 100, dpi));
+        auto* target = surface.Target(768, 100);
+        ui::TextPainter labels;
+        REQUIRE(target);
+        REQUIRE(labels.Prepare(target));
+        for (auto season : {prayer::Season::Ramadan, prayer::Season::DhulHijjah}) {
+            prayer::Adhkar cycle;
+            for (int i = 0; i < 18; ++i) {
+                cycle.Next(season);
+                const auto text = cycle.Current().text;
+                const auto width = labels.Width(text, {14, 600, DT_CENTER | DT_VCENTER}, true);
+                CHECK(width > 10);
+                CHECK(width <= 384 - 2 * 14 - 16);
+            }
+        }
+    }
 }
 
 TEST_CASE("the Windows thumbnail decoder crops to the middle and rejects broken streams", "[memory]") {

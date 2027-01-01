@@ -411,6 +411,8 @@ TEST_CASE("existing preferences upgrade to dashboard controls and keep clock cor
     CHECK_FALSE(settings.window.globalShortcut);
     CHECK_FALSE(settings.window.classicPanel);
     CHECK_FALSE(settings.prayer.fastingCountdown);
+    CHECK(settings.prayer.adhkar == "auto");
+    settings.prayer.adhkar = "ramadan";
     settings.prayer.fastingCountdown = true;
     CHECK(settings.prayer.corrections.front() == -30);
     CHECK(settings.prayer.corrections.back() == 30);
@@ -420,4 +422,6 @@ TEST_CASE("existing preferences upgrade to dashboard controls and keep clock cor
     settings.window.globalShortcut = true;
     REQUIRE(di::config::Save(settings, path));
     CHECK(di::config::Load(path).settings == settings);
+    WriteAll(path, R"({"schemaVersion":6,"prayer":{"adhkar":"unknown"}})");
+    CHECK(di::config::Load(path).settings.prayer.adhkar == "auto");
 }

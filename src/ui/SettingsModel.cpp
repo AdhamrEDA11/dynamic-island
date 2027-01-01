@@ -91,6 +91,8 @@ void SettingsModel::BuildRows() {
     line("week", RowKind::Action, Tab::Prayer);
     line("qibla", RowKind::Action, Tab::Prayer);
     line("fastingCountdown", RowKind::Toggle, Tab::Prayer);
+    line("adhkar", RowKind::Choice, Tab::Prayer,
+         {"auto", "ramadan", "dhul_hijjah", "daily", "off"});
     line("latitude", RowKind::Number, Tab::Prayer);
     line("longitude", RowKind::Number, Tab::Prayer);
     // The same place, picked on a map instead of typed in: the numbers stay, for
@@ -176,6 +178,10 @@ void SettingsModel::SyncValues() {
             row.value = std::to_string(row.number);
         } else if (row.id == "fastingCountdown") {
             row.value = settings_.prayer.fastingCountdown ? "on" : "off";
+        } else if (row.id == "adhkar") {
+            const auto it = std::find(row.options.begin(), row.options.end(), settings_.prayer.adhkar);
+            row.option = it == row.options.end() ? 0 : static_cast<int>(it - row.options.begin());
+            row.value = row.options[static_cast<std::size_t>(row.option)];
         } else if (row.id == "classicPanel") {
             row.value = settings_.window.classicPanel ? "on" : "off";
         } else if (row.id == "reduceMotion") {
@@ -245,6 +251,13 @@ std::wstring SettingsModel::DisplayFor(const Row& row) const {
     }
     if (row.id == "asr") {
         return row.value == "hanafi" ? L"Hanafi" : L"Standard";
+    }
+    if (row.id == "adhkar") {
+        if (row.value == "ramadan") return L"Ramadan";
+        if (row.value == "dhul_hijjah") return L"Dhul Hijjah";
+        if (row.value == "daily") return L"Daily";
+        if (row.value == "off") return L"Off";
+        return L"Auto";
     }
     if (row.id == "highLatitude") {
         if (row.value == "middle_of_the_night") {
@@ -429,6 +442,8 @@ bool SettingsModel::AdjustRow(Row& row, int delta) {
             settings_.prayer.asr = row.options[static_cast<std::size_t>(next)];
         } else if (row.id == "highLatitude") {
             settings_.prayer.highLatitude = row.options[static_cast<std::size_t>(next)];
+        } else if (row.id == "adhkar") {
+            settings_.prayer.adhkar = row.options[static_cast<std::size_t>(next)];
         }
         row.value = row.options[static_cast<std::size_t>(next)];
         return true;

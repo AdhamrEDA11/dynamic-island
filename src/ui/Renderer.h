@@ -24,6 +24,7 @@ struct Frame {
     Theme theme;
     bool dashboard = false;
     DailyView daily;
+    prayer::Dhikr dhikr;
     const ToolView* tool = nullptr;
     bool hovered = false;
     bool settingsHot = false;
@@ -81,6 +82,7 @@ public:
 
 private:
     void DrawDashboard(Raster* target, Brush* brush, const Frame& frame);
+    void DrawDhikr(Raster* target, Brush* brush, const Frame& frame, Rect area);
     void DrawTool(Raster* target, Brush* brush, const Frame& frame);
     void DrawPillContent(Raster* target, Brush* brush, const Frame& frame);
     void DrawPanelContent(Raster* target, Brush* brush, const Frame& frame);

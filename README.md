@@ -6,6 +6,9 @@
   </picture>
 </p>
 
+> [!NOTE]
+> **Adhkar preview** · This branch adds [Arabic reminders on hover](docs/configuration.md#hover-adhkar) to both layouts. Try the 0.3.0 preview from [this branch’s Windows builds](https://github.com/AdhamrEDA11/dynamic-island/actions/workflows/build.yml?query=branch%3Aperf%2Fhover-adhkar). The buttons below download the public release.
+
 <p align="center">
   <a href="https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/DynamicIsland-0.2.1-setup.exe"><img src="docs/readme/installer.svg" width="218" alt="Download the v0.2.1 Windows installer"></a>
   &nbsp;

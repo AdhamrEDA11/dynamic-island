@@ -6,6 +6,7 @@
 namespace di::ui {
 namespace {
 constexpr float kFastHeight = 44;
+constexpr float kSkyHeight = 151;
 bool Inside(Rect area, Point p) {
     return p.x >= area.left && p.x < area.right && p.y >= area.top && p.y < area.bottom;
 }
@@ -26,19 +27,28 @@ std::wstring PlaceName(prayer::Coordinates place) {
     return L"Custom location";
 }
 
-float HomeHeight(bool hasSession, bool timeline, bool multiple, bool fasting) {
-    return 318.0f + (fasting ? kFastHeight : 0) + (hasSession ? 80.0f + (timeline ? 22.0f : 0.0f) +
+Rect DhikrArea(const IslandLayout& island, bool dashboard) {
+    const auto& r = island.shape;
+    const float top = r.top + (dashboard ? kSkyHeight + 6 : panel::kContentBottom + 4);
+    return {r.left + 14, top, r.right - 14, top + kDhikrHeight - 4};
+}
+
+float HomeHeight(bool hasSession, bool timeline, bool multiple, bool fasting, bool adhkar) {
+    return 318.0f + (adhkar ? kDhikrHeight : 0) + (fasting ? kFastHeight : 0) +
+        (hasSession ? 80.0f + (timeline ? 22.0f : 0.0f) +
         (multiple ? 24.0f : 0.0f) : 0.0f);
 }
 
-HomeLayout HomePositions(const IslandLayout& island, const MediaView& media, bool fasting) {
+HomeLayout HomePositions(const IslandLayout& island, const MediaView& media, bool fasting, bool adhkar) {
     HomeLayout h;
     const auto& r = island.shape;
-    const float x = r.left, y = r.top, end = r.right;
-    h.scene = {x, y, end, y + 151};
-    h.settings = {end - 108, y + 12, end - 14, y + 44};
-    h.quiet = {end - 204, y + 12, end - 114, y + 44};
-    h.location = {x + 12, y + 12, h.quiet.left - 6, y + 44};
+    const float x = r.left, end = r.right;
+    h.scene = {x, r.top, end, r.top + kSkyHeight};
+    h.settings = {end - 108, r.top + 12, end - 14, r.top + 44};
+    h.quiet = {end - 204, r.top + 12, end - 114, r.top + 44};
+    h.location = {x + 12, r.top + 12, h.quiet.left - 6, r.top + 44};
+    if (adhkar) h.dhikr = DhikrArea(island, true);
+    const float y = r.top + (adhkar ? kDhikrHeight : 0);
     h.date = {x + 16, y + 155, end - 128, y + 187};
     h.week = {end - 126, y + 155, end - 13, y + 187};
     const float step = (r.Width() - 24) / 6;

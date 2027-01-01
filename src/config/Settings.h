@@ -58,6 +58,7 @@ struct PrayerSettings {
     double longitude = 31.2357;
     std::array<int, 6> corrections{};
     bool fastingCountdown = false;
+    std::string adhkar = "auto";  // auto, ramadan, dhul_hijjah, daily or off
     std::array<std::string, 3> recentCities{};
 
     bool operator==(const PrayerSettings&) const = default;

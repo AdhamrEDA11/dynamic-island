@@ -182,13 +182,60 @@ void TimeIcon(const Canvas& c, float x, float y, int index, Color ink) {
 
 }  // namespace
 
+void Renderer::DrawDhikr(Raster* target, Brush* brush, const Frame& frame, Rect area) {
+    const auto [text, season] = frame.dhikr;
+    if (text.empty() || area.bottom > frame.layout.shape.bottom) return;
+    const bool ramadan = season == prayer::Season::Ramadan;
+    const auto accent = season == prayer::Season::Daily ? frame.theme.accent
+        : Ink(frame.lightSurface ? 0x996016 : 0xffcf80);
+    const Canvas c{target, brush, frame.layout.expandedContent, labels_};
+    c.Fill(area, 13, accent, frame.lightSurface ? 0.12f : 0.10f);
+    c.Edge(area.Inset(0.5f), 12.5f, accent, 0.25f);
+
+    // Reserve the centre for the complete Arabic phrase. On narrow frames
+    // drop the ornaments first, then use a smaller font if needed.
+    TextStyle font{18, 600, DT_CENTER | DT_VCENTER};
+    float width = labels_.Width(text, font, true);
+    if (width > area.Width() - 16) {
+        font.size = 14;
+        width = labels_.Width(text, font, true);
+    }
+    const float cy = area.CenterY();
+    const float gap = (area.Width() - width) * 0.5f;
+    if (gap > 40) {
+        for (float side : {-1.f, 1.f}) {
+            const float x = area.CenterX() + side * (area.Width() * 0.5f - 20);
+            c.Tint(accent);
+            if (ramadan) {
+                target->Moon({x, cy}, brush);
+                c.Dot(x + 4, cy - 4, 1.2f, accent);
+            } else {
+                for (float sign : {-1.f, 1.f}) {
+                    c.Line(x - 5, cy, x, cy + sign * 6, accent);
+                    c.Line(x + 5, cy, x, cy + sign * 6, accent);
+                }
+                c.Dot(x, cy, 1.4f, accent);
+            }
+            if (gap > 58) {
+                const float end = x - side * std::min(60.f, gap - 32);
+                c.Line(x - side * 12, cy, end, cy, accent, 0.7f);
+                c.Dot(end - side * 4, cy, 1.2f, accent);
+            }
+        }
+    }
+    c.Tint(frame.theme.textPrimary);
+    const float half = std::min(area.Width() * 0.5f - 4, width * 0.5f + 4);
+    labels_.Draw(target, text, font,
+                 {area.CenterX() - half, area.top, area.CenterX() + half, area.bottom}, brush, true);
+}
+
 void Renderer::DrawDashboard(Raster* target, Brush* brush,
                              const Frame& frame) {
     if (frame.layout.expandedContent <= 0.01f) return;
     const Canvas c{target, brush, frame.layout.expandedContent, labels_};
     const auto& t = frame.theme;
     const auto& state = frame.daily;
-    const auto h = HomePositions(frame.layout, frame.media, state.showFast);
+    const auto h = HomePositions(frame.layout, frame.media, state.showFast, !frame.dhikr.text.empty());
     const float left = h.scene.left + 20, top = h.scene.top;
     const auto white = Ink(0xffffff);
     DrawSky(c, h.scene, state.sky);
@@ -231,6 +278,7 @@ void Renderer::DrawDashboard(Raster* target, Brush* brush,
     c.Text({left - 2, top + 63, left + 177, top + 115}, prayer.nextTime, heroFormat_, white);
     c.Text({left, top + 115, left + 190, top + 137}, prayer.remaining, pillFormat_, white);
 
+    DrawDhikr(target, brush, frame, h.dhikr);
     c.Text(h.date.Offset(3, 0), state.date, pillFormat_, t.textPrimary);
     if (hot(Action::Week)) c.Fill(h.week, 9, t.accent, 0.12f);
     c.Text(h.week.Offset(-4, 0), L"View week", actionFormat_, t.textPrimary);
