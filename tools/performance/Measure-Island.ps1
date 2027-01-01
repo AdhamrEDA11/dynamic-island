@@ -1,5 +1,5 @@
-# Run only on a disposable Windows desktop. The public and candidate builds
-# get the same settings, cursor movement, screen size and keyboard input.
+# Run only on a disposable Windows desktop. Each executable gets the
+# same settings and input sequence. A baseline folder is optional.
 param(
     [Parameter(Mandatory)][string[]]$Executable,
     [ValidateRange(0, 3600)][int]$IdleSeconds = 0,
