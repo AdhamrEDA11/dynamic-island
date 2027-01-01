@@ -24,7 +24,7 @@ TEST_CASE("scaled frames fit one two-MiB bitmap including the shadow", "[layout]
     CHECK(FitWindowDpi(168, 448, 362, 22, 3840, 2160) == 168);
     CHECK(FitWindowDpi(144, 448, 362, 22, 404, 318) == 96);
     auto metrics = DefaultMetrics();
-    for (const float height : {318.f, 488.f, 1600.f}) {
+    for (const float height : {318.f, 364.f, 382.f, 488.f, 534.f, 1600.f}) {
         metrics.expandedHeight = height;
         if (height == 1600.f) metrics.expandedWidth = 2048;
         for (unsigned requested : {96u, 120u, 144u, 168u, 192u, 240u, 384u}) {

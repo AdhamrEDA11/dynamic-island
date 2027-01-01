@@ -465,6 +465,11 @@ void Renderer::DrawPanelContent(Raster* target, Brush* brush,
         labels_.Draw(target, entry.time, captionRightFormat_, textArea, brush);
     }
 
+    if (!frame.dhikr.text.empty()) {
+        const auto area = DhikrArea(frame.layout, false);
+        if (area.bottom <= frame.layout.shape.bottom - panel::kStripHeight)
+            DrawDhikr(target, brush, frame, area);
+    }
     DrawAppearanceStrip(target, brush, frame, layout);
 }
 

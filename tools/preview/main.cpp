@@ -14,6 +14,7 @@
 #include <wincodec.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -46,12 +47,19 @@ struct PreviewCase {
     const char* skin = nullptr;
     double hour = -1;  // Set for the daily dashboard
     bool fasting = false;
+    int visits = 1;  // Consecutive pointer entries to render in the same panel
+    std::chrono::sys_days date = std::chrono::year{2026}/12/25;
 };
 
 // The panel is drawn with one, two and three sessions so the switcher, the
 // single-session layout and the awkward cases can be looked at side by side.
 constexpr PreviewCase kCases[] = {
     {L"home", 1, 1.5f, 3, true, false, false, nullptr, 10.7},
+    {L"adhkar-daily", 1, 1.5f, 0, false, false, false, nullptr, 10.7, false, 12},
+    {L"adhkar-ramadan", 1, 1.5f, 0, false, false, false, nullptr, 17.6, true,
+        18, std::chrono::year{2027}/2/16},
+    {L"adhkar-hajj", 1, 1.5f, 0, false, false, true, nullptr, 5.4, false,
+        14, std::chrono::year{2027}/5/9},
     {L"morning", 1, 2, 0, false, false, true, nullptr, 6.3},
     {L"evening", 1, 2, 0, false, false, false, nullptr, 16.5, true},
     {L"night", 1, 1.5f, 1, true, false, false, nullptr, 21.5},
@@ -427,6 +435,9 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     if (preview.hour >= 0) {
         metrics.expandedHeight = di::ui::HomeHeight(preview.sessions > 0, preview.timeline,
                                                    preview.sessions > 1, preview.fasting);
+    } else {
+        metrics.expandedHeight = std::max(metrics.expandedHeight,
+            di::ui::panel::kRequiredHeight + di::ui::kDhikrHeight);
     }
     const float scale = preview.scale;
     const unsigned int dpi = static_cast<unsigned int>(std::lround(96.0f * scale));
@@ -456,10 +467,12 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     frame.theme = theme;
     auto prayer = di::ui::SamplePrayerView();
     frame.prayer = &prayer;
+    auto season = di::prayer::Season::Daily;
     if (preview.hour >= 0) {
         using namespace std::chrono;
-        const sys_days date = 2026y/December/25;
+        const sys_days date = preview.date;
         const auto week = di::prayer::PlanWeek(date, {}, {}, {});
+        season = di::prayer::AdhkarSeason("auto", date, preview.hour, week.days[0].maghrib);
         frame.dashboard = true;
         frame.daily.place = L"Cairo";
         frame.daily.date = di::prayer::DateLabel(date);
@@ -478,14 +491,17 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     frame.hovered = preview.progress > 0.99f;
     frame.media = di::ui::BuildMediaView(controller);
 
-    if (!Paint(renderer, bitmap.Get(), frame, pixelWidth, pixelHeight, dpi)) return false;
-
+    // Reuse the same bitmap and rotation as the app. A full cycle gives
+    // each phrase its own preview for visual checks of Arabic shaping.
     const std::wstring base = Join(directory, std::wstring(L"preview-") + preview.name);
-    if (!SavePng(imaging, bitmap.Get(), base + L"-alpha.png")) {
-        return false;
-    }
-    if (!WriteComposite(imaging, bitmap.Get(), base + L".png")) {
-        return false;
+    di::prayer::Adhkar rotation;
+    for (int visit = 1; visit <= preview.visits; ++visit) {
+        rotation.Next(season);
+        frame.dhikr = rotation.Current();
+        if (!Paint(renderer, bitmap.Get(), frame, pixelWidth, pixelHeight, dpi)) return false;
+        const auto path = preview.visits > 1 ? base + L"-" + std::to_wstring(visit) : base;
+        if (!SavePng(imaging, bitmap.Get(), path + L"-alpha.png") ||
+            !WriteComposite(imaging, bitmap.Get(), path + L".png")) return false;
     }
 
     std::wprintf(L"%ls: %dx%d pixels at %u DPI (%.0f%%), %d session(s)%ls\n", preview.name,

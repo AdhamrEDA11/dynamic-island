@@ -344,8 +344,9 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
                 const float y = static_cast<short>(HIWORD(lParam)) / scale;
                 if (!settings_.window.classicPanel) {
                     const auto hit = progress_.Value() >= 0.99f
-                        ? ui::HomeHit(ui::HomePositions(island, {}, settings_.prayer.fastingCountdown),
-                                      {x, y}) : ui::Target{};
+                        ? ui::HomeHit(ui::HomePositions(island, {}, settings_.prayer.fastingCountdown,
+                                                       settings_.prayer.adhkar != "off"), {x, y})
+                        : ui::Target{};
                     if (hit.action != ui::Action::None) SetCursor(LoadCursorW(nullptr, IDC_HAND));
                     if (hit != homeHover_) {
                         homeHover_ = hit;
@@ -733,6 +734,7 @@ ui::Frame App::BuildFrame() const {
     const double hours = LocalHours();
     frame.prayer = &prayerView_;
     frame.dashboard = !settings_.window.classicPanel;
+    frame.dhikr = adhkar_.Current();
     frame.daily.calling = playingReminder_;
     frame.daily.muted = muteUntil_ > GetTickCount64();
     if (frame.dashboard && frame.layout.expandedContent > 0.0f) FillDailyView(frame.daily, hours);
@@ -822,11 +824,19 @@ void App::RenderFrame() {
     }
 }
 
-void App::UpdateExpansionState() {
+void App::UpdateExpansionState(bool newHover) {
     if (settingsOpen_) {
         return;
     }
     const float target = (hovered_ || pinned_) ? 1.0f : 0.0f;
+    // A keyboard opening needs an initial phrase too. A pinned panel keeps
+    // its text on leave and advances only when the pointer actually returns.
+    const bool select = target > 0 && settings_.prayer.adhkar != "off" &&
+                        (newHover || adhkar_.Current().text.empty());
+    if (select) {
+        adhkar_.Next(prayer::AdhkarSeason(settings_.prayer.adhkar, today_, LocalHours(),
+                                           prayerToday_.maghrib));
+    }
     if (target > 0.0f) KillTimer(window_, kIdleTimerId);
     else SetTimer(window_, kIdleTimerId, 1200, nullptr);
     // The panel can already be fully expanded after leaving settings or
@@ -834,6 +844,7 @@ void App::UpdateExpansionState() {
     if (target > 0.0f && IsWindowVisible(window_)) ShowMedia();
     else HideMedia();
     if (progress_.IsSettled() && std::abs(progress_.Target() - target) < 1e-4f) {
+        if (select) RenderFrame();
         return;
     }
     BOOL animations = TRUE;
@@ -867,6 +878,8 @@ void App::OnAnimationTick() {
 }
 
 void App::OnMouseEnter() {
+    // Capture can require re-arming leave tracking without a new visit.
+    const bool newHover = !hovered_;
     hovered_ = true;
     if (!trackingLeave_) {
         TRACKMOUSEEVENT track{};
@@ -877,7 +890,7 @@ void App::OnMouseEnter() {
             trackingLeave_ = true;
         }
     }
-    UpdateExpansionState();
+    UpdateExpansionState(newHover);
 }
 
 void App::OnMouseLeave() {
@@ -1524,7 +1537,8 @@ bool App::HandlePanelClick() {
     if (settings_.window.classicPanel) {
         layout = ui::ComputePanelLayout(island, view);
     } else {
-        const auto home = ui::HomePositions(island, view, settings_.prayer.fastingCountdown);
+        const auto home = ui::HomePositions(island, view, settings_.prayer.fastingCountdown,
+                                             settings_.prayer.adhkar != "off");
         const auto target = ui::HomeHit(home, point);
         if (target.action != ui::Action::None) {
             HomeAction(target);
@@ -2468,7 +2482,40 @@ int App::RunSelfTest() {
         return 19;
     }
     Log::Info("self-test: keyboard guide, fasting countdown and prayer shortcut passed");
+    OpenAt(ui::Tab::Prayer, "adhkar");
+    if (!HandleSettingsKey(VK_RIGHT) || settings_.prayer.adhkar != "ramadan" ||
+        config::Load(configPath_).settings.prayer.adhkar != "ramadan") {
+        Log::Error("self-test: Ramadan adhkar could not be selected");
+        return 20;
+    }
     CloseSettings();
+    // A pinned panel never collapses. Real pointer exits and entries must
+    // refresh its phrase while ordinary moves inside leave it untouched.
+    PumpFor(150);
+    RECT pinned{};
+    GetWindowRect(window_, &pinned);
+    const int x = (pinned.left + pinned.right) / 2;
+    const int y = pinned.top + static_cast<int>((metrics_.shadowPadding + 20) * contentDpi_ / 96);
+    const int outside = x > GetSystemMetrics(SM_CXSCREEN) / 2 ? 1 : GetSystemMetrics(SM_CXSCREEN) - 2;
+    for (int i = 0; i < 3; ++i) {
+        SetCursorPos(outside, y);
+        PumpFor(140);
+        const auto previous = BuildFrame().dhikr;
+        if (hovered_ || previous.text.empty() || previous.season != prayer::Season::Ramadan) {
+            Log::Error("self-test: pinned adhkar missing on pointer exit");
+            return 20;
+        }
+        SetCursorPos(x, y);
+        PumpFor(140);
+        const auto current = BuildFrame().dhikr;
+        SetCursorPos(x + 8, y + 4);
+        PumpFor(100);
+        if (!hovered_ || current.text == previous.text || current.text != BuildFrame().dhikr.text) {
+            Log::Error("self-test: unexpected adhkar change on pointer entry or movement");
+            return 20;
+        }
+    }
+    Log::Info("self-test: hover adhkar changed on three entries and held during pointer motion");
     ToggleVisibility();
     if (mediaVisible_ || mediaTimer_ || IsWindowVisible(window_)) {
         Log::Error("self-test: a hidden island is still polling for media");

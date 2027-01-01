@@ -1,5 +1,6 @@
 add_executable(dynamic_island_tests
     main.cpp
+    AdhkarTests.cpp
     AnimationTests.cpp
     DemoAudioTests.cpp
     DailyTests.cpp

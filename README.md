@@ -2,27 +2,27 @@
 <p align="center">
   <picture>
     <source media="(max-width: 680px)" srcset="docs/readme/cover-compact.webp">
-    <img src="docs/readme/cover-wide.webp" width="100%" alt="Dynamic Island for Windows. A prayer countdown expands into a Cairo dashboard with prayer times and media controls.">
+    <img src="docs/readme/cover-wide.webp" width="100%" alt="Dynamic Island for Windows. A prayer countdown expands into a Cairo dashboard with Arabic adhkar, prayer times and media controls.">
   </picture>
 </p>
 
 <p align="center">
-  <a href="https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/DynamicIsland-0.2.1-setup.exe"><img src="docs/readme/installer.svg" width="218" alt="Download the v0.2.1 Windows installer"></a>
+  <a href="https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.0/DynamicIsland-0.3.0-setup.exe"><img src="docs/readme/installer.svg" width="218" alt="Download the v0.3.0 Windows installer"></a>
   &nbsp;
-  <a href="https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/DynamicIsland-0.2.1-win64-portable.zip"><img src="docs/readme/portable.svg" width="176" alt="Download the v0.2.1 portable ZIP"></a>
+  <a href="https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.0/DynamicIsland-0.3.0-win64-portable.zip"><img src="docs/readme/portable.svg" width="176" alt="Download the v0.3.0 portable ZIP"></a>
 </p>
 
 <div align="center">
 
-[**v0.2.1**](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.1) · Windows 10 &amp; 11 x64 · [MIT](LICENSE) · [**العربية**](docs/README.ar.md)
+[**v0.3.0**](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.3.0) · Windows 10 &amp; 11 x64 · [MIT](LICENSE) · [**العربية**](docs/README.ar.md)
 
 </div>
 
-**Dynamic Island for Windows** shows the next prayer, a countdown and the local clock above your windows. Hover to see today’s times and control playback. Pin the panel to keep it open.
+**Dynamic Island for Windows** shows the next prayer, a countdown and the local clock above your windows. Hover to read an [Arabic dhikr](#hover-adhkar), check today’s times or control playback. Leave and return for the next dhikr, even when the panel is pinned.
 
 <div align="center">
 
-[**Install**](#install) &nbsp; &nbsp; &nbsp; [Screenshots](#screenshots) &nbsp; &nbsp; &nbsp; [First&nbsp;run](#first-run) &nbsp; &nbsp; &nbsp; [Shortcuts](#keyboard-shortcuts) &nbsp; &nbsp; &nbsp; [Memory](#memory-and-idle-cpu) &nbsp; &nbsp; &nbsp; [Build](#build-from-source)
+[**Install**](#install) &nbsp; &nbsp; &nbsp; [Screenshots](#screenshots) &nbsp; &nbsp; &nbsp; [Adhkar](#hover-adhkar) &nbsp; &nbsp; &nbsp; [First&nbsp;run](#first-run) &nbsp; &nbsp; &nbsp; [Shortcuts](#keyboard-shortcuts) &nbsp; &nbsp; &nbsp; [Memory](#memory-and-idle-cpu) &nbsp; &nbsp; &nbsp; [Build](#build-from-source)
 
 </div>
 
@@ -32,7 +32,7 @@
 
 | Get started | Use the island | For developers |
 | --- | --- | --- |
-| [What it does](#what-it-does) | [Prayer times and location](#prayer-times-and-location) | [Memory and idle CPU](#memory-and-idle-cpu) |
+| [What it does](#what-it-does) | [Prayer times and location](#prayer-times-and-location) · [Adhkar](#hover-adhkar) | [Memory and idle CPU](#memory-and-idle-cpu) |
 | [Screenshots](#screenshots) | [Week, Qibla and fasting](#week-qibla-and-fasting) | [Build from source](#build-from-source) |
 | [Install](#install) | [Adhan voices and reminders](#adhan-voices-and-reminders) | [Tests and CI](#tests-and-continuous-integration) |
 | [First run](#first-run) | [Everyday controls](#everyday-controls) | [Project structure](#project-structure) |
@@ -46,6 +46,7 @@
 | On the island | What you can do |
 | --- | --- |
 | **Daily schedule** | See Fajr, Sunrise, Dhuhr, Asr, Maghrib and Isha. The island calculates times offline from your coordinates. |
+| **[Hover adhkar](#hover-adhkar)** | Read a daily phrase, a Ramadan supplication or a takbir for the first ten days of Dhul Hijjah. |
 | **Reminders** | Choose a recording for each prayer, set an early alert or silence scheduled audio for an hour. |
 | **Media** | Switch between Windows media sessions. Pause, resume or seek when the player supports it. |
 | **Planning** | Find the Qibla, track the fast or export a week of times to your calendar. |
@@ -54,17 +55,17 @@
 ## Screenshots
 
 <p align="center">
-  <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" width="48%" alt="Cairo dashboard showing Dhuhr and three media sessions"></a>
-  <a href="docs/screenshots/evening.png"><img src="docs/screenshots/evening.png" width="49%" alt="Sunset dashboard showing three minutes until iftar"></a>
+  <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" width="48%" alt="Daily dhikr beneath the Dhuhr countdown in Cairo, with three media sessions"></a>
+  <a href="docs/screenshots/evening.png"><img src="docs/screenshots/evening.png" width="49%" alt="Ramadan supplication with gold crescents and seven minutes until iftar"></a>
 </p>
 
-**From the dashboard to the Classic panel** &nbsp; · &nbsp; [All 13 Windows screenshots →](docs/screenshots/v0.2.1/)
+**From the dashboard to the Classic panel** &nbsp; · &nbsp; [All 16 Windows screenshots →](docs/screenshots/v0.3.0/)
 
-Open **Settings** at the top right of the [dashboard](docs/screenshots/v0.2.1/daily-prayer-dashboard.png). Choose **App**, turn on **Classic panel** and close Settings.
+Open **Settings** at the top right of the [dashboard](docs/screenshots/v0.3.0/daily-prayer-dashboard.png). Choose **App**, turn on **Classic panel** and close Settings.
 
 | 1 · Open Settings | 2 · Enable Classic panel | 3 · Control media |
 | --- | --- | --- |
-| [![Look and all six Settings tabs](docs/screenshots/v0.2.1/settings-look-and-tabs.png)](docs/screenshots/v0.2.1/settings-look-and-tabs.png) | [![Classic panel enabled on the App tab](docs/screenshots/v0.2.1/settings-app-classic-panel-enabled.png)](docs/screenshots/v0.2.1/settings-app-classic-panel-enabled.png) | [![Classic panel with Settings at the lower left](docs/screenshots/v0.2.1/classic-media-panel.png)](docs/screenshots/v0.2.1/classic-media-panel.png) |
+| [![Look and all six Settings tabs](docs/screenshots/v0.3.0/settings-look-and-tabs.png)](docs/screenshots/v0.3.0/settings-look-and-tabs.png) | [![Classic panel enabled on the App tab](docs/screenshots/v0.3.0/settings-app-classic-panel-enabled.png)](docs/screenshots/v0.3.0/settings-app-classic-panel-enabled.png) | [![Classic panel with Settings at the lower left](docs/screenshots/v0.3.0/classic-media-panel.png)](docs/screenshots/v0.3.0/classic-media-panel.png) |
 
 The three steps above show the running Windows app. The cover, dashboard examples and expandable galleries use sample data rendered by the app. Select any screenshot to see it at full size.
 
@@ -106,16 +107,16 @@ The three steps above show the running Windows app. The cover, dashboard example
 
 ## Install
 
-Choose **one** [Windows x64 package](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.1) for Windows 10 (version 2004 or later) or Windows 11. Both the installer and portable ZIP include the four adhan recordings and their credits. If the island is running, select **Exit** from its tray menu first.
+Choose **one** [Windows x64 package](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.3.0) for Windows 10 (version 2004 or later) or Windows 11. Both the installer and portable ZIP include the four adhan recordings and their credits. If the island is running, select **Exit** from its tray menu first.
 
 | Download | Size | How to use it |
 | --- | ---: | --- |
-| [Installer](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/DynamicIsland-0.2.1-setup.exe) | 9.78 MB | Run the EXE to install for your account, with a Start menu shortcut and uninstaller. |
-| [Portable ZIP](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/DynamicIsland-0.2.1-win64-portable.zip) | 7.88 MB | Extract the entire archive and open `DynamicIsland.exe`. Keep the `demos` and `sounds` folders beside it. |
-| [Recordings only](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/DynamicIsland-0.2.1-adhan-demos.zip) | 7.29 MB | Extract the four MP3s and their license credits without installing the app. |
+| [Installer](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.0/DynamicIsland-0.3.0-setup.exe) | 9.79 MB | Run the EXE to install for your account, with a Start menu shortcut and uninstaller. |
+| [Portable ZIP](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.0/DynamicIsland-0.3.0-win64-portable.zip) | 7.88 MB | Extract the entire archive and open `DynamicIsland.exe`. Keep the `demos` and `sounds` folders beside it. |
+| [Recordings only](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.0/DynamicIsland-0.3.0-adhan-demos.zip) | 7.29 MB | Extract the four MP3s and their license credits without installing the app. |
 
 > [!NOTE]
-> The binaries are unsigned. Windows SmartScreen may show a warning. Check your download against [SHA256SUMS.txt](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/SHA256SUMS.txt).
+> The binaries are unsigned. Windows SmartScreen may show a warning. Check your download against [SHA256SUMS.txt](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.0/SHA256SUMS.txt).
 
 <details>
 <summary><strong>Verify a download with PowerShell</strong></summary>
@@ -123,9 +124,9 @@ Choose **one** [Windows x64 package](https://github.com/AdhamrEDA11/dynamic-isla
 Open PowerShell in your download folder. Run the command for your package and compare the result with the row for that filename.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.2.1-setup.exe
-Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.2.1-win64-portable.zip
-Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.2.1-adhan-demos.zip
+Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.3.0-setup.exe
+Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.3.0-win64-portable.zip
+Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.3.0-adhan-demos.zip
 ```
 
 </details>
@@ -146,6 +147,18 @@ Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.2.1-adhan-demos.zip
 - **Location.** Fine-tune latitude and longitude in **Settings → Prayer**. Each step changes a coordinate by 0.01°.
 - **Time adjustments.** Shift any of the six times by up to 30 minutes in either direction. This updates the countdown, reminder, timetable and calendar export.
 - **Early alerts.** Click a time on the dashboard to open its reminder controls. An alert set five minutes before Maghrib leaves Maghrib itself at the scheduled time.
+
+### Hover adhkar
+
+Hover over the island to read one of **20 Arabic phrases**. The text stays still while you use the controls. Move away and come back for the next phrase. This works in the dashboard and the Classic panel, even with **Pin** on. The reminders are silent.
+
+| Daily · Supplication of Yunus | Dhul Hijjah · Takbir |
+| --- | --- |
+| [![Daily supplication on the dark dashboard](docs/screenshots/adhkar-daily.png)](docs/screenshots/adhkar-daily.png) | [![Dhul Hijjah takbir on the light dashboard](docs/screenshots/dhul-hijjah.png)](docs/screenshots/dhul-hijjah.png) |
+
+In [**Settings → Prayer → Hover adhkar**](docs/screenshots/v0.3.0/settings-prayer.png), **Auto** follows the offline Umm al-Qura calendar. It rotates through 12 daily phrases, adding six supplications in [Ramadan](docs/screenshots/v0.3.0/adhkar-ramadan.png) or two takbirs in the first ten days of Dhul Hijjah. Each phrase appears once per cycle.
+
+The season changes on your first visit after local Maghrib. If local moon sightings differ, select **Daily**, **Ramadan** or **Dhul Hijjah** manually. Choose **Off** to hide the row. See [calendar coverage and settings](docs/configuration.md#hover-adhkar).
 
 ## Week, qibla and fasting
 
@@ -262,23 +275,23 @@ Save changes through **Settings** or edit [`%APPDATA%\DynamicIsland\config.json`
 
 ## Memory and idle CPU
 
-The [v0.2.1 Windows test](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53126920675) recorded **2.49 MiB at idle** and a **4.57 MiB peak** across all tested display scales.
+The [v0.3.0 Windows test](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53133897624) recorded **2.47 MiB at idle** and a **4.60 MiB peak** across all tested display scales.
 
-[![Private working set in MiB. Startup 1.49, idle 2.49, peak at 100% scale 3.64, overall peak 4.57. Target 5 MiB.](docs/readme/memory.svg)](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53126920675)
+[![Private working set in MiB. Startup 1.49, idle 2.47, peak at 100% scale 3.81, overall peak 4.60. Target 5 MiB.](docs/readme/memory.svg)](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53133897624)
 
-The 5 MiB target applies to private resident memory. **Total working set** includes shared Windows libraries and measured 26.66 MiB at idle. Active players, displays and audio drivers can affect both readings.
+The 5 MiB target applies to private resident memory. **Total working set** includes shared Windows libraries and measured 26.72 MiB at idle. Active players, displays and audio drivers can affect both readings.
 
 <details>
 <summary><strong>Measurement method and resource limits</strong></summary>
 
-The [desktop probe](tools/performance/Measure-Island.ps1) sampled the private working set about every 20 ms. It opened the dashboard, visited every Settings tab, used the map and requested an audio preview. After 65 seconds idle, it simulated 125%, 150%, 175% and 200% scaling and returned to 100%. The runner had no audio output device.
+The [desktop probe](tools/performance/Measure-Island.ps1) sampled the private working set about every 20 ms. It opened the dashboard, visited every Settings tab, used the map and requested an audio preview. After 65 seconds idle, it simulated 125%, 150%, 175% and 200% scaling and returned to 100%. The 100% peak includes that final step. The runner had no audio output device.
 
 | Sample | Private working set |
 | --- | ---: |
 | Startup | 1.49 MiB |
-| After 65 seconds idle | 2.49 MiB |
-| Peak at 100% scale | 3.64 MiB |
-| Peak across the entire test | 4.57 MiB |
+| After 65 seconds idle | 2.47 MiB |
+| Peak at 100% scale | 3.81 MiB |
+| Peak across the entire test | 4.60 MiB |
 
 - The window uses one bitmap of up to 2 MiB including the shadow. The renderer clears only visible pixels during animation and releases idle Settings buffers.
 - Long pages scroll. Large panels scale down to fit the bitmap and the available screen area.
@@ -315,11 +328,11 @@ To render sample PNGs with the same software renderer as the window, run `build\
 
 | Suite | Covers |
 | --- | --- |
-| Catch2 unit tests | Suites under [tests](tests), from solar calculations and reminder rules to layout, hit testing, settings and the media session store. |
+| Catch2 unit tests | Suites under [tests](tests), from solar calculations, seasonal adhkar and reminder rules to layout, hit testing, settings and the media session store. |
 | [GitHub Actions](.github/workflows/build.yml) | Runs on pushes to main and `perf/**`, pull requests and manual dispatch. Builds x64 Release, runs Catch2 including Windows decoding of every demo, exercises the desktop UI when an interactive desktop is available, renders previews and checks both packages. |
 | Package checks | Check the product version and match the packaged and installed executables, recordings and credits by SHA-256. Verify that installation and removal preserve personal audio. |
 
-The [release build](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53126920675) passed **201 tests** with **5,265 assertions**, the interactive desktop test and the install and uninstall checks. See [release checks](RELEASE.md) for hardware and desktop testing.
+The [release build](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53133897624) passed **208 tests** with **7,332 assertions**, the interactive desktop test and the install and uninstall checks. See [release checks](RELEASE.md) for hardware and desktop testing.
 
 ## Project structure
 
@@ -332,7 +345,7 @@ The [release build](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/5
 | [src/ui](src/ui) | Shared layout and hit testing, animation, themes, map, a BGRA scanline renderer and GDI text |
 | [src/media](src/media) | Media session selection, controls, artwork cache and fake source |
 | [src/platform](src/platform) | Windows media events, Media Foundation and XAudio2 playback, tray, startup and displays |
-| [src/prayer](src/prayer) and [src/notify](src/notify) | Offline solar calculations, locations, Qibla, calendar, fasting intervals, reminder rules, sound selection and toasts |
+| [src/prayer](src/prayer) and [src/notify](src/notify) | Offline solar calculations, adhkar, locations, Qibla, calendar, fasting intervals, reminder rules, sound selection and toasts |
 | [src/config](src/config) and [src/core](src/core) | JSON persistence and shared helpers |
 | [tests](tests) and [tools](tools) | Catch2 suites, renderer previews, memory measurements and coastline data tools |
 | [assets/adhan](assets/adhan), [packaging](packaging) and [installer](installer) | Audio, attribution, portable files and Inno Setup |
@@ -343,9 +356,9 @@ The [release build](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/5
 
 | Version | Date | Notes |
 | --- | --- | --- |
-| [v0.2.1](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.1) | 1 January 2027 | Windows x64 installer, portable ZIP, adhan recordings and SHA-256 checksums. |
+| [v0.3.0](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.3.0) | 1 January 2027 | Hover adhkar in both layouts, with seasonal reminders for Ramadan and Dhul Hijjah. |
 
-See [Install](#install) for direct downloads and verification instructions. The [Windows gallery](docs/screenshots/v0.2.1/) shows all six Settings tabs.
+See [Install](#install) for direct downloads and verification instructions. The [Windows gallery](docs/screenshots/v0.3.0/) shows the adhkar in both layouts and all six Settings tabs.
 
 ## Credits and license
 
@@ -357,4 +370,4 @@ The application uses the [MIT license](LICENSE). The [recordings](assets/adhan/C
 
 ---
 
-<p align="center"><a href="#dynamic-island-for-windows">Back to top ↑</a> &nbsp; · &nbsp; <a href="docs/README.ar.md">الدليل العربي</a> &nbsp; · &nbsp; <a href="https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.1">Download v0.2.1</a></p>
+<p align="center"><a href="#dynamic-island-for-windows">Back to top ↑</a> &nbsp; · &nbsp; <a href="docs/README.ar.md">الدليل العربي</a> &nbsp; · &nbsp; <a href="https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.3.0">Download v0.3.0</a></p>

@@ -113,6 +113,10 @@ void App::ApplySettingsChange() {
         }
         if (before.prayer != settings_.prayer) {
             RefreshPrayerTimes();
+            if (before.prayer.adhkar != settings_.prayer.adhkar) {
+                adhkar_ = {};
+                UpdatePanelSize();
+            }
             if (before.prayer.fastingCountdown != settings_.prayer.fastingCountdown) {
                 UpdatePrayerView();
                 UpdatePanelSize();

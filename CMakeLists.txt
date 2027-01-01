@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(DynamicIsland
-    VERSION 0.2.1
+    VERSION 0.3.0
     DESCRIPTION "A phone-style dynamic island for the Windows desktop"
     LANGUAGES CXX)
 
@@ -58,6 +58,7 @@ add_library(dynamic_island_core STATIC
     src/notify/Reminders.cpp
     src/notify/SoundFiles.cpp
     src/notify/Toast.cpp
+    src/prayer/Adhkar.cpp
     src/prayer/PrayerSchedule.cpp
     src/prayer/Planner.cpp
     src/prayer/Places.cpp

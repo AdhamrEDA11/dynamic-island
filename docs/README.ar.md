@@ -1,13 +1,13 @@
 <p align="center">
   <picture>
     <source media="(max-width: 680px)" srcset="readme/cover-ar-compact.webp">
-    <img src="readme/cover-ar.webp" width="100%" alt="Dynamic Island لويندوز، مواقيت الصلاة وتنبيهات الأذان والتحكم في الوسائط">
+    <img src="readme/cover-ar.webp" width="100%" alt="Dynamic Island لويندوز، مواقيت الصلاة والأذكار وتنبيهات الأذان والتحكم في الوسائط">
   </picture>
 </p>
 
 <div align="center">
 
-[**English**](../README.md) · [**v0.2.1**](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.1) · [صور التطبيق](screenshots/v0.2.1/) · [الإعدادات](configuration.md)
+[**English**](../README.md) · [**v0.3.0**](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.3.0) · [صور التطبيق](screenshots/v0.3.0/) · [الإعدادات](configuration.md)
 
 </div>
 
@@ -17,17 +17,37 @@
 
 يعرض **Dynamic Island** اسم الصلاة القادمة والوقت المتبقي لها وساعة الجهاز. مرّر المؤشر فوق الجزيرة لعرض مواقيت اليوم والتحكم في مشغّل الوسائط. اضغط **Pin** لتظل اللوحة مفتوحة، واسحبها لنقلها.
 
+## الأذكار عند مرور المؤشر
+
+مرّر المؤشر فوق الجزيرة لتقرأ ذكرًا من بين ٢٠ ذكرًا ودعاءً وتكبيرًا. حرّكه داخل اللوحة للقراءة، ثم أخرجه وأعده لعرض الذكر التالي. يعمل ذلك حتى مع **Pin** وفي اللوحة الكلاسيكية. الأذكار مكتوبة ولا تؤثر في صوت الأذان.
+
+| أذكار اليوم | دعاء رمضان |
+| --- | --- |
+| [![لا إله إلا أنت سبحانك إني كنت من الظالمين](screenshots/adhkar-daily.png)](screenshots/adhkar-daily.png) | [![اللهم إنك عفو تحب العفو فاعف عني مع عدّاد الإفطار](screenshots/evening.png)](screenshots/evening.png) |
+
+افتح **Settings** ثم **Prayer** واضغط [**Hover adhkar**](screenshots/v0.3.0/settings-prayer.png) لاختيار الوضع. يحفظ التطبيق الوضع، وتبدأ الدورة من أولها عند تشغيله أو تغيير الوضع.
+
+| الوضع | ما يظهر |
+| --- | --- |
+| **Auto** | الوضع الافتراضي. يتبع تقويم أم القرى دون اتصال بالإنترنت، ويتغيّر الموسم عند أول مرور للمؤشر بعد المغرب. |
+| **Ramadan** | ستة أدعية لشهر رمضان تتخلّل الأذكار اليومية، مع هلالين ذهبيين. |
+| **Dhul Hijjah** | [تكبيرتان](screenshots/dhul-hijjah.png) تتخلّلان الأذكار اليومية، ويختاره التطبيق تلقائيًا في العشر الأوائل من ذي الحجة. |
+| **Daily** | ١٢ ذكرًا، أولها [«لا إله إلا الله»](screenshots/v0.3.0/daily-prayer-dashboard.png) ثم [«صلِّ على النبي»](screenshots/v0.3.0/adhkar-next.png). |
+| **Off** | يخفي شريط الأذكار. |
+
+يظهر كل نص مرة واحدة في الدورة. إذا تعذّر حساب وقت المغرب، يتغيّر الموسم عند منتصف الليل. إذا اختلفت رؤية الهلال في بلدك، اختر الوضع يدويًا ثم أعده إلى **Auto** عندما تتطابق التواريخ. يعتمد الوضع التلقائي على التقويم المحفوظ للأعوام من ١٤٤٠ إلى ١٥٠٠ هـ، ويستخدم الأذكار اليومية خارج هذه المدة.
+
 ## التحميل والتشغيل
 
 اختر حزمة واحدة لجهاز يعمل بنظام Windows 10 (الإصدار 2004 أو أحدث) أو Windows 11 بمعمارية x64. إذا كان التطبيق يعمل، اختر **Exit** من قائمة أيقونته بجوار الساعة أولًا.
 
 | التحميل | الحجم | طريقة التشغيل |
 | --- | ---: | --- |
-| [تثبيت البرنامج](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/DynamicIsland-0.2.1-setup.exe) | 9.78 MB | شغّل ملف التثبيت، ثم افتح **Dynamic Island** من قائمة ابدأ. |
-| [النسخة المحمولة](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/DynamicIsland-0.2.1-win64-portable.zip) | 7.88 MB | فكّ الضغط بالكامل وشغّل `DynamicIsland.exe`. اترك مجلدي `demos` و`sounds` بجواره. |
-| [تسجيلات الأذان فقط](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/DynamicIsland-0.2.1-adhan-demos.zip) | 7.29 MB | التسجيلات الأربعة مع بيانات الترخيص. الحزمتان تشملان التسجيلات بالفعل. |
+| [تثبيت البرنامج](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.0/DynamicIsland-0.3.0-setup.exe) | 9.79 MB | شغّل ملف التثبيت، ثم افتح **Dynamic Island** من قائمة ابدأ. |
+| [النسخة المحمولة](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.0/DynamicIsland-0.3.0-win64-portable.zip) | 7.88 MB | فكّ الضغط بالكامل وشغّل `DynamicIsland.exe`. اترك مجلدي `demos` و`sounds` بجواره. |
+| [تسجيلات الأذان فقط](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.0/DynamicIsland-0.3.0-adhan-demos.zip) | 7.29 MB | التسجيلات الأربعة مع بيانات الترخيص. الحزمتان تشملان التسجيلات بالفعل. |
 
-ملفات البرنامج غير موقّعة رقميًا، وقد يظهر تنبيه من **Windows SmartScreen**. يمكنك مراجعة [بصمات الملفات](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/SHA256SUMS.txt) باتباع [خطوات التحقق في PowerShell](../README.md#install).
+ملفات البرنامج غير موقّعة رقميًا، وقد يظهر تنبيه من **Windows SmartScreen**. يمكنك مراجعة [بصمات الملفات](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.0/SHA256SUMS.txt) باتباع [خطوات التحقق في PowerShell](../README.md#install).
 
 ## ضبط المدينة ومواقيت الصلاة
 
@@ -39,7 +59,7 @@
 
 | اختيار المدينة | مواقيت الأسبوع | اتجاه القبلة |
 | --- | --- | --- |
-| [![البحث عن مدينة](screenshots/v0.2.1/offline-city-search.png)](screenshots/v0.2.1/offline-city-search.png) | [![جدول سبعة أيام](screenshots/v0.2.1/weekly-prayer-timetable.png)](screenshots/v0.2.1/weekly-prayer-timetable.png) | [![اتجاه مكة من الشمال الحقيقي](screenshots/v0.2.1/qibla-direction.png)](screenshots/v0.2.1/qibla-direction.png) |
+| [![البحث عن مدينة](screenshots/v0.3.0/offline-city-search.png)](screenshots/v0.3.0/offline-city-search.png) | [![جدول سبعة أيام](screenshots/v0.3.0/weekly-prayer-timetable.png)](screenshots/v0.3.0/weekly-prayer-timetable.png) | [![اتجاه مكة من الشمال الحقيقي](screenshots/v0.3.0/qibla-direction.png)](screenshots/v0.3.0/qibla-direction.png) |
 
 اضغط **View week** لعرض سبعة أيام. يمكنك نسخ المواقيت باستخدام **Copy week** أو تصدير تقويم بصيغة `.ics` باستخدام **Save calendar**. يعرض **Qibla** زاوية القبلة من الشمال الحقيقي. الدليل ثابت ولا يدور مع الجهاز.
 
@@ -55,7 +75,7 @@
 
 | تبويب التنبيهات | اختيار ملف محلي | التسجيلات المرفقة |
 | --- | --- | --- |
-| [![إعدادات التنبيهات](screenshots/v0.2.1/settings-adhan.png)](screenshots/v0.2.1/settings-adhan.png) | [![اختيار الصوت](screenshots/v0.2.1/settings-sound.png)](screenshots/v0.2.1/settings-sound.png) | [![تجربة التسجيلات وتعيينها](screenshots/v0.2.1/settings-demos.png)](screenshots/v0.2.1/settings-demos.png) |
+| [![إعدادات التنبيهات](screenshots/v0.3.0/settings-adhan.png)](screenshots/v0.3.0/settings-adhan.png) | [![اختيار الصوت](screenshots/v0.3.0/settings-sound.png)](screenshots/v0.3.0/settings-sound.png) | [![تجربة التسجيلات وتعيينها](screenshots/v0.3.0/settings-demos.png)](screenshots/v0.3.0/settings-demos.png) |
 
 - **لتشغيل ملف من جهازك**، افتح **Sound** واختر **Choose**. يفضّل التطبيق ملف الصلاة المحددة، ثم الصوت المشترك، ثم يبحث في مجلد `sounds`. اضغط **Auto** لمسح الاختيار اليدوي.
 - **لتنبيه مبكر**، اضغط وقت الصلاة في اللوحة وحدّد عدد الدقائق. التنبيه المبكر لا يغيّر الموعد نفسه. لتصحيح الموعد، استخدم تبويب **Prayer** واضبطه بحد أقصى 30 دقيقة في أي اتجاه.
@@ -70,8 +90,8 @@
 </div>
 
 <p align="center">
-  <a href="screenshots/v0.2.1/settings-app-classic-panel-enabled.png"><img width="39%" src="screenshots/v0.2.1/settings-app-classic-panel-enabled.png" alt="تفعيل اللوحة الكلاسيكية"></a>
-  <a href="screenshots/v0.2.1/classic-media-panel.png"><img width="48%" src="screenshots/v0.2.1/classic-media-panel.png" alt="اللوحة الكلاسيكية"></a>
+  <a href="screenshots/v0.3.0/settings-app-classic-panel-enabled.png"><img width="39%" src="screenshots/v0.3.0/settings-app-classic-panel-enabled.png" alt="تفعيل اللوحة الكلاسيكية"></a>
+  <a href="screenshots/v0.3.0/classic-media-panel.png"><img width="48%" src="screenshots/v0.3.0/classic-media-panel.png" alt="اللوحة الكلاسيكية"></a>
 </p>
 
 <div dir="rtl">
@@ -91,9 +111,9 @@
 
 ## استهلاك الذاكرة
 
-سجّل [اختبار ويندوز للإصدار](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53126920675) استهلاكًا قدره **2.49 MiB** من الذاكرة الخاصة بعد 65 ثانية من الخمول. بلغت أعلى قراءة **4.57 MiB** خلال الاختبار الذي شمل محاكاة تكبير الواجهة حتى 200%.
+سجّل [اختبار ويندوز للإصدار](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53133897624) استهلاكًا قدره **2.47 MiB** من الذاكرة الخاصة بعد 65 ثانية من الخمول. بلغت أعلى قراءة **4.60 MiB** خلال الاختبار الذي شمل محاكاة تكبير الواجهة حتى 200%.
 
-بلغ إجمالي الذاكرة المقيمة وقت الخمول **26.66 MiB** عند احتساب المكتبات المشتركة. تختلف النتائج بحسب الشاشة والمشغّل وتعريفات الصوت. لم يكن جهاز الاختبار مزوّدًا بمخرج صوت.
+بلغ إجمالي الذاكرة المقيمة وقت الخمول **26.72 MiB** عند احتساب المكتبات المشتركة. تختلف النتائج بحسب الشاشة والمشغّل وتعريفات الصوت. لم يكن جهاز الاختبار مزوّدًا بمخرج صوت.
 
 [تفاصيل القياس](../README.md#memory-and-idle-cpu) · [جميع الاختصارات](../README.md#keyboard-shortcuts) · [مصادر التسجيلات وتراخيصها](../assets/adhan/CREDITS.md) · [الإبلاغ عن مشكلة](https://github.com/AdhamrEDA11/dynamic-island/issues)
 
