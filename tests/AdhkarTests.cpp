@@ -57,9 +57,9 @@ TEST_CASE("all twenty texts rotate without repeats within each season", "[adhkar
     rotation.Next(Season::Ramadan);
     CHECK(rotation.Current().text == L"اللهم إنك عفو تحب العفو فاعف عني");
     rotation.Next(Season::Ramadan);
-    const auto last = rotation.Current().text;
+    const auto lastPhrase = rotation.Current().text;
     rotation.Next(Season::Daily);
-    CHECK(rotation.Current().text != last);
+    CHECK(rotation.Current().text != lastPhrase);
 }
 
 TEST_CASE("Umm al-Qura boundaries use local Maghrib and the correct length of Ramadan", "[adhkar]") {

@@ -47,7 +47,7 @@ struct PreviewCase {
     const char* skin = nullptr;
     double hour = -1;  // Set for the daily dashboard
     bool fasting = false;
-    int visit = 1;
+    int visits = 1;  // Consecutive pointer entries to render in the same panel
     std::chrono::sys_days date = std::chrono::year{2026}/12/25;
 };
 
@@ -55,14 +55,11 @@ struct PreviewCase {
 // single-session layout and the awkward cases can be looked at side by side.
 constexpr PreviewCase kCases[] = {
     {L"home", 1, 1.5f, 3, true, false, false, nullptr, 10.7},
-    {L"adhkar-first", 1, 1.5f, 0, false, false, false, nullptr, 10.7},
-    {L"adhkar-second", 1, 1.5f, 0, false, false, false, nullptr, 10.7, false, 2},
-    {L"adhkar-shahada", 1, 1.5f, 0, false, false, false, nullptr, 10.7, false, 3},
-    {L"adhkar-yunus", 1, 1.5f, 0, false, false, false, nullptr, 10.7, false, 4},
+    {L"adhkar-daily", 1, 1.5f, 0, false, false, false, nullptr, 10.7, false, 12},
     {L"adhkar-ramadan", 1, 1.5f, 0, false, false, false, nullptr, 17.6, true,
-        1, std::chrono::year{2027}/2/16},
+        18, std::chrono::year{2027}/2/16},
     {L"adhkar-hajj", 1, 1.5f, 0, false, false, true, nullptr, 5.4, false,
-        1, std::chrono::year{2027}/5/9},
+        14, std::chrono::year{2027}/5/9},
     {L"morning", 1, 2, 0, false, false, true, nullptr, 6.3},
     {L"evening", 1, 2, 0, false, false, false, nullptr, 16.5, true},
     {L"night", 1, 1.5f, 1, true, false, false, nullptr, 21.5},
@@ -488,23 +485,23 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
         }
         prayer = di::ui::BuildPrayerView(week.days[0], week.days[1], {}, preview.hour);
     }
-    di::prayer::Adhkar rotation;
-    for (int i = 0; i < preview.visit; ++i) rotation.Next(season);
-    frame.dhikr = rotation.Current();
     frame.skinKey = themeRequest.skin;
     frame.lightSurface = themeRequest.light;
     frame.accentHue = themeRequest.accentHue;
     frame.hovered = preview.progress > 0.99f;
     frame.media = di::ui::BuildMediaView(controller);
 
-    if (!Paint(renderer, bitmap.Get(), frame, pixelWidth, pixelHeight, dpi)) return false;
-
+    // Reuse the same bitmap and rotation as the app. A full cycle gives
+    // each phrase its own preview for visual checks of Arabic shaping.
     const std::wstring base = Join(directory, std::wstring(L"preview-") + preview.name);
-    if (!SavePng(imaging, bitmap.Get(), base + L"-alpha.png")) {
-        return false;
-    }
-    if (!WriteComposite(imaging, bitmap.Get(), base + L".png")) {
-        return false;
+    di::prayer::Adhkar rotation;
+    for (int visit = 1; visit <= preview.visits; ++visit) {
+        rotation.Next(season);
+        frame.dhikr = rotation.Current();
+        if (!Paint(renderer, bitmap.Get(), frame, pixelWidth, pixelHeight, dpi)) return false;
+        const auto path = preview.visits > 1 ? base + L"-" + std::to_wstring(visit) : base;
+        if (!SavePng(imaging, bitmap.Get(), path + L"-alpha.png") ||
+            !WriteComposite(imaging, bitmap.Get(), path + L".png")) return false;
     }
 
     std::wprintf(L"%ls: %dx%d pixels at %u DPI (%.0f%%), %d session(s)%ls\n", preview.name,
