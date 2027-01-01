@@ -1,0 +1,47 @@
+name: Attach verified v0.2.1 packages to the release draft
+
+on:
+  push:
+    branches: [release/v0.2.1-assets]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify the build, the target draft and each payload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GH_REPO"
+          commit=7ee2064137e6bb725f8a10d52af729bbb13b0f46
+          test "$(gh api "$repo/actions/runs/53126920675" --jq '[.head_branch,.head_sha,.conclusion] | join(" ")')" = "perf/scaled-island $commit success"
+          test "$(gh api "$repo/releases/506370580" --jq '[.tag_name,.target_commitish,.draft,(.assets|length)] | join(" ")')" = "v0.2.1 $commit true 0"
+
+          gh api "$repo/actions/artifacts/18397031024/zip" > portable.zip
+          gh api "$repo/actions/artifacts/18396837504/zip" > installer.zip
+          gh api "$repo/actions/artifacts/18396023698/zip" > DynamicIsland-0.2.1-adhan-demos.zip
+          echo '99b54dc82d44611ebf6e061e7c897a21a100724d71523c4667b488f49cf0dcf0  portable.zip' | sha256sum -c
+          echo '996c02ffbb79dcee62cfefeb3b75bd4224ea7f2baae49f91bf4ae2d5656a3db8  installer.zip' | sha256sum -c
+          unzip -p portable.zip DynamicIsland-0.2.1-win64-portable.zip > DynamicIsland-0.2.1-win64-portable.zip
+          unzip -p installer.zip DynamicIsland-0.2.1-setup.exe > DynamicIsland-0.2.1-setup.exe
+          sha256sum DynamicIsland-0.2.1-win64-portable.zip DynamicIsland-0.2.1-setup.exe DynamicIsland-0.2.1-adhan-demos.zip > SHA256SUMS.txt
+          echo 'f1e9fe36c7046b4b12901b0ac55779bde490b07fe5e018aeab43f9f43aa96190  SHA256SUMS.txt' | sha256sum -c
+          gh release upload v0.2.1 DynamicIsland-0.2.1-win64-portable.zip DynamicIsland-0.2.1-setup.exe DynamicIsland-0.2.1-adhan-demos.zip SHA256SUMS.txt
+
+      - name: Read back all four files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release download v0.2.1 --dir received --pattern '*'
+          cmp SHA256SUMS.txt received/SHA256SUMS.txt
+          cd received
+          sha256sum -c SHA256SUMS.txt
