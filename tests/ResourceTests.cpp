@@ -106,9 +106,9 @@ TEST_CASE("animation frames clear only the visible viewport with the reserved st
     whole->Clear();
     const Brush red{{1, 0, 0, 1}};
     whole->FillRectangle({0, 0, 48, 26}, &red);
-    auto* small = surface.Target(45, 17);
-    REQUIRE(small);
-    small->Clear();
+    auto* viewport = surface.Target(45, 17);
+    REQUIRE(viewport);
+    viewport->Clear();
     unsigned long pixel{};
     REQUIRE(surface.ReadPixel(44, 16, &pixel));
     CHECK(pixel == 0);
