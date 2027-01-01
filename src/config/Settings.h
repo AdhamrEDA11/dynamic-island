@@ -91,7 +91,7 @@ struct AdhanSettings {
     std::string quietEnd = "06:00";
     int volume = 100;  // percent
     // A UTF-8 file path or portable demo key for all prayers. An empty string
-    // keeps automatic matching in the sounds folder beside the executable.
+    // checks the sounds folder first, then uses the bundled default.
     std::string soundFile;
     // A sound for one prayer, in the engine's order, which wins over the one
     // above. Empty means "use the sound for every prayer".

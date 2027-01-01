@@ -417,6 +417,24 @@ TEST_CASE("a row that cannot be changed says so and does nothing", "[settings-sc
     CHECK_FALSE(model.TogglePrayer(fajr));
 }
 
+TEST_CASE("the automatic adhan is first in Demos and returning to Auto clears the override",
+          "[settings-screen]") {
+    SettingsModel model(Defaults());
+    model.SetTab(Tab::Demos);
+    const auto rows = model.TabRows();
+    REQUIRE(rows.size() == di::notify::kDemoSounds.size() + 2);
+    const auto& first = model.Rows()[static_cast<std::size_t>(rows.at(1))];
+    CHECK(first.id == di::notify::kDefaultAdhan.key);
+    CHECK(first.note.find(L"Default") != std::wstring::npos);
+    CHECK(first.note.find(L"2:39") != std::wstring::npos);
+    CHECK_FALSE(model.Changed());
+    REQUIRE(model.UseDemo("demo:shalqar"));
+    model.SetTab(Tab::Sound);
+    REQUIRE(model.Adjust(-1));
+    CHECK(model.Settings().adhan.soundFile.empty());
+    CHECK(model.Find("adhanSound")->value == "auto");
+}
+
 TEST_CASE("the demo destination is temporary and respects per-prayer choices", "[settings-screen]") {
     auto initial = Defaults();
     initial.adhan.soundFile = "mine.wav";

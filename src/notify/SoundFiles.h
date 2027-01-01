@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -20,7 +21,8 @@ std::wstring FromUtf8(const std::string& text);
 std::string ToUtf8(const std::wstring& text);
 
 // The All prayers preview may only play a file shared across prayers.
-std::wstring ChooseSharedSound(const std::vector<std::wstring>& files, const std::wstring& shared);
+std::wstring ChooseSharedSound(const std::vector<std::wstring>& files, const std::wstring& shared,
+                               const std::filesystem::path& demos = {});
 
 // Picks the file to play for a prayer out of the candidates found in the sounds
 // folder, or one of the files the user chose in the settings screen.
@@ -28,10 +30,11 @@ std::wstring ChooseSharedSound(const std::vector<std::wstring>& files, const std
 // The rule, in order: the file chosen for this prayer, then the file chosen for
 // every prayer, each while it is still there, then a file named after the prayer
 // ("fajr.mp3", "adhan-fajr.wav" or "Fajr.m4a"), then any single file if the
-// folder holds exactly one, then nothing. An empty result means the reminder
-// shows without sound.
+// folder holds exactly one, then the packaged default in demos. An empty result
+// means no recording was available.
 std::wstring ChooseSoundFile(const std::vector<std::wstring>& files, prayer::Prayer prayer,
                              const std::wstring& chosen = {},
-                             const std::wstring& shared = {});
+                             const std::wstring& shared = {},
+                             const std::filesystem::path& demos = {});
 
 }  // namespace di::notify

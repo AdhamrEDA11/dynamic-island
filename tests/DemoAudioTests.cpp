@@ -11,7 +11,9 @@
 #include <set>
 
 #include "core/Com.h"
+#include "config/Settings.h"
 #include "notify/DemoSounds.h"
+#include "notify/SoundFiles.h"
 
 namespace {
 
@@ -83,16 +85,65 @@ void CheckRecording(const std::filesystem::path& file, unsigned seconds) {
     CHECK(audible > 44100u * 10u);
 }
 
-}  // namespace
-
-TEST_CASE("every bundled voice decodes on Windows without speakers", "[demos]") {
-    const DecoderRuntime runtime;
-    REQUIRE(SUCCEEDED(runtime.media));
+std::filesystem::path DemosPath() {
     wchar_t module[MAX_PATH]{};
     const DWORD length = GetModuleFileNameW(nullptr, module, MAX_PATH);
     REQUIRE(length > 0);
     REQUIRE(length < MAX_PATH);
-    const auto demos = std::filesystem::path(module).parent_path() / "demos";
+    return std::filesystem::path(module).parent_path() / "demos";
+}
+
+}  // namespace
+
+TEST_CASE("the packaged voice needs no assignment for previews or the five prayers", "[demos]") {
+    using namespace di::notify;
+    const auto demos = DemosPath();
+    const auto expected = (demos / kDefaultAdhan.file).wstring();
+    const auto adhan = di::config::Defaults().adhan;
+    REQUIRE(adhan.enabled);
+    REQUIRE(adhan.sound);
+    REQUIRE_FALSE(adhan.silentMode);
+    REQUIRE(adhan.volume > 0);
+    REQUIRE(adhan.soundFile.empty());
+    REQUIRE(std::filesystem::is_regular_file(expected));
+    CHECK(ChooseSharedSound({}, {}, demos) == expected);
+    unsigned enabled = 0;
+    for (std::size_t i = 0; i < adhan.perPrayer.size(); ++i) {
+        const auto prayer = static_cast<di::prayer::Prayer>(i);
+        CHECK(adhan.perPrayer[i] == (prayer != di::prayer::Prayer::Sunrise));
+        if (!adhan.perPrayer[i]) continue;
+        ++enabled;
+        CHECK(ChooseSoundFile({}, prayer, ResolveSound(adhan.prayerSounds[i], demos),
+                              ResolveSound(adhan.soundFile, demos), demos) == expected);
+    }
+    CHECK(enabled == 5);
+}
+
+TEST_CASE("personal sounds take precedence over the packaged voice", "[demos]") {
+    using namespace di::notify;
+    using di::prayer::Prayer;
+    const auto demos = DemosPath();
+    const auto expected = (demos / kDefaultAdhan.file).wstring();
+    const auto individual = ResolveSound("demo:malmo-fajr", demos);
+    const auto shared = ResolveSound("demo:shalqar", demos);
+    const auto missing = (demos / "unavailable.mp3").wstring();
+    const std::vector<std::wstring> files{individual, shared};
+    CHECK(ChooseSoundFile({}, Prayer::Fajr, individual, shared, demos) == individual);
+    CHECK(ChooseSoundFile({}, Prayer::Fajr, missing, shared, demos) == shared);
+    CHECK(ChooseSharedSound({}, shared, demos) == shared);
+    CHECK(ChooseSoundFile(files, Prayer::Fajr, {}, {}, demos) == individual);
+    CHECK(ChooseSoundFile({shared}, Prayer::Asr, {}, {}, demos) == shared);
+    CHECK(ChooseSharedSound({shared}, {}, demos) == shared);
+    CHECK(ChooseSoundFile(files, Prayer::Isha, missing, missing, demos) == expected);
+    CHECK(ChooseSharedSound(files, missing, demos) == expected);
+    CHECK(ChooseSoundFile({}, Prayer::Fajr, {}, {}, demos / "missing").empty());
+    CHECK(ChooseSharedSound({}, {}, demos / "missing").empty());
+}
+
+TEST_CASE("every bundled voice decodes on Windows without speakers", "[demos]") {
+    const DecoderRuntime runtime;
+    REQUIRE(SUCCEEDED(runtime.media));
+    const auto demos = DemosPath();
     REQUIRE(std::filesystem::is_regular_file(demos / "CREDITS.md"));
     std::set<std::wstring> files;
     for (const auto& demo : di::notify::kDemoSounds) {

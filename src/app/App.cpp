@@ -695,6 +695,12 @@ ui::Frame App::BuildSettingsFrame() const {
     frame.previewId = previewId_;
     frame.previewSeconds = previewSeconds_;
     frame.settingsStatus = settingsStatus_;
+    // No file lookups while drawing. The Play button rechecks the folder.
+    if (frame.settingsStatus.empty() && soundFiles_.empty() && settings_.adhan.soundFile.empty() &&
+        (settingsModel_.CurrentTab() == ui::Tab::Sound ||
+         (settingsModel_.CurrentTab() == ui::Tab::Adhan && settings_.adhan.prayerSounds[0].empty()))) {
+        frame.settingsStatus = std::wstring(L"Default voice · ") + notify::kDefaultAdhan.title;
+    }
     if (frame.settingsStatus.empty() && settingsModel_.CurrentTab() == ui::Tab::App &&
         !selfTest_ && settings_.window.globalShortcut && !shortcutActive_) {
         frame.settingsStatus = L"Shortcut unavailable";
@@ -1791,7 +1797,8 @@ std::wstring App::ChosenSoundFor(prayer::Prayer prayer) const {
     const std::size_t index = static_cast<std::size_t>(static_cast<int>(prayer));
     return notify::ChooseSoundFile(soundFiles_, prayer,
                                    notify::ResolveSound(settings_.adhan.prayerSounds[index], demosFolder_),
-                                   notify::ResolveSound(settings_.adhan.soundFile, demosFolder_));
+                                   notify::ResolveSound(settings_.adhan.soundFile, demosFolder_),
+                                   demosFolder_);
 }
 
 void App::CheckReminders() {
@@ -2263,19 +2270,36 @@ int App::RunSelfTest() {
     }
     Log::Info("self-test: clicked all settings tabs without rewriting the config");
 
+    // The first test must work before assigning any demo or creating a WAV.
+    OpenAt(ui::Tab::Adhan, "testSound");
+    if (ChosenSoundFor(prayer::Prayer::Fajr) != (demosFolder_ / notify::kDefaultAdhan.file).wstring() ||
+        !HandleSettingsKey(VK_RETURN) || previewId_ != "testSound" ||
+        !HandleSettingsKey(VK_RETURN) || !previewId_.empty() || !settings_.adhan.soundFile.empty()) {
+        Log::Error("self-test: Test Fajr sound did not start and stop the bundled default");
+        return 17;
+    }
+    ShowSettingsTab(ui::Tab::Sound);
+    if (!HandleSettingsKey('P') || previewId_ != "adhanSound" ||
+        !HandleSettingsKey('P') || !previewId_.empty()) {
+        Log::Error("self-test: All prayers did not preview the default adhan");
+        return 17;
+    }
+    Log::Info("self-test: default adhan previewed for Fajr and All prayers without assignment");
+
     ShowSettingsTab(ui::Tab::Demos);
     const auto demos = BuildSettingsFrame().settingsLayout;
-    const auto use = demos.controls.at(1);
+    const auto use = demos.controls.at(2);
     if (!SelfTestClick(use.CenterX(), use.CenterY()) ||
-        config::Load(configPath_).settings.adhan.soundFile != notify::kDemoSounds.front().key ||
-        ChosenSoundFor(prayer::Prayer::Isha).empty()) {
+        config::Load(configPath_).settings.adhan.soundFile != notify::kDemoSounds[1].key ||
+        ChosenSoundFor(prayer::Prayer::Isha) != (demosFolder_ / notify::kDemoSounds[1].file).wstring()) {
         Log::Error("self-test: demo assignment did not persist or resolve");
         return 17;
     }
     ShowSettingsTab(ui::Tab::Sound);
     const auto reset = BuildSettingsFrame().settingsLayout.secondary.at(0);
     if (!SelfTestClick(reset.CenterX(), reset.CenterY()) ||
-        !config::Load(configPath_).settings.adhan.soundFile.empty()) {
+        !config::Load(configPath_).settings.adhan.soundFile.empty() ||
+        ChosenSoundFor(prayer::Prayer::Isha) != (demosFolder_ / notify::kDefaultAdhan.file).wstring()) {
         Log::Error("self-test: returning to Auto failed");
         return 17;
     }

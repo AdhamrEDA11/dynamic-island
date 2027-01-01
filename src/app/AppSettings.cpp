@@ -382,14 +382,14 @@ void App::PreviewSound(const ui::Row& row) {
         LoadSoundFiles();
         if (row.soundSlot == -1) {
             path = notify::ChooseSharedSound(soundFiles_,
-                notify::ResolveSound(settings_.adhan.soundFile, demosFolder_));
+                notify::ResolveSound(settings_.adhan.soundFile, demosFolder_), demosFolder_);
         } else {
             path = ChosenSoundFor(static_cast<prayer::Prayer>(std::max(0, row.soundSlot)));
         }
     }
     if (path.empty() || !adhan_.Play(path, static_cast<float>(settings_.adhan.volume) / 100.0f)) {
         settingsStatus_ = row.kind == ui::RowKind::Demo
-            ? L"Demo file is missing" : L"No file found · Try Demos";
+            ? L"Demo file is missing" : L"Missing audio · Restore demos";
         return;
     }
     previewId_ = row.id;

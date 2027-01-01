@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(DynamicIsland
-    VERSION 0.3.0
+    VERSION 0.3.1
     DESCRIPTION "A phone-style dynamic island for the Windows desktop"
     LANGUAGES CXX)
 
@@ -139,7 +139,7 @@ if(MSVC)
 endif()
 dynamic_island_set_warnings(DynamicIsland)
 
-# Keep optional recordings outside sounds/, which is scanned for automatic playback.
+# The bundled default and alternatives stay separate from personal recordings.
 add_custom_target(adhan_demos
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${CMAKE_CURRENT_SOURCE_DIR}/assets/adhan"
