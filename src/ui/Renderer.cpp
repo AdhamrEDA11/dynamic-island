@@ -537,6 +537,9 @@ void Renderer::DrawSettings(Raster* target, Brush* brush,
     const std::vector<Row>& rows = model->Rows();
     for (std::size_t position = 0; position < layout.rows.size(); ++position) {
         const Rect& line = layout.rows[position];
+        // Clipping alone still shapes every off-screen label with GDI.
+        if (line.bottom <= layout.viewport.top) continue;
+        if (line.top >= layout.viewport.bottom) break;
         const Row& row = rows[static_cast<std::size_t>(layout.rowIndices[position])];
         const int rowIndex = layout.rowIndices[position];
 

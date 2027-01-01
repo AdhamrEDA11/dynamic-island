@@ -212,11 +212,15 @@ Edits save immediately to [`%APPDATA%\DynamicIsland\config.json`](docs/configura
 
 ## Memory and idle CPU
 
-The island paints directly into one Windows bitmap. Opening the dashboard starts media discovery. Collapsing it suspends timeline polling, and idle settings pages give back their drawing buffers. The artwork cache holds up to three 96 × 96 thumbnails. Local audio decoding starts on demand.
+The island paints directly into one Windows bitmap, limited to 2 MiB including the shadow. During animation only the visible pixels are cleared. Long settings pages scroll at the requested scale, and very large panels can scale down to fit the bitmap or work area. Idle settings pages give back their drawing buffers.
 
-The target is **5 MiB of private working set** at 100% scale on a clean Windows desktop. This is a measurement goal. Display scaling, active players, audio drivers and shell dialogs can change the result. Total working set also counts shared Windows libraries.
+Opening the dashboard starts media discovery. The two-second timeline timer runs only while the selected player is playing a seekable track on the open panel. Windows still reports playback changes. The artwork cache holds up to three 96 × 96 thumbnails. Local audio decoding starts on demand.
 
-Pushes to `perf/**` run [a desktop comparison](tools/performance/Measure-Island.ps1) with the checksum-verified v0.2.0 portable build. Look for `PERF` in the Windows job log. Each build gets the same interactions, including all Settings tabs, the map, repeated expansion, hide and restore, a demo preview request and 65 seconds idle. The probe samples private resident memory every 20 ms and reports total residency, private commit and process CPU time separately. A runner without speakers tests the audio error path. Use a disposable Windows profile for this script because it creates a configuration and moves the pointer.
+The target is **5 MiB of private working set** on a clean Windows desktop. This is a measurement goal. Display scaling, active players, audio drivers and shell dialogs can change the result. Total working set also counts shared Windows libraries.
+
+Pushes to `perf/**` run [a desktop comparison](tools/performance/Measure-Island.ps1) with the checksum-verified v0.2.0 portable build. Look for `PERF` in the Windows job log. Each build gets the same interactions, including all Settings tabs, the map, repeated expansion, hide and restore, a demo preview request and 65 seconds idle. The probe samples private resident memory every 20 ms and reports total residency, private commit and process CPU time separately. A runner without speakers tests the audio error path.
+
+In the same process the candidate then receives simulated `WM_DPICHANGED` messages for 125%, 150%, 175%, 200% and a return to 100%. The probe checks the pill size, opens the panel, visits the tabs and the map, and checks that the pill collapses again. These are application scaling checks. Physical monitor changes still need a separate test. Use a disposable Windows profile for this script because it creates a configuration and moves the pointer.
 
 ## Build from source
 

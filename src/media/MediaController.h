@@ -40,6 +40,9 @@ public:
     // True when the selected session published a timeline that can be scrubbed.
     bool CanSeek() const;
 
+    // Only the visible scrubber can move between Windows playback events.
+    bool NeedsTimelinePoll() const;
+
     // The artwork bytes for the selected session, or nullptr.
     const std::vector<std::uint8_t>* SelectedArtwork() const;
 

@@ -73,6 +73,11 @@ bool MediaController::CanSeek() const {
     return session != nullptr && session->timeline.Seekable();
 }
 
+bool MediaController::NeedsTimelinePoll() const {
+    const auto* session = Selected();
+    return session && session->IsPlaying() && session->timeline.Seekable();
+}
+
 const std::vector<std::uint8_t>* MediaController::SelectedArtwork() const {
     const SessionState* session = store_.Selected();
     if (session == nullptr || session->artworkKey.empty()) {

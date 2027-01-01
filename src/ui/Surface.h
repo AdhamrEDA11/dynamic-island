@@ -22,10 +22,11 @@ public:
     // idempotent when nothing changed, so it can be called every frame.
     bool Resize(int pixelWidth, int pixelHeight, unsigned int dpi);
 
-    Raster* Target() { return target_ ? &*target_ : nullptr; }
+    // Only clear and shade the visible portion of a larger animation buffer.
+    Raster* Target(int visibleWidth, int visibleHeight);
 
     // Present the completed pixels and move and resize the window.
-    bool Present(void* window, int x, int y, int visibleWidth, int visibleHeight);
+    bool Present(void* window, int x, int y);
 
     void Release();
 

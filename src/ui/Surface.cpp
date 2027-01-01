@@ -37,7 +37,7 @@ bool LayeredSurface::Resize(int pixelWidth, int pixelHeight, unsigned int dpi) {
         dpi = 96;
     }
 
-    if (target_ && pixelWidth == width_ && pixelHeight == height_ && dpi == dpi_) {
+    if (dibBits_ && pixelWidth == width_ && pixelHeight == height_ && dpi == dpi_) {
         return true;
     }
 
@@ -66,14 +66,21 @@ bool LayeredSurface::Resize(int pixelWidth, int pixelHeight, unsigned int dpi) {
     width_ = pixelWidth;
     height_ = pixelHeight;
     dpi_ = dpi;
-    target_.emplace(static_cast<std::uint32_t*>(dibBits_), width_, height_, width_,
-                    static_cast<float>(dpi_) / 96);
     return true;
 }
 
-bool LayeredSurface::Present(void* window, int x, int y, int visibleWidth, int visibleHeight) {
-    if (!window || !target_ || !memoryDC_ || !dibBits_ || visibleWidth < 1 || visibleHeight < 1 ||
+Raster* LayeredSurface::Target(int visibleWidth, int visibleHeight) {
+    if (!dibBits_ || visibleWidth < 1 || visibleHeight < 1 ||
         visibleWidth > width_ || visibleHeight > height_) {
+        target_.reset();
+        return nullptr;
+    }
+    return &target_.emplace(static_cast<std::uint32_t*>(dibBits_), visibleWidth,
+                            visibleHeight, width_, static_cast<float>(dpi_) / 96);
+}
+
+bool LayeredSurface::Present(void* window, int x, int y) {
+    if (!window || !target_ || !memoryDC_ || !dibBits_) {
         return false;
     }
 
@@ -90,7 +97,7 @@ bool LayeredSurface::Present(void* window, int x, int y, int visibleWidth, int v
 
     POINT destinationPoint{x, y};
     POINT sourcePoint{0, 0};
-    SIZE size{visibleWidth, visibleHeight};
+    SIZE size{target_->Width(), target_->Height()};
 
     const BOOL presented =
         UpdateLayeredWindow(static_cast<HWND>(window), screen, &destinationPoint, &size, memoryDC_,

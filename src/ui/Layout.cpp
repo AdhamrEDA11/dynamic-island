@@ -69,6 +69,28 @@ unsigned FitDpi(unsigned dpi, float width, float height, int workWidth, int work
     return static_cast<unsigned>(std::max(1.0, std::min(fit, static_cast<double>(dpi))));
 }
 
+unsigned FitWindowDpi(unsigned dpi, float width, float height, float padding,
+                      int workWidth, int workHeight) {
+    const unsigned fit = FitDpi(dpi, width - 2 * padding, height - 2 * padding,
+                                workWidth, workHeight);
+    // Match the exact rounding used by RenderFrame, including fractional
+    // spring sizes. A DIP area check can be a row over budget after rounding.
+    const auto fits = [width, height](unsigned value) {
+        const float scale = static_cast<float>(value) / 96;
+        const int w = std::max(1, RoundToInt(width * scale));
+        const int h = std::max(1, RoundToInt(height * scale));
+        return h <= kSurfacePixels / w;
+    };
+    if (fits(fit)) return fit;
+    unsigned low = 1, high = fit;
+    while (high - low > 1) {
+        const unsigned mid = low + (high - low) / 2;
+        if (fits(mid)) low = mid;
+        else high = mid;
+    }
+    return low;
+}
+
 Placement DefaultPlacement(const Metrics& metrics, int workWidth, int workHeight) {
     Placement placement;
     placement.centerX = workWidth / 2;

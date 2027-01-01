@@ -70,6 +70,10 @@ struct SettingsLayout {
 // Preferred height before fitting the panel to the monitor's work area.
 float SettingsHeightFor(const SettingsModel& model);
 
+// Scroll long pages before lowering the scale of any text or controls.
+float SettingsViewportHeight(float desired, float minimum, float padding,
+                             unsigned dpi, int workHeight);
+
 // How tall one row is: a row that names a file keeps a second line for it, so
 // the name has the whole width of the row rather than the gap beside a button.
 float RowHeightFor(const Row& row);

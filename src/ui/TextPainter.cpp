@@ -6,8 +6,8 @@
 
 namespace di::ui {
 namespace {
-// Resolve half-DIP type sizes without ClearType colour fringes on translucent
-// surfaces. At 192 DPI the native grayscale mask already has that precision.
+// Use a supersampled mask for small text at low display scales. At 150%
+// even the small captions are 15 pixels high and GDI can antialias directly.
 constexpr UINT kFlags = DT_SINGLELINE | DT_NOPREFIX;
 } // namespace
 
@@ -36,7 +36,7 @@ bool TextPainter::Prepare(Raster* target) {
         return true;
     Reset();
     scale_ = target->Scale();
-    samples_ = scale_ >= 2 ? 1 : 2;
+    samples_ = scale_ >= 1.5f ? 1 : 2;
     dc_ = CreateCompatibleDC(nullptr);
     if (!dc_ || scale_ <= 0)
         return false;

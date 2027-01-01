@@ -83,16 +83,44 @@ TEST_CASE("the layered surface keeps the rendered pixels across reuse and resize
     CHECK_FALSE(surface.Resize(100000, 100000, 96));
     for (int w : {268, 448, 701, 268}) {
         REQUIRE(surface.Resize(w, 84, 96));
-        auto* target = surface.Target();
+        auto* target = surface.Target(w, 84);
+        REQUIRE(target);
         target->Clear();
         const di::ui::Brush red{{1,0,0,1}};
         target->FillRectangle({0,0,static_cast<float>(w),84}, &red);
         REQUIRE(surface.Resize(w, 84, 96));
-        CHECK(surface.Target() == target);
+        REQUIRE(surface.Target(w, 84));
         unsigned long pixel = 0;
         REQUIRE(surface.ReadPixel(w-1, 83, &pixel));
         CHECK(pixel == 0xffff0000u);
     }
+}
+
+TEST_CASE("animation frames clear only the visible viewport with the reserved stride", "[memory]") {
+    using namespace di::ui;
+    LayeredSurface surface;
+    CHECK_FALSE(surface.Target(1, 1));
+    REQUIRE(surface.Resize(96, 52, 192));
+    auto* whole = surface.Target(96, 52);
+    REQUIRE(whole);
+    whole->Clear();
+    const Brush red{{1, 0, 0, 1}};
+    whole->FillRectangle({0, 0, 48, 26}, &red);
+    auto* small = surface.Target(45, 17);
+    REQUIRE(small);
+    small->Clear();
+    unsigned long pixel{};
+    REQUIRE(surface.ReadPixel(44, 16, &pixel));
+    CHECK(pixel == 0);
+    REQUIRE(surface.ReadPixel(45, 16, &pixel));
+    CHECK(pixel == 0xffff0000u);
+    REQUIRE(surface.ReadPixel(0, 17, &pixel));
+    CHECK(pixel == 0xffff0000u);
+    CHECK_FALSE(surface.Target(97, 52));
+    CHECK_FALSE(surface.Target(96, 53));
+    CHECK_FALSE(surface.Target(0, 52));
+    surface.Release();
+    CHECK_FALSE(surface.Target(1, 1));
 }
 
 TEST_CASE("scaled nested clips isolate pixels and leave row padding untouched", "[memory][drawing]") {

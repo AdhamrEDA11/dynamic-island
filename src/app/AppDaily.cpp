@@ -10,6 +10,9 @@
 namespace di {
 
 void App::UpdatePanelSize() {
+    // Both mouse and keyboard selection can change the visible timeline
+    // without generating a system media event.
+    UpdateMediaTimer();
     const auto preferred = ui::MetricsFromSettings(settings_);
     if (settings_.window.classicPanel) {
         metrics_.expandedHeight = std::max(preferred.expandedHeight, ui::panel::kRequiredHeight);

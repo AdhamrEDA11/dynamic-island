@@ -747,8 +747,8 @@ void App::RenderFrame() {
     const auto& monitor = monitors_[static_cast<size_t>(monitorIndex_)];
     const float anchorScale = static_cast<float>(dpi_) / 96.0f;
     const float width = ScreenDipWidth(), height = ScreenDipHeight();
-    contentDpi_ = ui::FitDpi(dpi_, width - 2 * metrics_.shadowPadding,
-        height - 2 * metrics_.shadowPadding, monitor.WorkWidth(), monitor.WorkHeight());
+    contentDpi_ = ui::FitWindowDpi(dpi_, width, height, metrics_.shadowPadding,
+                                   monitor.WorkWidth(), monitor.WorkHeight());
     const float scale = static_cast<float>(contentDpi_) / 96.0f;
     const int windowWidth = std::max(1, static_cast<int>(std::lround(width * scale)));
     const int windowHeight = std::max(1, static_cast<int>(std::lround(height * scale)));
@@ -786,8 +786,8 @@ void App::RenderFrame() {
     if (animating) {
         const auto expandedWidth = ui::WindowDipWidth(metrics_, 1);
         const auto expandedHeight = ui::WindowDipHeight(metrics_, 1);
-        const auto fit = ui::FitDpi(dpi_, expandedWidth - 2 * metrics_.shadowPadding,
-            expandedHeight - 2 * metrics_.shadowPadding, monitor.WorkWidth(), monitor.WorkHeight());
+        const auto fit = ui::FitWindowDpi(dpi_, expandedWidth, expandedHeight,
+            metrics_.shadowPadding, monitor.WorkWidth(), monitor.WorkHeight());
         // Never reserve the unscaled size of a panel too big for this monitor.
         if (fit == contentDpi_) {
             bufferWidth = std::max(windowWidth, static_cast<int>(std::lround(expandedWidth * scale)));
@@ -803,7 +803,7 @@ void App::RenderFrame() {
         return;
     }
 
-    auto* target = surface_.Target();
+    auto* target = surface_.Target(windowWidth, windowHeight);
     const auto frame = BuildFrame();
     if (tool_.page == ui::Tool::Cities) {
         // A change of work area or DPI can reduce the visible row count.
@@ -816,7 +816,7 @@ void App::RenderFrame() {
     }
 
     if (settingsOpen_) SetTimer(window_, kIdleTimerId, 1500, nullptr);
-    if (!surface_.Present(window_, originX, originY, windowWidth, windowHeight) && !presentFailed_) {
+    if (!surface_.Present(window_, originX, originY) && !presentFailed_) {
         Log::Error("the island could not be shown (error " + std::to_string(GetLastError()) + ")");
         presentFailed_ = true;
     }
@@ -975,9 +975,8 @@ void App::DragToCursor() {
     }
     const auto& monitor = monitors_[static_cast<size_t>(std::max(monitorIndex_, 0))];
 
-    const auto dragDpi = ui::FitDpi(dpi_,
-        ScreenDipWidth() - 2 * metrics_.shadowPadding, ScreenDipHeight() - 2 * metrics_.shadowPadding,
-        monitor.WorkWidth(), monitor.WorkHeight());
+    const auto dragDpi = ui::FitWindowDpi(dpi_, ScreenDipWidth(), ScreenDipHeight(),
+        metrics_.shadowPadding, monitor.WorkWidth(), monitor.WorkHeight());
     const float scale = static_cast<float>(dragDpi) / 96.0f;
     const int padding = static_cast<int>(std::lround(metrics_.shadowPadding * scale));
     const int shapeWidth =
@@ -1463,7 +1462,6 @@ void App::OnMediaChanged() {
     }
     if (mediaController_->Refresh()) {
         UpdatePanelSize();
-        UpdateMediaTimer();
         if (!settingsOpen_ && progress_.Value() > 0.0f && IsWindowVisible(window_)) RenderFrame();
     }
 }
@@ -1473,8 +1471,8 @@ void App::ShowMedia() {
     mediaVisible_ = true;
     mediaSource_.SetPanelVisible(true);
     mediaSource_.Start();  // idempotent, discovery happens on the worker
-    if (mediaController_->Refresh()) UpdatePanelSize();
-    UpdateMediaTimer();
+    mediaController_->Refresh();
+    UpdatePanelSize();
 }
 
 void App::HideMedia() {
@@ -1486,9 +1484,9 @@ void App::HideMedia() {
 
 void App::UpdateMediaTimer() {
     if (!window_) return;
-    // Windows announces new players. Polling an empty session list cannot
-    // advance a timeline and would wake a pinned dashboard indefinitely.
-    const bool poll = mediaVisible_ && mediaController_ && mediaController_->HasSessions();
+    // Windows announces player and playback changes. Avoid waking a pinned
+    // dashboard every two seconds for a paused track or a live stream.
+    const bool poll = mediaVisible_ && mediaController_ && mediaController_->NeedsTimelinePoll();
     if (poll && !mediaTimer_) {
         mediaTimer_ = SetTimer(window_, kMediaTimerId, kMediaIntervalMs, nullptr);
     } else if (!poll && mediaTimer_) {
@@ -2477,7 +2475,7 @@ int App::RunSelfTest() {
         return 19;
     }
     ToggleVisibility();
-    if (!mediaVisible_ || (mediaTimer_ != 0) != mediaController_->HasSessions() ||
+    if (!mediaVisible_ || (mediaTimer_ != 0) != mediaController_->NeedsTimelinePoll() ||
         !IsWindowVisible(window_) || !pinned_) {
         Log::Error("self-test: incorrect media state after restoring the pinned island");
         return 19;

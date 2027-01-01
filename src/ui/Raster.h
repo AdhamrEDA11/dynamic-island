@@ -28,6 +28,8 @@ struct Oval {
 class Raster {
   public:
     Raster(std::uint32_t* pixels, int width, int height, int stride, float scale);
+    int Width() const { return width_; }
+    int Height() const { return height_; }
     float Scale() const { return scale_; }
     void Clear();
     void PushClip(Rect r, float radius = 0);

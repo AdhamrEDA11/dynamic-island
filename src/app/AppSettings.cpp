@@ -20,8 +20,8 @@ float App::SettingsHeight() const {
         return desired;
     }
     const auto& monitor = monitors_[static_cast<std::size_t>(monitorIndex_)];
-    const float available = static_cast<float>(monitor.WorkHeight()) * 96.0f / dpi_;
-    return std::min(desired, std::max(tool ? 310.0f : 200.0f, available - 12.0f));
+    return ui::SettingsViewportHeight(desired, tool ? 310.0f : 200.0f, metrics_.shadowPadding,
+                                      dpi_, monitor.WorkHeight());
 }
 
 void App::OpenSettings() {
