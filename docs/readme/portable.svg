@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title" width="176" height="48" viewBox="0 0 176 48">
+  <title id="title">Download portable ZIP</title>
+  <rect x=".75" y=".75" width="174.5" height="46.5" rx="12" fill="#102337" stroke="#3e6576" stroke-width="1.5"/>
+  <g fill="none" stroke="#86efd6" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9">
+    <path d="m29 13 10 5.5v11L29 35l-10-5.5v-11z"/>
+    <path d="m19 18.5 10 5.6 10-5.6M29 24v11m-5-19.2 10 5.5v4"/>
+  </g>
+  <text x="104" y="29.6" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#f3fcfd">Portable ZIP</text>
+</svg>

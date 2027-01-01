@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="280" viewBox="0 0 940 280" role="img" aria-labelledby="title desc">
+  <title id="title">Private working set on Windows x64</title>
+  <desc id="desc">Memory in MiB. Startup 1.49. Idle after 65 seconds 2.49. Peak at 100% 3.64. Peak across the test 4.57. The target is 5 MiB.</desc>
+  <defs>
+    <linearGradient id="surface" x2="1" y2=".6">
+      <stop stop-color="#08192c"/><stop offset="1" stop-color="#0e3345"/>
+    </linearGradient>
+    <linearGradient id="bar">
+      <stop stop-color="#2ec4bc"/><stop offset="1" stop-color="#91f3d7"/>
+    </linearGradient>
+    <rect id="track" x="256" width="528" height="15" rx="7.5"/>
+  </defs>
+  <rect width="940" height="280" rx="22" fill="url(#surface)"/>
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <text x="34" y="47" fill="#f6faff" font-weight="700" font-size="24">Private working set</text>
+    <text x="784" y="45" text-anchor="middle" fill="#ffda9b" font-weight="600" font-size="19">5 MiB target</text>
+    <g fill="#294858"><use href="#track" y="84"/><use href="#track" y="130"/><use href="#track" y="176"/><use href="#track" y="222"/></g>
+    <path d="M784 62v191" stroke="#ffda9b" stroke-width="2" stroke-dasharray="5 5"/>
+    <g font-size="20" fill="#deedf3">
+      <text x="34" y="99">Startup</text>
+      <text x="34" y="145">After 65 s idle</text>
+      <text x="34" y="191">Peak at 100%</text>
+      <text x="34" y="237">All scales · peak</text>
+    </g>
+    <!-- 528 px corresponds to 5,120 KiB, with each width using the raw KiB sample. -->
+    <g fill="url(#bar)">
+      <rect x="256" y="84" width="157.1625" height="15" rx="7.5"/>
+      <rect x="256" y="130" width="262.7625" height="15" rx="7.5"/>
+      <rect x="256" y="176" width="384.8625" height="15" rx="7.5"/>
+      <rect x="256" y="222" width="483.0375" height="15" rx="7.5"/>
+    </g>
+    <g font-size="21" fill="#f9feff" text-anchor="end" font-weight="600">
+      <text x="905" y="99">1.49 MiB</text>
+      <text x="905" y="145">2.49 MiB</text>
+      <text x="905" y="191">3.64 MiB</text>
+      <text x="905" y="237" fill="#91f3d7">4.57 MiB</text>
+    </g>
+  </g>
+</svg>

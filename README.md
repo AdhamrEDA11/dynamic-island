@@ -1,101 +1,112 @@
+<a name="dynamic-island-for-windows"></a>
+<p align="center">
+  <picture>
+    <source media="(max-width: 680px)" srcset="docs/readme/cover-compact.webp">
+    <img src="docs/readme/cover-wide.webp" width="100%" alt="Dynamic Island for Windows. A prayer countdown expands into a Cairo dashboard with prayer times and media controls.">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/DynamicIsland-0.2.1-setup.exe"><img src="docs/readme/installer.svg" width="218" alt="Download the v0.2.1 Windows installer"></a>
+  &nbsp;
+  <a href="https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/DynamicIsland-0.2.1-win64-portable.zip"><img src="docs/readme/portable.svg" width="176" alt="Download the v0.2.1 portable ZIP"></a>
+</p>
+
 <div align="center">
 
-# Dynamic Island for Windows
-
-A native Windows 10 and 11 widget that keeps prayer times and adhan reminders beside the media controls for every app you have open. It stays above other windows as a pill and expands into a panel on hover.
-
-[![release](https://img.shields.io/github/v/release/AdhamrEDA11/dynamic-island?style=flat-square&label=release&color=0f9d8f)](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.1)
-[![license](https://img.shields.io/github/license/AdhamrEDA11/dynamic-island?style=flat-square)](LICENSE)
-[![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-1f6feb?style=flat-square)](#build-from-source)
-[![build](https://github.com/AdhamrEDA11/dynamic-island/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/AdhamrEDA11/dynamic-island/actions/workflows/build.yml)
-[![downloads](https://img.shields.io/github/downloads/AdhamrEDA11/dynamic-island/total?style=flat-square)](https://github.com/AdhamrEDA11/dynamic-island/releases)
-[![C++20](https://img.shields.io/badge/C%2B%2B-20-00599c?style=flat-square)](CMakeLists.txt)
-
-[Download](#install) · [Screenshots](#screenshots) · [Shortcuts](#keyboard-shortcuts) · [Build from source](#build-from-source) · [Configuration](docs/configuration.md) · [Releases](https://github.com/AdhamrEDA11/dynamic-island/releases)
+[**v0.2.1**](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.1) · Windows 10 &amp; 11 x64 · [MIT](LICENSE) · [**العربية**](docs/README.ar.md)
 
 </div>
 
-<p>
-  <img src="docs/screenshots/home.png" width="48%" alt="Cairo dashboard with Settings at the top right, six prayer times and three media players">
-  <img src="docs/screenshots/evening.png" width="49%" alt="Sunset dashboard with an optional countdown to iftar and no media player">
-</p>
+**Dynamic Island for Windows** shows the next prayer, a countdown and the local clock above your windows. Hover to see today’s times and control playback. Pin the panel to keep it open.
 
-## Contents
+<div align="center">
 
-- [What it does](#what-it-does)
-- [Screenshots](#screenshots)
-- [Install](#install)
-- [First run](#first-run)
-- [Prayer times and location](#prayer-times-and-location)
-- [Week, qibla and fasting](#week-qibla-and-fasting)
-- [Adhan voices and reminders](#adhan-voices-and-reminders)
-- [Everyday controls](#everyday-controls)
-- [Keyboard shortcuts](#keyboard-shortcuts)
-- [Configuration](#configuration)
-- [Memory and idle CPU](#memory-and-idle-cpu)
-- [Build from source](#build-from-source)
-- [Tests and continuous integration](#tests-and-continuous-integration)
-- [Project structure](#project-structure)
-- [Releases](#releases)
-- [Credits and license](#credits-and-license)
-- [Contributing](#contributing)
+[**Install**](#install) &nbsp; &nbsp; &nbsp; [Screenshots](#screenshots) &nbsp; &nbsp; &nbsp; [First&nbsp;run](#first-run) &nbsp; &nbsp; &nbsp; [Shortcuts](#keyboard-shortcuts) &nbsp; &nbsp; &nbsp; [Memory](#memory-and-idle-cpu) &nbsp; &nbsp; &nbsp; [Build](#build-from-source)
+
+</div>
+
+<a name="contents"></a>
+<details>
+<summary><strong>Contents</strong></summary>
+
+| Get started | Use the island | For developers |
+| --- | --- | --- |
+| [What it does](#what-it-does) | [Prayer times and location](#prayer-times-and-location) | [Memory and idle CPU](#memory-and-idle-cpu) |
+| [Screenshots](#screenshots) | [Week, Qibla and fasting](#week-qibla-and-fasting) | [Build from source](#build-from-source) |
+| [Install](#install) | [Adhan voices and reminders](#adhan-voices-and-reminders) | [Tests and CI](#tests-and-continuous-integration) |
+| [First run](#first-run) | [Everyday controls](#everyday-controls) | [Project structure](#project-structure) |
+| [Releases](#releases) | [Keyboard shortcuts](#keyboard-shortcuts) | [Credits and license](#credits-and-license) |
+| [Arabic guide](docs/README.ar.md) | [Configuration](#configuration) | [Contributing](#contributing) |
+
+</details>
 
 ## What it does
 
-| Area | What you get |
+| On the island | What you can do |
 | --- | --- |
-| Next prayer | The pill shows the next prayer, its countdown and the local clock. |
-| Daily times | Fajr, Sunrise, Dhuhr, Asr, Maghrib and Isha, calculated offline from your coordinates. |
-| Location | Offline search over 133 city centres, including Arabic names, plus a map picker for a precise spot. |
-| Media controls | Every Windows media session, with artwork, transport and seeking wherever the app supports it. |
-| Adhan reminders | Four bundled recordings, per-prayer assignment, lead times, volume, silent mode and quiet hours. |
-| Planning | A seven-day timetable with clipboard copy and `.ics` export, qibla bearing and an optional fasting countdown. |
-| Look | Palettes, accent colours, a light surface, reduced motion and the classic panel layout. |
-| System | Optional start with Windows, a tray menu, and a window position that survives monitor changes. |
+| **Daily schedule** | See Fajr, Sunrise, Dhuhr, Asr, Maghrib and Isha. The island calculates times offline from your coordinates. |
+| **Reminders** | Choose a recording for each prayer, set an early alert or silence scheduled audio for an hour. |
+| **Media** | Switch between Windows media sessions. Pause, resume or seek when the player supports it. |
+| **Planning** | Find the Qibla, track the fast or export a week of times to your calendar. |
+| **Appearance** | Choose a palette, switch to the light surface or put media first with the Classic panel. |
 
 ## Screenshots
 
-**Settings and Classic panel in v0.2.1**
+<p align="center">
+  <a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" width="48%" alt="Cairo dashboard showing Dhuhr and three media sessions"></a>
+  <a href="docs/screenshots/evening.png"><img src="docs/screenshots/evening.png" width="49%" alt="Sunset dashboard showing three minutes until iftar"></a>
+</p>
 
-Hover over the island and left-click **Settings** at the top right of the [dashboard](docs/screenshots/v0.2.1/daily-prayer-dashboard.png). Select a tab or press **Tab** to switch pages. For the media-first layout, turn on **App → Classic panel** and close Settings.
+**From the dashboard to the Classic panel** &nbsp; · &nbsp; [All 13 Windows screenshots →](docs/screenshots/v0.2.1/)
 
-| Settings tabs | App → Classic panel | Classic panel |
+Open **Settings** at the top right of the [dashboard](docs/screenshots/v0.2.1/daily-prayer-dashboard.png). Choose **App**, turn on **Classic panel** and close Settings.
+
+| 1 · Open Settings | 2 · Enable Classic panel | 3 · Control media |
 | --- | --- | --- |
-| [![Look selected with all six Settings tabs visible](docs/screenshots/v0.2.1/settings-look-and-tabs.png)](docs/screenshots/v0.2.1/settings-look-and-tabs.png) | [![App tab with Classic panel switched on](docs/screenshots/v0.2.1/settings-app-classic-panel-enabled.png)](docs/screenshots/v0.2.1/settings-app-classic-panel-enabled.png) | [![Classic layout with media above prayer times and Settings at the lower left](docs/screenshots/v0.2.1/classic-media-panel.png)](docs/screenshots/v0.2.1/classic-media-panel.png) |
+| [![Look and all six Settings tabs](docs/screenshots/v0.2.1/settings-look-and-tabs.png)](docs/screenshots/v0.2.1/settings-look-and-tabs.png) | [![Classic panel enabled on the App tab](docs/screenshots/v0.2.1/settings-app-classic-panel-enabled.png)](docs/screenshots/v0.2.1/settings-app-classic-panel-enabled.png) | [![Classic panel with Settings at the lower left](docs/screenshots/v0.2.1/classic-media-panel.png)](docs/screenshots/v0.2.1/classic-media-panel.png) |
 
-[Browse all 13 live Windows screenshots](docs/screenshots/v0.2.1/), including each Settings tab. The examples below and at the top of this page use the Windows renderer with sample data for a fixed day in Cairo.
+The three steps above show the running Windows app. The cover, dashboard examples and expandable galleries use sample data rendered by the app. Select any screenshot to see it at full size.
 
-**Dashboard and skyline**
+<details>
+<summary><strong>Morning and night</strong> · The skyline follows local prayer times</summary>
 
-| Morning | Night |
+| First light | After dark |
 | --- | --- |
-| [![Dawn skyline behind the next prayer](docs/screenshots/morning.png)](docs/screenshots/morning.png) | [![Night skyline behind the next prayer](docs/screenshots/night.png)](docs/screenshots/night.png) |
-| The skyline follows local dawn, day, sunset and night. | The same dashboard after dark, with the palette unchanged. |
+| [![Dawn skyline and the sunrise countdown](docs/screenshots/morning.png)](docs/screenshots/morning.png) | [![Night skyline and tomorrow’s Fajr countdown](docs/screenshots/night.png)](docs/screenshots/night.png) |
 
-**Media and the panel**
+</details>
 
-| Nothing playing | Three players at once |
+<details>
+<summary><strong>Media controls</strong> · From an idle panel to three players</summary>
+
+| No player open | Three active sessions |
 | --- | --- |
-| [![Panel with no media session and an Adhan demos row](docs/screenshots/panel-idle.png)](docs/screenshots/panel-idle.png) | [![Expanded panel with Spotify, Microsoft Edge and VLC](docs/island.png)](docs/island.png) |
-| With no session open, the panel offers the adhan demos instead. | Select a player by name, or use `+N` for extra sessions. |
+| [![Classic panel with a shortcut to the adhan recordings](docs/screenshots/panel-idle.png)](docs/screenshots/panel-idle.png) | [![Spotify, Microsoft Edge and VLC in the Classic panel](docs/island.png)](docs/island.png) |
 
-**Prayer tools**
+</details>
 
-| City search | Seven-day timetable | Qibla |
+<details>
+<summary><strong>Prayer tools</strong> · City search, weekly timetable and Qibla</summary>
+
+| Find a city | Plan a week | Check the Qibla |
 | --- | --- | --- |
-| [![Search by city name or pick a point on the map](docs/screenshots/cities.png)](docs/screenshots/cities.png) | [![Seven days of local times with copy and calendar export](docs/screenshots/week.png)](docs/screenshots/week.png) | [![True-north bearing and distance to the Kaaba](docs/screenshots/qibla.png)](docs/screenshots/qibla.png) |
-| Type a city or country, or pick a point on the map. | Seven days per view, with copy and calendar export. | Great-circle bearing and distance to the Kaaba. |
+| [![Offline city search and map picker](docs/screenshots/cities.png)](docs/screenshots/cities.png) | [![Copy or export seven days of local times](docs/screenshots/week.png)](docs/screenshots/week.png) | [![True-north bearing to the Kaaba](docs/screenshots/qibla.png)](docs/screenshots/qibla.png) |
 
-**Adhan and settings**
+</details>
 
-| Demo picker | Settings → Demos | Shortcut guide |
+<details>
+<summary><strong>Adhan and settings</strong> · Preview a voice, assign it and find shortcuts</summary>
+
+| Preview | Assign a voice | Shortcut guide |
 | --- | --- | --- |
-| [![Demo picker with the selected voice, elapsed time and volume](docs/screenshots/playback.png)](docs/screenshots/playback.png) | [![Settings Demos page with four voices, Apply to and Adhan volume](docs/voices.png)](docs/voices.png) | [![On-island shortcut guide](docs/screenshots/shortcuts.png)](docs/screenshots/shortcuts.png) |
-| Play a recording, then assign it with **Use**. | Four voices, **Apply to** and the shared volume. | Press **F1** anywhere on the island or in Settings. |
+| [![Preview with elapsed time and volume](docs/screenshots/playback.png)](docs/screenshots/playback.png) | [![The Demos tab with four recordings](docs/voices.png)](docs/voices.png) | [![Keyboard controls on the island](docs/screenshots/shortcuts.png)](docs/screenshots/shortcuts.png) |
+
+</details>
 
 ## Install
 
-Choose one of the [v0.2.1 Windows x64 packages](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.1). The installer and portable ZIP include all four recordings and their credits. If the island is running, choose **Exit** from its tray menu first.
+Choose **one** [Windows x64 package](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.1) for Windows 10 (version 2004 or later) or Windows 11. Both the installer and portable ZIP include the four adhan recordings and their credits. If the island is running, select **Exit** from its tray menu first.
 
 | Download | Size | How to use it |
 | --- | ---: | --- |
@@ -103,50 +114,54 @@ Choose one of the [v0.2.1 Windows x64 packages](https://github.com/AdhamrEDA11/d
 | [Portable ZIP](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/DynamicIsland-0.2.1-win64-portable.zip) | 7.88 MB | Extract the entire archive and open `DynamicIsland.exe`. Keep the `demos` and `sounds` folders beside it. |
 | [Recordings only](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/DynamicIsland-0.2.1-adhan-demos.zip) | 7.29 MB | Extract the four MP3s and their license credits without installing the app. |
 
-The binaries are unsigned, so Windows may show a SmartScreen warning. To verify a download, run the following command in PowerShell from your download folder and compare the result with the matching line in [SHA256SUMS.txt](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/SHA256SUMS.txt). For a ZIP, substitute its filename.
+> [!NOTE]
+> The binaries are unsigned. Windows SmartScreen may show a warning. Check your download against [SHA256SUMS.txt](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/SHA256SUMS.txt).
+
+<details>
+<summary><strong>Verify a download with PowerShell</strong></summary>
+
+Open PowerShell in your download folder. Run the command for your package and compare the result with the row for that filename.
 
 ```powershell
 Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.2.1-setup.exe
+Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.2.1-win64-portable.zip
+Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.2.1-adhan-demos.zip
 ```
+
+</details>
 
 ## First run
 
-1. Click **Cairo** at the top left and type a city or country. Search works offline with 133 city centres and includes Arabic names for many cities.
-2. Click a result, or use the arrow keys and Enter. For a more precise location, choose **Pick on map**, zoom in and click your neighbourhood.
-3. Fine-tune coordinates in **Settings → Prayer**.
-4. Check your calculation method, Asr school and high-latitude rule against a local timetable.
+1. **Set your location.** Click **Cairo** on the dashboard. Search the 133 city centres by city or country, or choose **Pick on map**. Many cities also accept Arabic names.
+2. **Check today’s times.** Open **Settings → Prayer**, choose the calculation method, Asr school and high-latitude rule, then compare the result with your local timetable.
+3. **Choose a voice.** In **Settings → Demos**, set the volume and select **Play**. Choose **Apply to**, then **Use** to save the recording. A fresh install starts with silent notifications until you choose a sound or add one to `sounds`.
 
-**Start with Windows** is enabled by default and can be turned off under **Settings → App**. Both builds use the same per-user preferences.
+> [!IMPORTANT]
+> Prayer times follow **your PC’s time zone**. Choosing a city changes the coordinates. Check the Windows time zone as well, especially when travelling.
+
+**Start with Windows** is on by default. Change it in **Settings → App**. Both packages use the same Windows profile for preferences.
 
 ## Prayer times and location
 
-- **Times follow the PC's time zone**, including Windows daylight saving rules. Choosing a city changes the coordinates and keeps that time zone.
-- **Manual adjustment.** Under **Prayer**, move an individual time by up to 30 minutes in either direction. This changes the schedule, countdown, export and reminder. An early alert under **Adhan** leaves the scheduled time in place.
-- **Hover over a time** to see its alert and any lead time. Click it to open that row in Adhan settings.
-- **Mute 1 hr** silences scheduled audio while visual reminders continue. Click the remaining minutes to resume sooner. The mute expires automatically and resets on exit. During a call, click **Stop adhan** or use the tray menu. Silent mode and quiet hours are separate saved preferences.
+- **Location.** Fine-tune latitude and longitude in **Settings → Prayer**. Each step changes a coordinate by 0.01°.
+- **Time adjustments.** Shift any of the six times by up to 30 minutes in either direction. This updates the countdown, reminder, timetable and calendar export.
+- **Early alerts.** Click a time on the dashboard to open its reminder controls. An alert set five minutes before Maghrib leaves Maghrib itself at the scheduled time.
 
 ## Week, qibla and fasting
 
-| Tool | What it does |
+| Tool | How to use it |
 | --- | --- |
-| **View week** | Starts today. Use the arrows or wheel to move by seven days, up to 52 weeks either way. Click the date to return to today. |
-| **Copy week** | Puts a tab-separated table on the clipboard. |
-| **Save calendar** | Writes a local `.ics` file with the six daily times including sunrise. Missing times are skipped. Events last one minute, leave you free and have no built-in alarms. The file uses local wall times and leaves out your location. |
-| **Qibla** | Shows the great-circle bearing and distance to the Kaaba. Align N with true north. This is a static guide and uses no device sensors. Choosing a city from Qibla returns you to the updated bearing. |
-| **Fasting countdown** | **Settings → Prayer → Fasting countdown** adds a progress bar from Fajr to Maghrib and a countdown to iftar. Overnight it shows the wait for Fajr. The feature starts off and adds no reminders. If a boundary is missing or out of order, the dashboard reports that the interval is unavailable. |
+| **View week** | Browse seven days at a time with the arrows or scroll wheel, up to 52 weeks in either direction. Click the date to return to today. |
+| **Copy week** | Copy a tab-separated timetable for a spreadsheet. |
+| **Save calendar** | Export a local `.ics` file. Each available time becomes a one-minute event with no alarm. It leaves you free and omits your location. |
+| **Qibla** | Align the guide with true north to read the bearing and distance to the Kaaba. The guide stays fixed as you turn your device. |
+| **Fasting countdown** | Enable it in **Settings → Prayer**. The dashboard tracks Fajr to Maghrib during the fast and the wait for Fajr overnight. It adds no alerts. |
 
-In the timetable, use **← / →** to change week, **Home** for today, **Ctrl + C** to copy and **Ctrl + S** to save.
+In the timetable, press <kbd>←</kbd> or <kbd>→</kbd> to change weeks, <kbd>Home</kbd> for today, <kbd>Ctrl</kbd> + <kbd>C</kbd> to copy or <kbd>Ctrl</kbd> + <kbd>S</kbd> to export.
 
 ## Adhan voices and reminders
 
-Click **Adhan demos** on the dashboard or open **Settings → Demos**.
-
-<img src="docs/screenshots/playback.png" width="420" alt="Demo picker showing the selected voice, elapsed playback time and volume">
-
-1. Set **Adhan volume** to a comfortable level. This volume also applies to reminders.
-2. Press **Play** to listen, **Stop** to end a preview, or **Play** on another recording to switch. The active row shows elapsed time and progress. Previews work during quiet hours and silent mode. Leaving the page stops playback.
-3. Click **Apply to** to cycle through **All prayers** and the individual times. Press **Use** beside a voice to assign it. Listening alone leaves your choices untouched.
-4. Open **Sound** to see your choices, preview a prayer, **Choose** a local file, or clear an assignment with **Auto**. **All prayers** sets the shared default and preserves individual overrides.
+Open **Adhan demos** on the dashboard or **Settings → Demos**. You can choose one voice for all prayers and a separate Fajr recording for dawn.
 
 | Recording | Duration | What to listen for | License |
 | --- | ---: | --- | --- |
@@ -157,23 +172,44 @@ Click **Adhan demos** on the dashboard or open **Settings → Demos**.
 
 The four calls play offline. The mosque recordings include natural background sounds. See [sources, attribution and edits](assets/adhan/CREDITS.md). Keep the credits with redistributed copies.
 
+<details>
+<summary><strong>Preview, assign or change a recording</strong></summary>
+
+[![Adhan demos with the selected voice, elapsed time and volume](docs/screenshots/playback.png)](docs/screenshots/playback.png)
+
+1. Set **Adhan volume**. This controls both previews and scheduled calls.
+2. Select **Play** to listen. Use **Stop** to end a preview or **Play** on another row to switch. Leaving the page stops playback. You can preview during quiet hours and silent mode.
+3. Set **Apply to** to **All prayers** or a specific prayer, then select **Use**. Listening alone leaves your selection unchanged.
+4. In **Sound**, choose a local file with **Choose** or clear a choice with **Auto**. Assigning a shared recording preserves individual choices.
+
+</details>
+
 ### How a reminder picks its sound
 
-The island checks the individual prayer choice first, then the shared choice. If neither file is available, it looks in `sounds\` for an exact name like `fajr.mp3`, then a name containing the prayer like `adhan-fajr.wav`. A single supported file in that folder works for every prayer. The supported extensions are MP3, WAV, M4A, WMA, FLAC and AAC, subject to the codecs installed in Windows.
+The island looks for a sound in this order.
 
-The separate `demos\` folder keeps the recordings opt-in. A fresh install with no sound selected and an empty `sounds\` folder shows notifications silently. Your choices are saved in your Windows profile.
+1. The recording assigned to the individual prayer.
+2. The shared **All prayers** recording.
+3. A match in `sounds\` beside the application. An exact name such as `fajr.mp3` takes priority over a partial match such as `adhan-fajr.wav`. A single supported file works for every prayer.
 
-**Adhan** in Settings controls reminders, per-prayer lead times, audio, silent mode, volume and overnight quiet hours. Sunrise starts disabled. Keep the app running for reminders. On resume, the scheduler allows up to two minutes for a missed reminder. Windows toasts fall back to the tray when unavailable.
+The app can play MP3, WAV, M4A, WMA, FLAC and AAC when Windows has the corresponding codecs. The separate `demos\` folder keeps the bundled voices opt-in.
+
+**Settings → Adhan** controls scheduled notifications, lead times, sound and quiet hours. Sunrise reminders start disabled. Keep the island running for reminders. On resume it allows up to two minutes for a missed alert. A tray notification can appear if Windows cannot show a toast.
+
+**Mute 1 hr** pauses scheduled audio while visual alerts continue. Select the remaining minutes to resume. Use **Stop adhan** on the dashboard or in the tray menu to stop a call in progress.
 
 ## Everyday controls
 
-| Control | What it does |
+| Control | Action |
 | --- | --- |
-| **Pin** or click unused space | Keeps the panel open. Drag to move it. Position and monitor are saved in display-independent units. |
-| Tray icon | Shows or hides the island. Its menu includes Settings and Exit. |
-| Player name | Selects a session. **+N** cycles through extra sessions in the last slot. Track details and artwork come from Windows media sessions. Transport and seeking depend on what each app supports. |
+| **Pin** | Keep the panel open. You can also click its unused space. Drag the island to move it. |
+| Tray icon | Show or hide the island. Right-click for **Settings** and **Exit**. |
+| Player name | Switch between active sessions. Select **+N** to cycle through extra players. Windows supplies the track and cover art. |
 | Colour circles | Open **Look** to change the palette, accent or light surface. |
-| **Settings → App** | Reduced motion, the classic panel, clearing the three recent cities and an optional global shortcut. Disabling animations in Windows also disables the expansion animation. |
+| **Settings → App** | Toggle reduced motion and Classic panel, clear recent cities or enable the global shortcut. The island also follows the Windows animation preference. |
+
+<details>
+<summary><strong>Classic panel</strong> · Choose a palette or a light surface</summary>
 
 In the **Classic panel**, the colour strip is just below **Settings**. Choose a palette on the left, an accent on the right or use the switch for the light surface.
 
@@ -182,22 +218,31 @@ In the **Classic panel**, the colour strip is just below **Settings**. Choose a 
 | [![Graphite Classic panel with one player and a teal accent](docs/screenshots/panel-graphite.png)](docs/screenshots/panel-graphite.png) | [![Light Classic panel with two players and the surface switch on](docs/screenshots/panel-light.png)](docs/screenshots/panel-light.png) |
 | Open **Settings** at the lower left to adjust the palette. | Select a player by name to control its playback. |
 
+</details>
+
 ## Keyboard shortcuts
+
+Focus the island to use these shortcuts. To bring it forward from any app, enable **Show island** under **Settings → App**, then press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>I</kbd>.
 
 | Dashboard | Action |
 | --- | --- |
-| Ctrl + Alt + I | Show and pin the island from another app. Enable this in **App** first |
-| F1 | Open the [shortcut guide](docs/screenshots/shortcuts.png) on the island or in Settings |
-| Ctrl + , | Open Settings |
-| Ctrl + L / W / Q | Search cities / open week / open Qibla |
-| M | Activate the audio button on the expanded panel |
-| Space or ← / → | Play or pause media, or seek ten seconds |
-| Tab / Shift + Tab | Select the next / previous player |
-| Esc | Stop a scheduled call or unpin the panel |
+| <kbd>F1</kbd> | Open the [shortcut guide](docs/screenshots/shortcuts.png) from the dashboard or a Settings tab |
+| <kbd>Ctrl</kbd> + <kbd>,</kbd> | Open Settings |
+| <kbd>Ctrl</kbd> + <kbd>L</kbd> | Find a city |
+| <kbd>Ctrl</kbd> + <kbd>W</kbd> | View the week |
+| <kbd>Ctrl</kbd> + <kbd>Q</kbd> | Check the Qibla |
+| <kbd>M</kbd> | Activate the dashboard’s audio control |
+| <kbd>Space</kbd> | Play or pause the selected session |
+| <kbd>←</kbd> / <kbd>→</kbd> | Seek ten seconds when the player allows it |
+| <kbd>Tab</kbd> / <kbd>Shift</kbd> + <kbd>Tab</kbd> | Move forward or back through players |
+| <kbd>Esc</kbd> | Stop a scheduled call or unpin the panel |
+
+<details>
+<summary><strong>Settings and city search shortcuts</strong></summary>
 
 | Settings | Action |
 | --- | --- |
-| Tab / Shift + Tab | Next / previous page |
+| Tab / Shift + Tab | Move forward or back through pages |
 | ↑ / ↓ or Home / End | Move through enabled controls |
 | ← / → | Adjust a value. Left clears a file choice in Sound |
 | Enter | Activate the row or assign the focused demo |
@@ -205,30 +250,46 @@ In the **Classic panel**, the colour strip is just below **Settings**. Choose a 
 | Page Up / Page Down or mouse wheel | Scroll on shorter displays |
 | Esc | Stop an active adhan, return from a tool or close Settings |
 
-In city search, use **Ctrl + V** to paste a name and **Delete** to clear the query. All shortcuts except the optional global one require focus.
+In city search, use **Ctrl + V** to paste a name and **Delete** to clear the query.
+
+</details>
 
 ## Configuration
 
-Edits save immediately to [`%APPDATA%\DynamicIsland\config.json`](docs/configuration.md). The log is in the same directory as `dynamic-island.log`. A malformed JSON document is left untouched and edits are temporary until it is repaired. The [configuration reference](docs/configuration.md) includes defaults, method names and portable demo keys.
+Save changes through **Settings** or edit [`%APPDATA%\DynamicIsland\config.json`](docs/configuration.md) with the island closed. The same folder contains `dynamic-island.log`. If the JSON is malformed, the island leaves the file untouched and changes stay temporary until you repair it.
+
+[Default configuration](docs/configuration.md#defaults) · [Window and appearance](docs/configuration.md#window-and-appearance) · [Prayer calculation](docs/configuration.md#prayer) · [Audio settings](docs/configuration.md#adhan)
 
 ## Memory and idle CPU
 
-The island draws into a single bitmap of up to **2 MiB**, including the shadow. It clears only the visible part during animation and releases drawing buffers when Settings sits idle. At higher display scales you can scroll long settings pages. Large panels scale down when needed to fit the screen or bitmap.
+The [v0.2.1 Windows test](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53126920675) recorded **2.49 MiB at idle** and a **4.57 MiB peak** across all tested display scales.
 
-Media discovery starts when you open the panel. The island checks playback progress every two seconds only while a selected track is playing and supports seeking. Windows reports player changes. The artwork cache holds up to three 96 × 96 thumbnails within 128 KiB. Audio loads on demand.
+[![Private working set in MiB. Startup 1.49, idle 2.49, peak at 100% scale 3.64, overall peak 4.57. Target 5 MiB.](docs/readme/memory.svg)](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53126920675)
 
-| [Windows x64 measurement](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53126920675) | Private working set |
+The 5 MiB target applies to private resident memory. **Total working set** includes shared Windows libraries and measured 26.66 MiB at idle. Active players, displays and audio drivers can affect both readings.
+
+<details>
+<summary><strong>Measurement method and resource limits</strong></summary>
+
+The [desktop probe](tools/performance/Measure-Island.ps1) sampled the private working set about every 20 ms. It opened the dashboard, visited every Settings tab, used the map and requested an audio preview. After 65 seconds idle, it simulated 125%, 150%, 175% and 200% scaling and returned to 100%. The runner had no audio output device.
+
+| Sample | Private working set |
 | --- | ---: |
 | Startup | 1.49 MiB |
 | After 65 seconds idle | 2.49 MiB |
-| Peak at 100% display scale | 3.64 MiB |
-| Peak across all tested scales | **4.57 MiB** |
+| Peak at 100% scale | 3.64 MiB |
+| Peak across the entire test | 4.57 MiB |
 
-The [desktop test](tools/performance/Measure-Island.ps1) sampled private memory about every 20 ms while opening the panel, visiting all six tabs, using the map and requesting an audio preview. It then simulated 125%, 150%, 175% and 200% scaling and returned to 100%. The runner had no audio output device.
+- The window uses one bitmap of up to 2 MiB including the shadow. The renderer clears only visible pixels during animation and releases idle Settings buffers.
+- Long pages scroll. Large panels scale down to fit the bitmap and the available screen area.
+- Opening the panel starts media discovery. The island checks the timeline every two seconds only during playback of a selected, seekable track.
+- The artwork cache holds up to three 96 × 96 thumbnails within 128 KiB. The audio decoder loads on demand.
 
-The **5 MiB** target applies to private resident memory. Total working set includes shared Windows libraries and measured 26.66 MiB at idle. Players, audio drivers and displays can change these readings.
+</details>
 
 ## Build from source
+
+[![Windows build on main](https://github.com/AdhamrEDA11/dynamic-island/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/AdhamrEDA11/dynamic-island/actions/workflows/build.yml) &nbsp; [C++20](CMakeLists.txt) · Windows x64
 
 | Requirement | Version |
 | --- | --- |
@@ -258,9 +319,12 @@ To render sample PNGs with the same software renderer as the window, run `build\
 | [GitHub Actions](.github/workflows/build.yml) | Runs on pushes to main and `perf/**`, pull requests and manual dispatch. Builds x64 Release, runs Catch2 including Windows decoding of every demo, exercises the desktop UI when an interactive desktop is available, renders previews and checks both packages. |
 | Package checks | Check the product version and match the packaged and installed executables, recordings and credits by SHA-256. Verify that installation and removal preserve personal audio. |
 
-See [release checks](RELEASE.md) for hardware and desktop testing.
+The [release build](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53126920675) passed **201 tests** with **5,265 assertions**, the interactive desktop test and the install and uninstall checks. See [release checks](RELEASE.md) for hardware and desktop testing.
 
 ## Project structure
+
+<details>
+<summary><strong>Source tree, tests and packaging</strong></summary>
 
 | Directory | Responsibility |
 | --- | --- |
@@ -272,6 +336,8 @@ See [release checks](RELEASE.md) for hardware and desktop testing.
 | [src/config](src/config) and [src/core](src/core) | JSON persistence and shared helpers |
 | [tests](tests) and [tools](tools) | Catch2 suites, renderer previews, memory measurements and coastline data tools |
 | [assets/adhan](assets/adhan), [packaging](packaging) and [installer](installer) | Audio, attribution, portable files and Inno Setup |
+
+</details>
 
 ## Releases
 
@@ -287,4 +353,8 @@ The application uses the [MIT license](LICENSE). The [recordings](assets/adhan/C
 
 ## Contributing
 
-Bug reports and suggestions are welcome through issues. Please discuss larger changes in an issue first.
+[Open an issue](https://github.com/AdhamrEDA11/dynamic-island/issues) with the steps to reproduce a problem, your Windows version and display scale. For a media issue, include the player name. Please discuss larger changes in an issue first.
+
+---
+
+<p align="center"><a href="#dynamic-island-for-windows">Back to top ↑</a> &nbsp; · &nbsp; <a href="docs/README.ar.md">الدليل العربي</a> &nbsp; · &nbsp; <a href="https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.1">Download v0.2.1</a></p>

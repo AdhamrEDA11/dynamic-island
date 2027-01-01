@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title" width="218" height="48" viewBox="0 0 218 48">
+  <title id="title">Download Windows installer</title>
+  <defs>
+    <linearGradient id="mint" x2="1" y2=".65">
+      <stop stop-color="#86f4d1"/>
+      <stop offset="1" stop-color="#49dec1"/>
+    </linearGradient>
+  </defs>
+  <rect x=".6" y=".6" width="216.8" height="46.8" rx="12" fill="url(#mint)" stroke="#33bea4" stroke-width="1.2"/>
+  <path d="M30 13v14m-6-6 6 6 6-6m-15 7v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4" fill="none" stroke="#082e32" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="126" y="29.6" text-anchor="middle" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#082e32">Download installer</text>
+</svg>
