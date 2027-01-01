@@ -1,4 +1,4 @@
-# Dynamic Island v0.2.0 on Windows
+# Dynamic Island v0.2.1 on Windows
 
 Hover over the pill to see today's times. Left-click **Settings** in the upper right of the dashboard, even when no player is running.
 
@@ -6,7 +6,7 @@ Hover over the pill to see today's times. Left-click **Settings** in the upper r
 
 | Daily dashboard | Settings → Look |
 | --- | --- |
-| ![Cairo at night with Settings beside Mute 1 hr and all six prayer times below](daily-prayer-dashboard.png) | ![Six Settings tabs and the controls for surface, light mode and accent colour](settings-look-and-tabs.png) |
+| ![Cairo dashboard with Settings beside Mute 1 hr and all six prayer times below](daily-prayer-dashboard.png) | ![Six Settings tabs and the controls for surface, light mode and accent colour](settings-look-and-tabs.png) |
 
 ## Choose a layout
 
@@ -18,7 +18,7 @@ Open **Settings → App** and turn on **Classic panel**. Close Settings to see t
 
 ## Configure prayer times and reminders
 
-**Prayer** changes the timetable. **Adhan** controls when reminders arrive and how they sound. Use the mouse wheel or **Page Up** and **Page Down** on shorter screens.
+**Prayer** changes the timetable. **Adhan** controls when reminders arrive and how they sound. Use the mouse wheel or **Page Up** and **Page Down** on shorter screens or at high display scales.
 
 | Settings → Prayer | Settings → Adhan |
 | --- | --- |
@@ -40,6 +40,8 @@ Open **Settings → App** and turn on **Classic panel**. Close Settings to see t
 
 ## How these were captured
 
-The [Windows runner](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/52837640952) downloaded the [published portable ZIP](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.0/DynamicIsland-0.2.0-win64-portable.zip) built from [cef1e50](https://github.com/AdhamrEDA11/dynamic-island/commit/cef1e5016458d3e155486fef1ae39011c1cb5c38). It verified the ZIP's SHA-256 checksum and the app's product version before starting `DynamicIsland.exe`.
+The [Windows capture run](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53127567136) unpacked the [v0.2.1 portable package](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/DynamicIsland-0.2.1-win64-portable.zip) from the [verified Windows build](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53126920675). It checked the product version and matched the executable’s SHA-256 hash to the tested application.
 
-The [capture script](https://github.com/AdhamrEDA11/dynamic-island/blob/31b3688c25790453f7948e3613b4847f86c64de0/tools/screenshots/Capture-Release.ps1) used mouse and keyboard input to navigate the live app on a 1280 × 1024 desktop. The fresh profile used Cairo, the runner's clock, reduced motion and no automatic startup. The script checked that the Classic panel setting was saved before capturing the new layout. Each PNG shows the window against a plain background.
+The [capture script](https://github.com/AdhamrEDA11/dynamic-island/blob/013b0f03c2118fcfde64e1c527409b128054fbfc/tools/screenshots/Capture-Release.ps1) navigated the live window by mouse and keyboard on a 1280 × 1024 desktop. The profile used Cairo, the runner’s clock, reduced motion and no automatic startup. The script checked that the Classic panel setting was saved before capturing the layout.
+
+[Back to the project](../../../README.md) · [Download and install](../../../README.md#install) · [Keyboard shortcuts](../../../README.md#keyboard-shortcuts)

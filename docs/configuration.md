@@ -58,10 +58,10 @@ The island loads `%APPDATA%\DynamicIsland\config.json` at startup. Exit from the
 
 ## Window and appearance
 
-Window dimensions and offsets use device-independent pixels at 96 DPI. The dashboard starts at 318 units tall and grows to fit the optional fasting row and active media controls. An `expandedHeight` above the default sets a minimum. The minimum width is 384. The app scales oversized content to fit the monitor’s work area. Dragging saves the monitor device name, horizontal centre and top edge relative to that work area. **App → Reset position** restores automatic placement.
+Window dimensions and offsets use device-independent pixels at 96 DPI. The dashboard starts at 318 units tall and grows to fit the optional fasting row and active media controls. An `expandedHeight` above the default sets a minimum. The minimum width is 384. The island limits its window bitmap to 2 MiB, including the shadow. Long settings pages scroll, and oversized panels scale down to fit the bitmap and the monitor’s work area. These adjustments leave the saved dimensions unchanged. Dragging saves the monitor device name, horizontal centre and top edge relative to that work area. **App → Reset position** restores automatic placement.
 
 - `window.alwaysOnTop` keeps the widget above other windows.
-- `window.classicPanel` restores the previous media-first layout and colour strip. The three planning tools remain in **Settings → Prayer**. The fasting row appears only on the dashboard.
+- `window.classicPanel` shows media controls above prayer times and adds a colour strip. The three planning tools remain in **Settings → Prayer**. The fasting row appears only on the dashboard.
 - `window.reduceMotion` switches instantly between the pill and panel. The app also follows the Windows animation preference.
 - `window.globalShortcut` requests Ctrl + Alt + I to show and pin the widget from anywhere. If the combination is busy at startup, **Settings → App** reports the conflict. The saved preference survives so the app can try again at the next launch.
 - `startup.startWithWindows` controls the current user's Windows Run entry.

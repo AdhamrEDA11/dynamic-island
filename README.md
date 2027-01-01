@@ -4,10 +4,10 @@
 
 A native Windows 10 and 11 widget that keeps prayer times and adhan reminders beside the media controls for every app you have open. It stays above other windows as a pill and expands into a panel on hover.
 
-[![release](https://img.shields.io/github/v/release/AdhamrEDA11/dynamic-island?style=flat-square&label=release&color=0f9d8f)](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.0)
+[![release](https://img.shields.io/github/v/release/AdhamrEDA11/dynamic-island?style=flat-square&label=release&color=0f9d8f)](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.1)
 [![license](https://img.shields.io/github/license/AdhamrEDA11/dynamic-island?style=flat-square)](LICENSE)
 [![platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-1f6feb?style=flat-square)](#build-from-source)
-[![build](https://github.com/AdhamrEDA11/dynamic-island/actions/workflows/build.yml/badge.svg)](https://github.com/AdhamrEDA11/dynamic-island/actions/workflows/build.yml)
+[![build](https://github.com/AdhamrEDA11/dynamic-island/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/AdhamrEDA11/dynamic-island/actions/workflows/build.yml)
 [![downloads](https://img.shields.io/github/downloads/AdhamrEDA11/dynamic-island/total?style=flat-square)](https://github.com/AdhamrEDA11/dynamic-island/releases)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-00599c?style=flat-square)](CMakeLists.txt)
 
@@ -32,6 +32,7 @@ A native Windows 10 and 11 widget that keeps prayer times and adhan reminders be
 - [Everyday controls](#everyday-controls)
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Configuration](#configuration)
+- [Memory and idle CPU](#memory-and-idle-cpu)
 - [Build from source](#build-from-source)
 - [Tests and continuous integration](#tests-and-continuous-integration)
 - [Project structure](#project-structure)
@@ -54,15 +55,15 @@ A native Windows 10 and 11 widget that keeps prayer times and adhan reminders be
 
 ## Screenshots
 
-**Settings and Classic panel in v0.2.0**
+**Settings and Classic panel in v0.2.1**
 
-Hover over the island and left-click **Settings** at the top right of the [dashboard](docs/screenshots/v0.2.0/daily-prayer-dashboard.png). Select a tab or press **Tab** to switch pages. For the media-first layout, turn on **App → Classic panel** and close Settings.
+Hover over the island and left-click **Settings** at the top right of the [dashboard](docs/screenshots/v0.2.1/daily-prayer-dashboard.png). Select a tab or press **Tab** to switch pages. For the media-first layout, turn on **App → Classic panel** and close Settings.
 
 | Settings tabs | App → Classic panel | Classic panel |
 | --- | --- | --- |
-| [![Look selected with all six Settings tabs visible](docs/screenshots/v0.2.0/settings-look-and-tabs.png)](docs/screenshots/v0.2.0/settings-look-and-tabs.png) | [![App tab with Classic panel switched on](docs/screenshots/v0.2.0/settings-app-classic-panel-enabled.png)](docs/screenshots/v0.2.0/settings-app-classic-panel-enabled.png) | [![Classic layout with media above prayer times and Settings at the lower left](docs/screenshots/v0.2.0/classic-media-panel.png)](docs/screenshots/v0.2.0/classic-media-panel.png) |
+| [![Look selected with all six Settings tabs visible](docs/screenshots/v0.2.1/settings-look-and-tabs.png)](docs/screenshots/v0.2.1/settings-look-and-tabs.png) | [![App tab with Classic panel switched on](docs/screenshots/v0.2.1/settings-app-classic-panel-enabled.png)](docs/screenshots/v0.2.1/settings-app-classic-panel-enabled.png) | [![Classic layout with media above prayer times and Settings at the lower left](docs/screenshots/v0.2.1/classic-media-panel.png)](docs/screenshots/v0.2.1/classic-media-panel.png) |
 
-[Browse all 13 live Windows screenshots](docs/screenshots/v0.2.0/), including each Settings tab. The examples below and at the top of this page use the Windows renderer with sample data for a fixed day in Cairo.
+[Browse all 13 live Windows screenshots](docs/screenshots/v0.2.1/), including each Settings tab. The examples below and at the top of this page use the Windows renderer with sample data for a fixed day in Cairo.
 
 **Dashboard and skyline**
 
@@ -94,18 +95,18 @@ Hover over the island and left-click **Settings** at the top right of the [dashb
 
 ## Install
 
-Choose one of the [v0.2.0 Windows x64 packages](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.0). Both application packages include the four offline recordings and their credits.
+Choose one of the [v0.2.1 Windows x64 packages](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.1). The installer and portable ZIP include all four recordings and their credits. If the island is running, choose **Exit** from its tray menu first.
 
 | Download | Size | How to use it |
 | --- | ---: | --- |
-| [Installer](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.0/DynamicIsland-0.2.0-setup.exe) | 9.78 MB | Run the EXE to install for your account, with a Start menu shortcut and uninstaller. |
-| [Portable ZIP](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.0/DynamicIsland-0.2.0-win64-portable.zip) | 7.87 MB | Extract the entire archive and open `DynamicIsland.exe`. Keep the `demos` and `sounds` folders beside it. |
-| [Recordings only](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.0/DynamicIsland-0.2.0-adhan-demos.zip) | 7.29 MB | Extract the four MP3s and their license credits without installing the app. |
+| [Installer](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/DynamicIsland-0.2.1-setup.exe) | 9.78 MB | Run the EXE to install for your account, with a Start menu shortcut and uninstaller. |
+| [Portable ZIP](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/DynamicIsland-0.2.1-win64-portable.zip) | 7.88 MB | Extract the entire archive and open `DynamicIsland.exe`. Keep the `demos` and `sounds` folders beside it. |
+| [Recordings only](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/DynamicIsland-0.2.1-adhan-demos.zip) | 7.29 MB | Extract the four MP3s and their license credits without installing the app. |
 
-The binaries are unsigned, so Windows may show a SmartScreen warning. To verify a download, run the following command in PowerShell from your download folder and compare the result with the matching line in [SHA256SUMS.txt](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.0/SHA256SUMS.txt). For a ZIP, substitute its filename.
+The binaries are unsigned, so Windows may show a SmartScreen warning. To verify a download, run the following command in PowerShell from your download folder and compare the result with the matching line in [SHA256SUMS.txt](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.2.1/SHA256SUMS.txt). For a ZIP, substitute its filename.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.2.0-setup.exe
+Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.2.1-setup.exe
 ```
 
 ## First run
@@ -160,7 +161,7 @@ The four calls play offline. The mosque recordings include natural background so
 
 The island checks the individual prayer choice first, then the shared choice. If neither file is available, it looks in `sounds\` for an exact name like `fajr.mp3`, then a name containing the prayer like `adhan-fajr.wav`. A single supported file in that folder works for every prayer. The supported extensions are MP3, WAV, M4A, WMA, FLAC and AAC, subject to the codecs installed in Windows.
 
-The separate `demos\` folder keeps the recordings opt-in. A fresh install with no sound selected and an empty `sounds\` folder shows notifications silently. Existing installations keep their file choices and automatic matching.
+The separate `demos\` folder keeps the recordings opt-in. A fresh install with no sound selected and an empty `sounds\` folder shows notifications silently. Your choices are saved in your Windows profile.
 
 **Adhan** in Settings controls reminders, per-prayer lead times, audio, silent mode, volume and overnight quiet hours. Sunrise starts disabled. Keep the app running for reminders. On resume, the scheduler allows up to two minutes for a missed reminder. Windows toasts fall back to the tray when unavailable.
 
@@ -170,16 +171,16 @@ The separate `demos\` folder keeps the recordings opt-in. A fresh install with n
 | --- | --- |
 | **Pin** or click unused space | Keeps the panel open. Drag to move it. Position and monitor are saved in display-independent units. |
 | Tray icon | Shows or hides the island. Its menu includes Settings and Exit. |
-| Player name | Selects a session. **+N** cycles through extra sessions in the last slot. Track details and artwork come from Windows media sessions; transport and seeking depend on what each app supports. |
+| Player name | Selects a session. **+N** cycles through extra sessions in the last slot. Track details and artwork come from Windows media sessions. Transport and seeking depend on what each app supports. |
 | Colour circles | Open **Look** to change the palette, accent or light surface. |
 | **Settings → App** | Reduced motion, the classic panel, clearing the three recent cities and an optional global shortcut. Disabling animations in Windows also disables the expansion animation. |
 
-Two renders of the same panel, from the commit that added the Settings button to it:
+In the **Classic panel**, the colour strip is just below **Settings**. Choose a palette on the left, an accent on the right or use the switch for the light surface.
 
-| Earlier panel | Current panel |
+| Graphite | Light surface |
 | --- | --- |
-| [![Expanded panel with the NEXT PRAYER label and no Settings button](docs/screenshots/panel-before.png)](docs/screenshots/panel-before.png) | [![Expanded panel with the countdown line and a Settings button](docs/screenshots/panel-after.png)](docs/screenshots/panel-after.png) |
-| Next prayer, six times and media controls. | The same view with the countdown line and **Settings** in the panel. |
+| [![Graphite Classic panel with one player and a teal accent](docs/screenshots/panel-graphite.png)](docs/screenshots/panel-graphite.png) | [![Light Classic panel with two players and the surface switch on](docs/screenshots/panel-light.png)](docs/screenshots/panel-light.png) |
+| Open **Settings** at the lower left to adjust the palette. | Select a player by name to control its playback. |
 
 ## Keyboard shortcuts
 
@@ -212,15 +213,20 @@ Edits save immediately to [`%APPDATA%\DynamicIsland\config.json`](docs/configura
 
 ## Memory and idle CPU
 
-The island paints directly into one Windows bitmap, limited to 2 MiB including the shadow. During animation only the visible pixels are cleared. Long settings pages scroll at the requested scale, and very large panels can scale down to fit the bitmap or work area. Idle settings pages give back their drawing buffers.
+The island draws into a single bitmap of up to **2 MiB**, including the shadow. It clears only the visible part during animation and releases drawing buffers when Settings sits idle. At higher display scales you can scroll long settings pages. Large panels scale down when needed to fit the screen or bitmap.
 
-Opening the dashboard starts media discovery. The two-second timeline timer runs only while the selected player is playing a seekable track on the open panel. Windows still reports playback changes. The artwork cache holds up to three 96 × 96 thumbnails. Local audio decoding starts on demand.
+Media discovery starts when you open the panel. The island checks playback progress every two seconds only while a selected track is playing and supports seeking. Windows reports player changes. The artwork cache holds up to three 96 × 96 thumbnails within 128 KiB. Audio loads on demand.
 
-The target is **5 MiB of private working set** on a clean Windows desktop. This is a measurement goal. Display scaling, active players, audio drivers and shell dialogs can change the result. Total working set also counts shared Windows libraries.
+| [Windows x64 measurement](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53126920675) | Private working set |
+| --- | ---: |
+| Startup | 1.49 MiB |
+| After 65 seconds idle | 2.49 MiB |
+| Peak at 100% display scale | 3.64 MiB |
+| Peak across all tested scales | **4.57 MiB** |
 
-Pushes to `perf/**` run [a desktop comparison](tools/performance/Measure-Island.ps1) with the checksum-verified v0.2.0 portable build. Look for `PERF` in the Windows job log. Each build gets the same interactions, including all Settings tabs, the map, repeated expansion, hide and restore, a demo preview request and 65 seconds idle. The probe samples private resident memory every 20 ms and reports total residency, private commit and process CPU time separately. A runner without speakers tests the audio error path.
+The [desktop test](tools/performance/Measure-Island.ps1) sampled private memory about every 20 ms while opening the panel, visiting all six tabs, using the map and requesting an audio preview. It then simulated 125%, 150%, 175% and 200% scaling and returned to 100%. The runner had no audio output device.
 
-In the same process the candidate then receives simulated `WM_DPICHANGED` messages for 125%, 150%, 175%, 200% and a return to 100%. The probe checks the pill size, opens the panel, visits the tabs and the map, and checks that the pill collapses again. These are application scaling checks. Physical monitor changes still need a separate test. Use a disposable Windows profile for this script because it creates a configuration and moves the pointer.
+The **5 MiB** target applies to private resident memory. Total working set includes shared Windows libraries and measured 26.66 MiB at idle. Players, audio drivers and displays can change these readings.
 
 ## Build from source
 
@@ -250,7 +256,7 @@ To render sample PNGs with the same software renderer as the window, run `build\
 | --- | --- |
 | Catch2 unit tests | Suites under [tests](tests), from solar calculations and reminder rules to layout, hit testing, settings and the media session store. |
 | [GitHub Actions](.github/workflows/build.yml) | Runs on pushes to main and `perf/**`, pull requests and manual dispatch. Builds x64 Release, runs Catch2 including Windows decoding of every demo, exercises the desktop UI when an interactive desktop is available, renders previews and checks both packages. |
-| Package checks | Compare demo files and credits by hash after extraction and installation, then exercise uninstall. |
+| Package checks | Check the product version and match the packaged and installed executables, recordings and credits by SHA-256. Verify that installation and removal preserve personal audio. |
 
 See [release checks](RELEASE.md) for hardware and desktop testing.
 
@@ -264,16 +270,16 @@ See [release checks](RELEASE.md) for hardware and desktop testing.
 | [src/platform](src/platform) | Windows media events, Media Foundation and XAudio2 playback, tray, startup and displays |
 | [src/prayer](src/prayer) and [src/notify](src/notify) | Offline solar calculations, locations, Qibla, calendar, fasting intervals, reminder rules, sound selection and toasts |
 | [src/config](src/config) and [src/core](src/core) | JSON persistence and shared helpers |
-| [tests](tests) and [tools](tools) | Catch2 suites, renderer previews and coastline data tooling |
+| [tests](tests) and [tools](tools) | Catch2 suites, renderer previews, memory measurements and coastline data tools |
 | [assets/adhan](assets/adhan), [packaging](packaging) and [installer](installer) | Audio, attribution, portable files and Inno Setup |
 
 ## Releases
 
 | Version | Date | Notes |
 | --- | --- | --- |
-| [v0.2.0](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.0) | 30 December 2026 | Installer, portable ZIP, adhan demo pack and `SHA256SUMS.txt`. The only published release. |
+| [v0.2.1](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.2.1) | 1 January 2027 | Windows x64 installer, portable ZIP, adhan recordings and SHA-256 checksums. |
 
-Each release ships the same four assets: `DynamicIsland-<version>-setup.exe`, `DynamicIsland-<version>-win64-portable.zip`, `DynamicIsland-<version>-adhan-demos.zip` and `SHA256SUMS.txt`.
+See [Install](#install) for direct downloads and verification instructions. The [Windows gallery](docs/screenshots/v0.2.1/) shows all six Settings tabs.
 
 ## Credits and license
 
