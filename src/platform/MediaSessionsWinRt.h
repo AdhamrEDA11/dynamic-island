@@ -32,6 +32,8 @@ public:
 
     void Start() override;
     void Stop() override;
+    // Defer reads while the visible screen has no media controls.
+    void SetPanelVisible(bool visible);
     // Ask the worker to poll players that do not publish timeline events.
     void RequestPlaybackRefresh();
 

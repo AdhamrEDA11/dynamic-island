@@ -8,8 +8,6 @@
 namespace di::ui {
 namespace {
 
-using D2D1::Point2F;
-using D2D1::RectF;
 constexpr float pi = std::numbers::pi_v<float>;
 
 Color Ink(unsigned rgb, float alpha = 1) {
@@ -17,59 +15,47 @@ Color Ink(unsigned rgb, float alpha = 1) {
             float(rgb & 255) / 255, alpha};
 }
 
-D2D1_RECT_F Box(Rect r) { return RectF(r.left, r.top, r.right, r.bottom); }
-
 // Primitives share one solid brush and the renderer's immutable type formats.
 struct Canvas {
-    ID2D1RenderTarget* target;
-    ID2D1SolidColorBrush* brush;
+    Raster* target;
+    Brush* brush;
     float alpha;
+    TextPainter& labels;
 
     void Tint(Color c, float opacity = 1) const {
-        brush->SetColor(D2D1::ColorF(c.r, c.g, c.b, alpha * c.a * opacity));
+        brush->SetColor(Color(c.r, c.g, c.b, alpha * c.a * opacity));
     }
-    void Text(Rect r, const std::wstring& text, IDWriteTextFormat* font, Color c) const {
+    void Text(Rect r, const std::wstring& text, TextStyle font, Color c) const {
         Tint(c);
-        target->DrawTextW(text.c_str(), static_cast<UINT32>(text.size()), font, Box(r), brush,
-                          D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        labels.Draw(target, text, font, r, brush);
     }
     void Fill(Rect r, float radius, Color c, float opacity = 1) const {
         Tint(c, opacity);
-        target->FillRoundedRectangle(D2D1::RoundedRect(Box(r), radius, radius), brush);
+        target->FillRoundedRectangle(RoundBox{r, radius}, brush);
     }
     void Edge(Rect r, float radius, Color c, float opacity = 1) const {
         Tint(c, opacity);
-        target->DrawRoundedRectangle(D2D1::RoundedRect(Box(r), radius, radius), brush, 1);
+        target->DrawRoundedRectangle(RoundBox{r, radius}, brush, 1);
     }
     void Dot(float x, float y, float radius, Color c) const {
         Tint(c);
-        target->FillEllipse(D2D1::Ellipse(Point2F(x, y), radius, radius), brush);
+        target->FillEllipse(Oval(Point(x, y), radius, radius), brush);
     }
     void Ring(float x, float y, float radius, Color c, float width = 1.3f) const {
         Tint(c);
-        target->DrawEllipse(D2D1::Ellipse(Point2F(x, y), radius, radius), brush, width);
+        target->DrawEllipse(Oval(Point(x, y), radius, radius), brush, width);
     }
     void Line(float x1, float y1, float x2, float y2, Color c, float weight = 1.4f) const {
         Tint(c);
-        target->DrawLine(Point2F(x1, y1), Point2F(x2, y2), brush, weight);
+        target->DrawLine(Point(x1, y1), Point(x2, y2), brush, weight);
     }
     void Chevron(float x, float y, Color c, float dx = 3.5f) const {
         for (const float dy : {-4.0f, 4.0f}) Line(x - dx / 2, y + dy, x + dx / 2, y, c);
     }
     void Fade(Rect r, Color a, Color b, bool horizontal = false) const {
-        const D2D1_GRADIENT_STOP stops[] = {
-            {0, D2D1::ColorF(a.r, a.g, a.b, a.a * alpha)},
-            {1, D2D1::ColorF(b.r, b.g, b.b, b.a * alpha)}};
-        Com<ID2D1GradientStopCollection> collection;
-        Com<ID2D1LinearGradientBrush> gradient;
-        const auto vector = D2D1::LinearGradientBrushProperties(
-            Point2F(r.left, r.top), horizontal ? Point2F(r.right, r.top) : Point2F(r.left, r.bottom));
-        if (SUCCEEDED(target->CreateGradientStopCollection(stops, 2, collection.Put())) &&
-            SUCCEEDED(target->CreateLinearGradientBrush(vector, collection.Get(), gradient.Put()))) {
-            target->FillRectangle(Box(r), gradient.Get());
-        } else {
-            Fill(r, 0, a);
-        }
+        a.a *= alpha;
+        b.a *= alpha;
+        target->Gradient({r, 0}, a, b, horizontal);
     }
 };
 
@@ -90,7 +76,7 @@ void DrawSky(const Canvas& c, Rect sky, Sky phase) {
     const auto colors = Palette(phase);
     const bool night = phase == Sky::Night;
     const float right = sky.right, ground = sky.bottom;
-    c.target->PushAxisAlignedClip(Box(sky), D2D1_ANTIALIAS_MODE_ALIASED);
+    c.target->PushClip(sky);
     c.Fade(sky, Ink(colors.top), Ink(colors.horizon));
     // A few cloud streaks or stars. No continuously running animation.
     for (int i = 0; i < 32; ++i) {
@@ -161,7 +147,7 @@ void DrawSky(const Canvas& c, Rect sky, Sky phase) {
     }
     c.Fade({sky.left, sky.top, right - 94, ground}, Ink(0x071725, 0.98f), Ink(0x111a33, 0), true);
     c.Fade({sky.left, sky.top, right - 171, ground}, Ink(0x081729, 0.65f), Ink(0x081729, 0), true);
-    c.target->PopAxisAlignedClip();
+    c.target->PopClip();
 }
 
 void TimeIcon(const Canvas& c, float x, float y, int index, Color ink) {
@@ -179,8 +165,7 @@ void TimeIcon(const Canvas& c, float x, float y, int index, Color ink) {
     }
     const bool horizon = index == 1 || index == 4;
     const float cy = y + (horizon ? 3.0f : 0.0f);
-    if (horizon) c.target->PushAxisAlignedClip(RectF(x - 12, y - 11, x + 12, cy),
-                                                D2D1_ANTIALIAS_MODE_ALIASED);
+    if (horizon) c.target->PushClip(Rect(x - 12, y - 11, x + 12, cy));
     c.Ring(x, cy, 4.3f, ink);
     for (int i = 0; i < 8; ++i) {
         const float a = static_cast<float>(i) * pi * 0.25f;
@@ -188,7 +173,7 @@ void TimeIcon(const Canvas& c, float x, float y, int index, Color ink) {
         c.Line(x + 6.4f * dx, cy + 6.4f * dy, x + 8.4f * dx, cy + 8.4f * dy, ink);
     }
     if (horizon) {
-        c.target->PopAxisAlignedClip();
+        c.target->PopClip();
         c.Line(x - 9, cy, x + 9, cy, ink);
         if (index == 4) c.Line(x - 5, cy + 3, x + 5, cy + 3, ink);
     }
@@ -197,10 +182,10 @@ void TimeIcon(const Canvas& c, float x, float y, int index, Color ink) {
 
 }  // namespace
 
-void Renderer::DrawDashboard(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
+void Renderer::DrawDashboard(Raster* target, Brush* brush,
                              const Frame& frame) {
     if (frame.layout.expandedContent <= 0.01f) return;
-    const Canvas c{target, brush, frame.layout.expandedContent};
+    const Canvas c{target, brush, frame.layout.expandedContent, labels_};
     const auto& t = frame.theme;
     const auto& state = frame.daily;
     const auto h = HomePositions(frame.layout, frame.media, state.showFast);
@@ -217,13 +202,10 @@ void Renderer::DrawDashboard(ID2D1RenderTarget* target, ID2D1SolidColorBrush* br
     c.Ring(left + 5, cy - 2, 5.0f, white);
     c.Dot(left + 5, cy - 2, 1.4f, white);
     for (float dx : {-4.f, 4.f}) c.Line(left + 5 + dx, cy + 1, left + 5, cy + 7, white);
-    auto name = BuildRun(state.place, pillFormat_.Get(), DWRITE_READING_DIRECTION_LEFT_TO_RIGHT);
-    if (name.width > h.location.Width() - 48)
-        name = BuildTrimmedRun(state.place, pillFormat_.Get(), h.location.Width() - 48);
-    if (name.layout) {
-        c.Tint(white);
-        target->DrawTextLayout(Point2F(left + 20, cy - 28), name.layout.Get(), brush);
-        const float endX = left + 29 + name.width;
+    const float nameWidth = std::min(labels_.Width(state.place, pillFormat_), h.location.Width() - 48);
+    if (nameWidth > 0) {
+        c.Text({left + 20, cy - 14, left + 20 + nameWidth, cy + 14}, state.place, pillFormat_, white);
+        const float endX = left + 29 + nameWidth;
         c.Line(endX - 3, cy - 1, endX, cy + 2, white);
         c.Line(endX, cy + 2, endX + 3, cy - 1, white);
     }
@@ -232,7 +214,7 @@ void Renderer::DrawDashboard(ID2D1RenderTarget* target, ID2D1SolidColorBrush* br
     glass(h.quiet, Action::Quiet);
     if (state.calling || state.muted)
         c.Fill(h.quiet, 12, Ink(state.calling ? 0xa03237 : 0x845113), 0.9f);
-    c.Text(h.quiet, state.audio, actionFormat_.Get(), white);
+    c.Text(h.quiet, state.audio, actionFormat_, white);
     const float gear = h.settings.left + 17;
     c.Ring(gear, cy, 5, white, 1.5f);
     c.Dot(gear, cy, 1.6f, white);
@@ -241,17 +223,17 @@ void Renderer::DrawDashboard(ID2D1RenderTarget* target, ID2D1SolidColorBrush* br
         c.Line(gear + std::cos(a) * 5, cy + std::sin(a) * 5,
                gear + std::cos(a) * 7, cy + std::sin(a) * 7, white, 2);
     }
-    c.Text({gear + 13, top + 12, h.settings.right - 3, top + 44}, L"Settings", pillFormat_.Get(), white);
+    c.Text({gear + 13, top + 12, h.settings.right - 3, top + 44}, L"Settings", pillFormat_, white);
     const auto& prayer = *frame.prayer;
     c.Text({left, top + 48, left + 205, top + 68},
-           (prayer.tomorrow ? L"Tomorrow  ·  " : L"Next  ·  ") + prayer.nextName, pillFormat_.Get(),
+           (prayer.tomorrow ? L"Tomorrow  ·  " : L"Next  ·  ") + prayer.nextName, pillFormat_,
            Ink(0xf2f8ff));
-    c.Text({left - 2, top + 63, left + 177, top + 115}, prayer.nextTime, heroFormat_.Get(), white);
-    c.Text({left, top + 115, left + 190, top + 137}, prayer.remaining, pillFormat_.Get(), white);
+    c.Text({left - 2, top + 63, left + 177, top + 115}, prayer.nextTime, heroFormat_, white);
+    c.Text({left, top + 115, left + 190, top + 137}, prayer.remaining, pillFormat_, white);
 
-    c.Text(h.date.Offset(3, 0), state.date, pillFormat_.Get(), t.textPrimary);
+    c.Text(h.date.Offset(3, 0), state.date, pillFormat_, t.textPrimary);
     if (hot(Action::Week)) c.Fill(h.week, 9, t.accent, 0.12f);
-    c.Text(h.week.Offset(-4, 0), L"View week", actionFormat_.Get(), t.textPrimary);
+    c.Text(h.week.Offset(-4, 0), L"View week", actionFormat_, t.textPrimary);
     c.Chevron(h.week.right - 12, h.week.CenterY(), t.textSecondary);
 
     for (std::size_t i = 0; i < h.times.size() && i < prayer.rows.size(); ++i) {
@@ -263,9 +245,9 @@ void Renderer::DrawDashboard(ID2D1RenderTarget* target, ID2D1SolidColorBrush* br
             c.Edge(r.Inset(0.5f), 11, t.accent, over ? 0.88f : 0.53f);
         }
         TimeIcon(c, r.CenterX(), r.top + 15, static_cast<int>(i), item.isNext ? t.accent : t.textSecondary);
-        c.Text({r.left, r.top + 25, r.right, r.top + 41}, item.name, smallCenter_.Get(),
+        c.Text({r.left, r.top + 25, r.right, r.top + 41}, item.name, smallCenter_,
                item.isNext ? t.textPrimary : t.textSecondary);
-        c.Text({r.left, r.top + 40, r.right, r.bottom - 4}, item.time, actionFormat_.Get(),
+        c.Text({r.left, r.top + 40, r.right, r.bottom - 4}, item.time, actionFormat_,
                item.isPast ? t.textSecondary : t.textPrimary);
     }
     if (state.showFast && state.fast) {
@@ -274,23 +256,23 @@ void Renderer::DrawDashboard(ID2D1RenderTarget* target, ID2D1SolidColorBrush* br
         const float cyText = area.top + 16;
         c.Text({area.left, cyText - 10, area.left + 99, cyText + 10},
                (span.daylight ? L"Fajr  " : L"Maghrib  ") + prayer::FormatTime(span.start),
-               chipFormat_.Get(), t.textSecondary);
+               chipFormat_, t.textSecondary);
         c.Text({area.left + 90, cyText - 11, area.right - 90, cyText + 11},
-               FastingText(span), actionFormat_.Get(), t.textPrimary);
+               FastingText(span), actionFormat_, t.textPrimary);
         c.Text({area.right - 99, cyText - 7, area.right, cyText + 10},
                (span.daylight ? L"Maghrib  " : L"Fajr  ") + prayer::FormatTime(span.end),
-               captionRightFormat_.Get(), t.textSecondary);
+               captionRightFormat_, t.textSecondary);
         const float tip = area.left + area.Width() * span.progress;
         c.Fill({area.left, cyText + 13, area.right, cyText + 17}, 2, t.track);
         c.Fill({area.left, cyText + 13, tip, cyText + 17}, 2, t.accent);
         c.Dot(tip, cyText + 15, 3.5f, t.accent);
     } else if (state.showFast) {
-        c.Text(h.fasting, L"Fasting times unavailable for this location", actionFormat_.Get(),
+        c.Text(h.fasting, L"Fasting times unavailable for this location", actionFormat_,
                t.textSecondary);
     }
     const auto button = [&](Rect r, Action a, const wchar_t* text, bool active = false) {
         c.Fill(r, 11, active || hot(a) ? t.accent : t.controlFill, active ? 0.25f : hot(a) ? 0.18f : 0.86f);
-        c.Text(r.Offset(10, 0), text, actionFormat_.Get(), t.textPrimary);
+        c.Text(r.Offset(10, 0), text, actionFormat_, t.textPrimary);
     };
     button(h.demos, Action::Demos, L"Adhan demos");
     button(h.pin, Action::Pin, state.pinned ? L"Pinned" : L"Pin", state.pinned);
@@ -320,21 +302,21 @@ void Renderer::DrawDashboard(ID2D1RenderTarget* target, ID2D1SolidColorBrush* br
     }
 }
 
-void Renderer::DrawTool(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, const Frame& frame) {
+void Renderer::DrawTool(Raster* target, Brush* brush, const Frame& frame) {
     const auto& view = *frame.tool;
     const auto& t = frame.theme;
-    const Canvas c{target, brush, 1};
+    const Canvas c{target, brush, 1, labels_};
     const Rect r = frame.layout.shape;
     const auto g = ToolPositions(r, view.page);
     const auto button = [&](Rect rect, const std::wstring& text, bool strong = false) {
         c.Fill(rect, 10, strong ? t.accent : t.controlFill, strong ? 0.2f : 1);
         if (strong) c.Edge(rect.Inset(0.5f), 10, t.accent, 0.48f);
-        c.Text(rect, text, actionFormat_.Get(), t.textPrimary);
+        c.Text(rect, text, actionFormat_, t.textPrimary);
     };
     button(g.back, L"Back");
     const auto title = [&](const std::wstring& heading, const std::wstring& subheading) {
-        c.Text(g.title.Offset(0, 6), heading, titleFormat_.Get(), t.textPrimary);
-        c.Text(g.subheading, view.status.empty() ? subheading : view.status, subtitleFormat_.Get(),
+        c.Text(g.title.Offset(0, 6), heading, titleFormat_, t.textPrimary);
+        c.Text(g.subheading, view.status.empty() ? subheading : view.status, subtitleFormat_,
                view.status.empty() ? t.textSecondary : t.textPrimary);
     };
     if (view.page == Tool::Shortcuts) {
@@ -357,10 +339,10 @@ void Renderer::DrawTool(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, 
         for (const auto& entry : rows) {
             const auto left = r.left + 18, right = r.right - 18;
             const auto cy = y + step / 2;
-            c.Text({left, y, right - 129, y + step}, entry.what, pillFormat_.Get(), t.textPrimary);
+            c.Text({left, y, right - 129, y + step}, entry.what, pillFormat_, t.textPrimary);
             const Rect key{right - 122, cy - 10, right, cy + 10};
             c.Fill(key, 6, t.accent, 0.14f);
-            c.Text(key, entry.keys, actionFormat_.Get(), t.textPrimary);
+            c.Text(key, entry.keys, actionFormat_, t.textPrimary);
             y += step;
         }
         return;
@@ -385,11 +367,11 @@ void Renderer::DrawTool(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, 
         c.Line(x + 4, y + 3, x + 8, y + 7, t.textSecondary);
         c.Text({x + 17, g.search.top, g.clear.left, g.search.bottom},
                view.query.empty() ? L"Type a city or country" : view.query,
-               pillFormat_.Get(), view.query.empty() ? t.textSecondary : t.textPrimary);
-        if (!view.query.empty()) c.Text(g.clear, L"×", actionFormat_.Get(), t.textSecondary);
+               pillFormat_, view.query.empty() ? t.textSecondary : t.textPrimary);
+        if (!view.query.empty()) c.Text(g.clear, L"×", actionFormat_, t.textSecondary);
         const int count = static_cast<int>(view.cities.size());
         if (count == 0) {
-            c.Text(g.list, L"No match. Try another name or use the map.", actionFormat_.Get(), t.textSecondary);
+            c.Text(g.list, L"No match. Try another name or use the map.", actionFormat_, t.textSecondary);
         }
         const auto* currentCity = prayer::CityAt(view.place);
         for (int i = 0; i < g.count && view.scroll + i < count; ++i) {
@@ -398,14 +380,14 @@ void Renderer::DrawTool(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, 
             if (view.scroll + i == view.selected) c.Fill(row, 10, t.accent, 0.17f);
             if (city == currentCity) c.Dot(row.left + 9, row.CenterY(), 2.6f, t.accent);
             c.Text({row.left + 17, row.top, row.CenterX(), row.bottom}, city->Name(),
-                   pillFormat_.Get(), t.textPrimary);
+                   pillFormat_, t.textPrimary);
             c.Text({row.CenterX(), row.CenterY() - 8, row.right - 28, row.bottom},
-                   city->country, captionRightFormat_.Get(), t.textSecondary);
+                   city->country, captionRightFormat_, t.textSecondary);
             c.Chevron(row.right - 13, row.CenterY(), t.textSecondary);
         }
         arrows(true);
         c.Text(g.centre, std::to_wstring(count == 0 ? 0 : view.selected + 1) + L" / " +
-               std::to_wstring(count), smallCenter_.Get(), t.textSecondary);
+               std::to_wstring(count), smallCenter_, t.textSecondary);
         button(g.primary, L"Pick on map", true);
         return;
     }
@@ -422,18 +404,18 @@ void Renderer::DrawTool(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, 
         const Rect header{g.list.left, g.centre.bottom + 3, g.list.right, g.list.top};
         for (int i = 0; i < 6; ++i)
             c.Text(column(header, i), prayer::Name(static_cast<prayer::Prayer>(i)),
-                   smallCenter_.Get(), t.textSecondary);
+                   smallCenter_, t.textSecondary);
         for (int i = 0; i < 7; ++i) {
             const Rect row = g.Row(i);
             const bool today = view.weekOffset == 0 && i == 0;
             if (today || i % 2 == 0) c.Fill(row.Inset(1), 9, today ? t.accent : t.controlFill, today ? 0.16f : 0.48f);
             c.Text({row.left + 2, row.top, start, row.bottom},
                    prayer::DateLabel(view.week.first + std::chrono::days{i}, true),
-                   actionFormat_.Get(), t.textPrimary);
+                   actionFormat_, t.textPrimary);
             for (int j = 0; j < 6; ++j) {
                 const double time = prayer::TimeOf(view.week.days[static_cast<std::size_t>(i)],
                                                    static_cast<prayer::Prayer>(j));
-                c.Text(column(row, j), prayer::FormatTime(time), today ? actionFormat_.Get() : smallCenter_.Get(),
+                c.Text(column(row, j), prayer::FormatTime(time), today ? actionFormat_ : smallCenter_,
                        t.textPrimary);
             }
         }
@@ -459,7 +441,7 @@ void Renderer::DrawTool(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, 
         if (i % 18 == 0) {
             const float cx = x + dx * (radius - 22), cy = y + dy * (radius - 22);
             c.Text({cx - 10, cy - 10, cx + 10, cy + 10}, std::wstring(1, L"NESW"[i / 18]),
-                   smallCenter_.Get(), i == 0 ? t.accent : t.textSecondary);
+                   smallCenter_, i == 0 ? t.accent : t.textSecondary);
         }
     }
     if (direction.degrees) {
@@ -478,9 +460,9 @@ void Renderer::DrawTool(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush, 
     const auto degrees = direction.degrees ? std::to_wstring(std::lround(*direction.degrees) % 360) +
         L"° from true north" : std::wstring(L"Bearing unavailable");
     c.Text({r.left, below + 4, r.right, below + 30}, degrees + L"   ·   " +
-           std::to_wstring(std::lround(direction.kilometres)) + L" km to Kaaba", actionFormat_.Get(), t.textPrimary);
+           std::to_wstring(std::lround(direction.kilometres)) + L" km to Kaaba", actionFormat_, t.textPrimary);
     c.Text({r.left, below + 28, r.right, below + 48}, L"Align N with true north. This guide is static.",
-           smallCenter_.Get(), t.textSecondary);
+           smallCenter_, t.textSecondary);
     button(g.secondary, L"View week");
     button(g.primary, L"Change location", true);
 }

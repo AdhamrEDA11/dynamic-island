@@ -77,9 +77,9 @@ public:
     // Unsupported rather than pretending.
     virtual CommandResult Seek(const std::string& sessionId, double positionSeconds) = 0;
 
-    // Fetches the artwork bytes for a session's current artwork key. Returns
-    // false when the app publishes no artwork or the read fails; `bytes` is left
-    // untouched on failure.
+    // Fetches a thumbnail for the current artwork key. The Windows source
+    // returns 96 x 96 premultiplied BGRA pixels. If a read is still pending
+    // or unavailable, leave `bytes` untouched and return false.
     virtual bool FetchArtwork(const std::string& sessionId, const std::string& key,
                               std::vector<std::uint8_t>* bytes) = 0;
 

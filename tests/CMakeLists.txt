@@ -10,6 +10,7 @@ add_executable(dynamic_island_tests
     PanelTests.cpp
     PrayerTests.cpp
     ReminderTests.cpp
+    ResourceTests.cpp
     ScheduleTests.cpp
     SettingsModelTests.cpp
     SettingsViewTests.cpp

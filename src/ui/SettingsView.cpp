@@ -1,6 +1,7 @@
 #include "ui/SettingsView.h"
 
 #include "notify/DemoSounds.h"
+#include "ui/Layout.h"
 
 #include <algorithm>
 #include <cmath>
@@ -26,6 +27,17 @@ float SettingsHeightFor(const SettingsModel& model) {
         height += RowHeightFor(model.Rows()[static_cast<std::size_t>(index)]);
     }
     return height;
+}
+
+float SettingsViewportHeight(float desired, float minimum, float padding,
+                             unsigned dpi, int workHeight) {
+    const float scale = static_cast<float>(dpi ? dpi : 96) / 96.0f;
+    const float available = static_cast<float>(workHeight) / scale - 12.0f;
+    const int pixelWidth = std::max(1, static_cast<int>(
+        std::lround((settings::kWidth + 2 * padding) * scale)));
+    const int pixelHeight = kSurfacePixels / pixelWidth;
+    const float budget = std::floor(static_cast<float>(pixelHeight) / scale - 2 * padding);
+    return std::min(desired, std::max(minimum, std::min(available, budget)));
 }
 
 SettingsLayout ComputeSettingsLayout(const SettingsModel& model, Rect window, float scroll) {

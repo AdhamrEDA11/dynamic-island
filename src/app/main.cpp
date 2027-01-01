@@ -67,7 +67,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previousInstance, PWSTR comman
         di::Log::Warning("per-monitor DPI awareness is unavailable; the widget may look scaled");
     }
 
-    // Direct2D, DirectWrite and the Windows Imaging Component all live on COM.
+    // Windows Imaging Component and Windows shell services use COM.
     // Apartment threading is enough for a single-window widget and keeps every
     // call on the thread that owns the window.
     const HRESULT comResult = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);

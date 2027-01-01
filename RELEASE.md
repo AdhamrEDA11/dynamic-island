@@ -6,7 +6,14 @@ The [Windows workflow](.github/workflows/build.yml) builds x64 Release, runs Cat
 
 - The decoder test reads each bundled MP3 through Windows Media Foundation to the end of the stream and checks for non-silent PCM samples and a duration within one second of the catalog.
 - The desktop test drags the island, checks the tray icon, mutes and unmutes, navigates the week, selects a city from Qibla, clicks Settings, switches tabs, saves changes, assigns a demo, restores automatic audio and uses the map. It verifies that leaving the map restores the search and that selecting a city updates Qibla. It also checks F1, the fasting toggle, the Sunrise tile and media polling when hiding and restoring a pinned island. Exit code 8 indicates an unavailable interactive desktop. Check the log for this skip.
-- CI compares all files in `assets/adhan` against the extracted ZIP and installed copy by hash. It also checks the Start menu shortcut and uninstall behavior.
+- CI checks the portable executable’s product version against `CMakeLists.txt`. Both packaged executables must match the tested binary by SHA-256. The same check covers all recordings and credits in `assets/adhan`. CI verifies the Start menu shortcut, removes the installed app and checks that personal recordings survive both steps.
+- Pushes to `perf/**` run the [memory and CPU probe](tools/performance/Measure-Island.ps1). Look for `PERF` in the Windows job log. The probe samples private working set across the dashboard, Settings, the map, an audio preview request, 65 seconds of idle time and simulated display scales up to 200%. Use a fresh disposable Windows profile for a local run because the script writes settings and moves the pointer.
+
+## Package and documentation
+
+- [ ] Check the product version, release tag, package names and [download table](README.md#install) together.
+- [ ] Use the installer, portable ZIP and recordings archive from one successful Windows run. Check all three against `SHA256SUMS.txt` after downloading them from GitHub.
+- [ ] Verify the [gallery](README.md#screenshots), configuration links and release notes against the packaged app.
 
 ## Before tagging a release
 

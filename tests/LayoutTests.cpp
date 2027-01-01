@@ -1,5 +1,7 @@
 #include <catch2/catch.hpp>
 
+#include <cmath>
+
 #include "config/Settings.h"
 #include "ui/Layout.h"
 
@@ -14,6 +16,35 @@ TEST_CASE("large dashboards fit very short or narrow work areas at high DPI", "[
     CHECK(di::ui::FitDpi(192, 404, 488, 1366, 720) == 141);
     CHECK(di::ui::FitDpi(192, 384, 310, 640, 900) == 160);
     CHECK(di::ui::FitDpi(144, 224, 40, 640, 320) == 144);
+}
+
+TEST_CASE("scaled frames fit one two-MiB bitmap including the shadow", "[layout][memory]") {
+    using namespace di::ui;
+    CHECK(FitWindowDpi(192, 268, 84, 22, 3840, 2160) == 192);
+    CHECK(FitWindowDpi(168, 448, 362, 22, 3840, 2160) == 168);
+    CHECK(FitWindowDpi(144, 448, 362, 22, 404, 318) == 96);
+    auto metrics = DefaultMetrics();
+    for (const float height : {318.f, 488.f, 1600.f}) {
+        metrics.expandedHeight = height;
+        if (height == 1600.f) metrics.expandedWidth = 2048;
+        for (unsigned requested : {96u, 120u, 144u, 168u, 192u, 240u, 384u}) {
+            for (int tick = 0; tick <= 20; ++tick) {
+                const float progress = static_cast<float>(tick) / 20;
+                const auto w = WindowDipWidth(metrics, progress);
+                const auto h = WindowDipHeight(metrics, progress);
+                const auto dpi = FitWindowDpi(requested, w, h, metrics.shadowPadding, 7680, 4320);
+                const auto pixels = [w, h](unsigned d) {
+                    const float scale = static_cast<float>(d) / 96;
+                    return std::lround(w * scale) * std::lround(h * scale);
+                };
+                CAPTURE(requested, w, h, dpi);
+                CHECK(dpi > 0);
+                CHECK(dpi <= requested);
+                CHECK(pixels(dpi) <= kSurfacePixels);
+                if (dpi < requested) CHECK(pixels(dpi + 1) > kSurfacePixels);
+            }
+        }
+    }
 }
 
 TEST_CASE("the collapsed island is the pill from the reference design", "[layout]") {

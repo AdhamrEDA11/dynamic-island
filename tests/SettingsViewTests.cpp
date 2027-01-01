@@ -1,8 +1,10 @@
 #include <catch2/catch.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 #include "ui/SettingsView.h"
+#include "ui/Layout.h"
 
 using di::config::Defaults;
 using di::ui::ComputeSettingsLayout;
@@ -78,6 +80,36 @@ TEST_CASE("each page is as tall as its own rows, and never scrolls", "[settings-
         CHECK(layout.rows.back().bottom <= layout.viewport.bottom + 0.01f);
         CHECK(layout.viewport.bottom <= window.bottom - settings::kPadding + 0.01f);
     }
+}
+
+TEST_CASE("scaled settings keep their last control reachable within the bitmap budget",
+          "[settings-view][memory]") {
+    SettingsModel model = MakeModel();
+    constexpr float padding = 22;
+    for (unsigned dpi : {96u, 120u, 144u, 168u, 192u}) {
+        for (int index = 0; index < di::ui::kTabCount; ++index) {
+            CAPTURE(dpi, index);
+            model.SetTab(static_cast<Tab>(index));
+            const float full = di::ui::SettingsHeightFor(model);
+            const auto h = di::ui::SettingsViewportHeight(full, 200, padding, dpi, 2160);
+            REQUIRE(h >= 200);
+            CHECK(h <= full);
+            if (dpi == 96) CHECK(h == full);
+            const float scale = static_cast<float>(dpi) / 96;
+            CHECK(std::lround((settings::kWidth + 2 * padding) * scale) *
+                  std::lround((h + 2 * padding) * scale) <= di::ui::kSurfacePixels);
+            const Rect bounds{0, 0, settings::kWidth, h};
+            auto layout = ComputeSettingsLayout(model, bounds, 0);
+            REQUIRE_FALSE(layout.rows.empty());
+            const auto offset = di::ui::RevealRow(0, layout, layout.rowIndices.back());
+            layout = ComputeSettingsLayout(model, bounds, offset);
+            CHECK(layout.rows.back().bottom <= layout.viewport.bottom + 0.001f);
+            CHECK(layout.rows.back().top >= layout.viewport.top - 0.001f);
+            CHECK(layout.showScrollbar == (h < full));
+        }
+    }
+    CHECK(di::ui::SettingsViewportHeight(774, 200, padding, 96, 370) == 358);
+    CHECK(di::ui::SettingsViewportHeight(414, 310, padding, 192, 400) == 310);
 }
 
 TEST_CASE("the rows stack without gaps and stay on the grid", "[settings-view]") {

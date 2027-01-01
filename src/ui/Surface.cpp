@@ -1,27 +1,13 @@
 #include "ui/Surface.h"
 
-#include <cstring>
+#include <limits>
 
 namespace di::ui {
 
 LayeredSurface::~LayeredSurface() { Release(); }
 
-bool LayeredSurface::Initialize(ID2D1Factory* factory, IWICImagingFactory* imaging) {
-    Release();
-
-    if (factory == nullptr || imaging == nullptr) {
-        return false;
-    }
-
-    factory_ = factory;
-    imaging_ = imaging;
-    return true;
-}
-
-void LayeredSurface::ReleaseSurface() {
-    target_.Reset();
-    bitmap_.Reset();
-
+void LayeredSurface::Release() {
+    target_.reset();
     if (memoryDC_ != nullptr) {
         DeleteDC(memoryDC_);
         memoryDC_ = nullptr;
@@ -38,41 +24,12 @@ void LayeredSurface::ReleaseSurface() {
 }
 
 bool LayeredSurface::ReadPixel(int x, int y, unsigned long* argb) const {
-    if (bitmap_.Get() == nullptr || argb == nullptr || x < 0 || y < 0 || x >= width_ || y >= height_) {
-        return false;
-    }
-
-    WICRect area{x, y, 1, 1};
-    Com<IWICBitmapLock> lock;
-    if (FAILED(bitmap_->Lock(&area, WICBitmapLockRead, lock.Put()))) {
-        return false;
-    }
-
-    UINT size = 0;
-    BYTE* data = nullptr;
-    if (FAILED(lock->GetDataPointer(&size, &data)) || data == nullptr || size < 4) {
-        return false;
-    }
-
-    // WIC gives BGRA in memory; report it as ARGB.
-    const auto blue = static_cast<unsigned long>(data[0]);
-    const auto green = static_cast<unsigned long>(data[1]);
-    const auto red = static_cast<unsigned long>(data[2]);
-    const auto alpha = static_cast<unsigned long>(data[3]);
-    *argb = (alpha << 24) | (red << 16) | (green << 8) | blue;
+    if (!dibBits_ || !argb || x < 0 || y < 0 || x >= width_ || y >= height_) return false;
+    *argb = static_cast<const std::uint32_t*>(dibBits_)[y * width_ + x];
     return true;
 }
 
-void LayeredSurface::Release() {
-    ReleaseSurface();
-    imaging_ = nullptr;
-    factory_ = nullptr;
-}
-
 bool LayeredSurface::Resize(int pixelWidth, int pixelHeight, unsigned int dpi) {
-    if (imaging_ == nullptr || factory_ == nullptr) {
-        return false;
-    }
     if (pixelWidth < 1 || pixelHeight < 1) {
         return false;
     }
@@ -80,48 +37,31 @@ bool LayeredSurface::Resize(int pixelWidth, int pixelHeight, unsigned int dpi) {
         dpi = 96;
     }
 
-    if (target_ && pixelWidth == width_ && pixelHeight == height_ && dpi == dpi_) {
+    if (dibBits_ && pixelWidth == width_ && pixelHeight == height_ && dpi == dpi_) {
         return true;
     }
 
-    ReleaseSurface();
-
-    if (FAILED(imaging_->CreateBitmap(static_cast<UINT>(pixelWidth), static_cast<UINT>(pixelHeight),
-                                      GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad,
-                                      bitmap_.Put()))) {
-        return false;
-    }
-
-    const D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties(
-        D2D1_RENDER_TARGET_TYPE_DEFAULT,
-        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
-        static_cast<float>(dpi), static_cast<float>(dpi));
-
-    if (FAILED(factory_->CreateWicBitmapRenderTarget(bitmap_.Get(), properties, target_.Put()))) {
-        ReleaseSurface();
-        return false;
-    }
-
+    const auto bytes = static_cast<unsigned long long>(pixelWidth) * pixelHeight * 4u;
+    if (bytes > std::numeric_limits<DWORD>::max()) return false;
+    Release();
     BITMAPINFO info{};
     info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     info.bmiHeader.biWidth = pixelWidth;
-    info.bmiHeader.biHeight = -pixelHeight;  // top-down, matching Direct2D's row order
+    info.bmiHeader.biHeight = -pixelHeight;
     info.bmiHeader.biPlanes = 1;
     info.bmiHeader.biBitCount = 32;
     info.bmiHeader.biCompression = BI_RGB;
 
     dib_ = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &dibBits_, nullptr, 0);
-    if (dib_ == nullptr || dibBits_ == nullptr) {
-        ReleaseSurface();
+    if (!dib_ || !dibBits_) {
+        Release();
         return false;
     }
-
     memoryDC_ = CreateCompatibleDC(nullptr);
-    if (memoryDC_ == nullptr) {
-        ReleaseSurface();
+    if (!memoryDC_ || !SelectObject(memoryDC_, dib_)) {
+        Release();
         return false;
     }
-    SelectObject(memoryDC_, dib_);
 
     width_ = pixelWidth;
     height_ = pixelHeight;
@@ -129,37 +69,20 @@ bool LayeredSurface::Resize(int pixelWidth, int pixelHeight, unsigned int dpi) {
     return true;
 }
 
+Raster* LayeredSurface::Target(int visibleWidth, int visibleHeight) {
+    if (!dibBits_ || visibleWidth < 1 || visibleHeight < 1 ||
+        visibleWidth > width_ || visibleHeight > height_) {
+        target_.reset();
+        return nullptr;
+    }
+    return &target_.emplace(static_cast<std::uint32_t*>(dibBits_), visibleWidth,
+                            visibleHeight, width_, static_cast<float>(dpi_) / 96);
+}
+
 bool LayeredSurface::Present(void* window, int x, int y) {
-    if (window == nullptr || !bitmap_ || memoryDC_ == nullptr || dibBits_ == nullptr) {
+    if (!window || !target_ || !memoryDC_ || !dibBits_) {
         return false;
     }
-
-    // Copy the rendered pixels out of the WIC bitmap. Direct2D has finished
-    // drawing by the time this runs, so the bitmap can be read.
-    WICRect area{0, 0, width_, height_};
-    Com<IWICBitmapLock> lock;
-    if (FAILED(bitmap_->Lock(&area, WICBitmapLockRead, lock.Put()))) {
-        return false;
-    }
-
-    UINT bufferSize = 0;
-    BYTE* pixels = nullptr;
-    UINT stride = 0;
-    if (FAILED(lock->GetDataPointer(&bufferSize, &pixels)) || FAILED(lock->GetStride(&stride))) {
-        return false;
-    }
-
-    const size_t rowBytes = static_cast<size_t>(width_) * 4u;
-    auto* destination = static_cast<BYTE*>(dibBits_);
-    if (stride == rowBytes) {
-        std::memcpy(destination, pixels, rowBytes * static_cast<size_t>(height_));
-    } else {
-        for (int row = 0; row < height_; ++row) {
-            std::memcpy(destination + static_cast<size_t>(row) * rowBytes,
-                        pixels + static_cast<size_t>(row) * stride, rowBytes);
-        }
-    }
-    lock.Reset();
 
     HDC screen = GetDC(nullptr);
     if (screen == nullptr) {
@@ -174,7 +97,7 @@ bool LayeredSurface::Present(void* window, int x, int y) {
 
     POINT destinationPoint{x, y};
     POINT sourcePoint{0, 0};
-    SIZE size{width_, height_};
+    SIZE size{target_->Width(), target_->Height()};
 
     const BOOL presented =
         UpdateLayeredWindow(static_cast<HWND>(window), screen, &destinationPoint, &size, memoryDC_,

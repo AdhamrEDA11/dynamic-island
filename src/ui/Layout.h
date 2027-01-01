@@ -5,6 +5,10 @@
 
 namespace di::ui {
 
+// A 32-bit layered window uses four bytes per pixel. Leave room within the
+// private working set for text, media, maps and the rest of the application.
+inline constexpr int kSurfacePixels = 512 * 1024;
+
 // Every measurement the island draws with, in DIPs (96-DPI logical units).
 //
 // The sizes are authored once at 96 DPI and scaled by the monitor's DPI, so the
@@ -44,6 +48,10 @@ float WindowDipHeight(const Metrics& metrics, float progress);
 // Keep controls reachable on small, highly scaled displays. The transparent
 // shadow can extend outside the work area. Placement stays in monitor DIPs.
 unsigned FitDpi(unsigned dpi, float width, float height, int workWidth, int workHeight);
+
+// Apply the monitor and bitmap limits together. The bitmap includes the halo.
+unsigned FitWindowDpi(unsigned dpi, float width, float height, float padding,
+                      int workWidth, int workHeight);
 
 // Where the island sits inside a monitor's work area, in DIPs.
 struct Placement {

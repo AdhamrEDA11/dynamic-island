@@ -8,19 +8,16 @@
 
 namespace di::media {
 
-// Holds the artwork bytes the sessions published, keyed by artwork key.
-//
-// Artwork arrives as an encoded stream (PNG or JPEG, usually a few kilobytes but
-// occasionally a full-size cover) and every app that publishes it will publish it
-// again for every track. Two things matter: never fetch the same picture twice
-// while it is on screen, and never let a week of music leave a cache behind.
+// Holds small premultiplied BGRA thumbnails keyed by track. The Windows
+// source crops and scales the selected cover before passing it to the UI.
 //
 // Lives on the UI thread: the controller fills it and the renderer reads it, both
 // from the thread that owns the window.
 class ArtworkCache {
 public:
-    static constexpr std::size_t kMaxEntries = 12;
-    static constexpr std::size_t kMaxBytes = 8u * 1024u * 1024u;
+    static constexpr unsigned kThumbnailEdge = 96;
+    static constexpr std::size_t kMaxEntries = 3;
+    static constexpr std::size_t kMaxBytes = 128u * 1024u;
 
     // Stores the bytes for `key`, refreshing its recency. Empty bytes and
     // anything larger than the whole budget are ignored: there is nothing useful

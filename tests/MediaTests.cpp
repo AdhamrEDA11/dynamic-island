@@ -76,6 +76,32 @@ TEST_CASE("a session that appears is the one the panel shows", "[media]") {
     CHECK(controller.Selected()->IsPlaying());
 }
 
+TEST_CASE("polling follows the selected moving timeline only", "[media][memory]") {
+    FakeMediaSource source;
+    MediaController controller(source);
+    CHECK_FALSE(controller.NeedsTimelinePoll());
+    auto song = WithTimeline(MakeSession("song", L"Player", L"Song"), 5, 100);
+    const auto live = MakeSession("live", L"Browser", L"Radio");
+    source.SetSessions({song, live});
+    controller.Refresh();
+    REQUIRE(controller.SelectSession("live"));
+    CHECK_FALSE(controller.NeedsTimelinePoll());
+    REQUIRE(controller.SelectSession("song"));
+    CHECK(controller.NeedsTimelinePoll());
+    for (auto state : {PlaybackState::Paused, PlaybackState::Stopped, PlaybackState::Playing}) {
+        song.state = state;
+        source.UpdateSession(song);
+        controller.Refresh();
+        REQUIRE(controller.Selected());
+        CHECK(controller.Selected()->id == "song");
+        CHECK(controller.NeedsTimelinePoll() == (state == PlaybackState::Playing));
+    }
+    song.timeline.positionEnabled = false;
+    source.UpdateSession(song);
+    controller.Refresh();
+    CHECK_FALSE(controller.NeedsTimelinePoll());
+}
+
 TEST_CASE("a track change updates the metadata and keeps the session order", "[media]") {
     FakeMediaSource source;
     MediaController controller(source);

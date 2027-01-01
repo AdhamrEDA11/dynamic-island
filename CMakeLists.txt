@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 project(DynamicIsland
-    VERSION 0.2.0
+    VERSION 0.2.1
     DESCRIPTION "A phone-style dynamic island for the Windows desktop"
     LANGUAGES CXX)
 
@@ -54,6 +54,7 @@ add_library(dynamic_island_core STATIC
     src/platform/Monitors.cpp
     src/platform/SystemTheme.cpp
     src/platform/Tray.cpp
+    src/platform/Thumbnail.cpp
     src/notify/Reminders.cpp
     src/notify/SoundFiles.cpp
     src/notify/Toast.cpp
@@ -74,7 +75,9 @@ add_library(dynamic_island_core STATIC
     src/ui/DailyView.cpp
     src/ui/DailyRenderer.cpp
     src/ui/Renderer.cpp
+    src/ui/Raster.cpp
     src/ui/Surface.cpp
+    src/ui/TextPainter.cpp
     src/ui/Theme.cpp
 )
 
@@ -108,8 +111,6 @@ target_link_libraries(dynamic_island_core
         gdi32
         advapi32
         shcore
-        d2d1
-        dwrite
         windowscodecs
         # The Windows Runtime projection the media sessions are read through.
         WindowsApp
@@ -126,9 +127,15 @@ enable_language(RC)
 configure_file(src/app/Version.rc.in Version.rc @ONLY)
 add_executable(DynamicIsland WIN32
     src/app/main.cpp
+    src/app/DynamicIsland.manifest
     "${CMAKE_CURRENT_BINARY_DIR}/Version.rc"
 )
 target_link_libraries(DynamicIsland PRIVATE dynamic_island_core)
+if(MSVC)
+    # Only the playback worker needs the Media Foundation decoder stack.
+    target_link_libraries(DynamicIsland PRIVATE delayimp)
+    target_link_options(DynamicIsland PRIVATE /DELAYLOAD:MFPlat.DLL /DELAYLOAD:MFReadWrite.dll)
+endif()
 dynamic_island_set_warnings(DynamicIsland)
 
 # Keep optional recordings outside sounds/, which is scanned for automatic playback.

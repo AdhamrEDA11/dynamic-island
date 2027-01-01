@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, "perf/**"]
   pull_request:
   workflow_dispatch:
 
@@ -26,6 +26,11 @@ jobs:
 
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure -V
+
+      - name: Measure the Windows working set and display scaling
+        if: startsWith(github.ref, 'refs/heads/perf/')
+        shell: pwsh
+        run: ./tools/performance/Measure-Island.ps1 -IdleSeconds 65 -Executable 'build\bin\Release\DynamicIsland.exe'
 
       # Input, drawing, tray and settings checks need an interactive desktop.
       # Exit code 8 is reserved for runners without one.
@@ -98,6 +103,11 @@ jobs:
           if (Test-Path $zip) { Remove-Item $zip }
           Compress-Archive -Path (Join-Path $staging "*") -DestinationPath $zip
           Expand-Archive -Path $zip -DestinationPath "build\unpacked"
+          $exe = Get-Item "build\unpacked\DynamicIsland.exe"
+          if ($exe.VersionInfo.ProductVersion -ne $version) { throw "Unexpected executable version" }
+          if ((Get-FileHash $exe.FullName).Hash -ne (Get-FileHash "build\bin\Release\DynamicIsland.exe").Hash) {
+            throw "The portable executable differs from the tested build"
+          }
           foreach ($asset in Get-ChildItem "assets\adhan" -File) {
             $copy = Join-Path "build\unpacked\demos" $asset.Name
             if ((Get-FileHash $copy).Hash -ne (Get-FileHash $asset.FullName).Hash) {
@@ -156,6 +166,9 @@ jobs:
 
           $exe = Join-Path $target "DynamicIsland.exe"
           if (-not (Test-Path $exe)) { throw "the program is not where the installer put it" }
+          if ((Get-FileHash $exe).Hash -ne (Get-FileHash "build\bin\Release\DynamicIsland.exe").Hash) {
+            throw "The installed executable differs from the tested build"
+          }
           if (-not (Test-Path (Join-Path $target "unins000.exe"))) { throw "there is no uninstaller" }
           foreach ($asset in Get-ChildItem "assets\adhan" -File) {
             $copy = Join-Path "$target\demos" $asset.Name

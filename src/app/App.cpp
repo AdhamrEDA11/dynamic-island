@@ -28,6 +28,7 @@ namespace {
 constexpr UINT_PTR kAnimationTimerId = 1;
 constexpr UINT_PTR kClockTimerId = 2;
 constexpr UINT_PTR kMediaTimerId = 3;
+constexpr UINT_PTR kIdleTimerId = 6;
 constexpr UINT kAnimationIntervalMs = 16;
 // While the panel is open the sessions are re-read on a slow timer as well as on
 // Windows' own events, so a position that no app bothers to announce still moves.
@@ -107,7 +108,6 @@ App::~App() {
 
     tray_.Remove();
     surface_.Release();
-    renderer_.Release();
 }
 
 double App::NowSeconds() {
@@ -122,23 +122,6 @@ double App::NowSeconds() {
 }
 
 bool App::InitializeGraphics() {
-    if (!renderer_.Initialize()) {
-        Log::Error("Direct2D or DirectWrite could not be started");
-        return false;
-    }
-
-    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-                                IID_IWICImagingFactory,
-                                reinterpret_cast<void**>(imaging_.Put())))) {
-        Log::Error("the Windows Imaging Component could not be started");
-        return false;
-    }
-
-    if (!surface_.Initialize(renderer_.Factory(), imaging_.Get())) {
-        Log::Error("the layered drawing surface could not be created");
-        return false;
-    }
-
     ApplyTheme();
     metrics_ = ui::MetricsFromSettings(settings_);
     // Older configs could request a panel smaller than its fixed-size controls.
@@ -195,8 +178,7 @@ bool App::Create() {
             PostMessageW(window_, kMediaMessage, 0, 0);
         }
     });
-    mediaSource_.Start();
-    mediaController_->Refresh();
+    // The pill and reminders have no media UI. Connect on first expansion.
     UpdatePanelSize();
     SetShortcut(settings_.window.globalShortcut, true);
 
@@ -455,6 +437,23 @@ LRESULT App::HandleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lPar
             return 0;
 
         case WM_TIMER:
+            if (wParam == kIdleTimerId) {
+                KillTimer(window_, kIdleTimerId);
+                const bool hidden = !IsWindowVisible(window_);
+                if (hidden || settingsOpen_ ||
+                    (progress_.IsSettled() && progress_.Value() == 0.0f)) {
+                    renderer_.ReleaseIdleResources();
+                    // UpdateLayeredWindow retains the presented image. Settings
+                    // may have a large high-DPI backing store while open.
+                    if (hidden || settingsOpen_) surface_.Release();
+                    // Return unused heap blocks after interaction, without
+                    // evicting live pages or causing faults on every clock tick.
+                    HEAP_OPTIMIZE_RESOURCES_INFORMATION info{};
+                    info.Version = HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION;
+                    HeapSetInformation(nullptr, HeapOptimizeResources, &info, sizeof(info));
+                }
+                return 0;
+            }
             if (wParam == kMuteTimerId) {
                 if (GetTickCount64() >= muteUntil_) SetTemporaryMute(false);
                 return 0;
@@ -748,8 +747,8 @@ void App::RenderFrame() {
     const auto& monitor = monitors_[static_cast<size_t>(monitorIndex_)];
     const float anchorScale = static_cast<float>(dpi_) / 96.0f;
     const float width = ScreenDipWidth(), height = ScreenDipHeight();
-    contentDpi_ = ui::FitDpi(dpi_, width - 2 * metrics_.shadowPadding,
-        height - 2 * metrics_.shadowPadding, monitor.WorkWidth(), monitor.WorkHeight());
+    contentDpi_ = ui::FitWindowDpi(dpi_, width, height, metrics_.shadowPadding,
+                                   monitor.WorkWidth(), monitor.WorkHeight());
     const float scale = static_cast<float>(contentDpi_) / 96.0f;
     const int windowWidth = std::max(1, static_cast<int>(std::lround(width * scale)));
     const int windowHeight = std::max(1, static_cast<int>(std::lround(height * scale)));
@@ -780,7 +779,22 @@ void App::RenderFrame() {
         }
     }
 
-    if (!surface_.Resize(windowWidth, windowHeight, contentDpi_)) {
+    // Keep one target throughout the spring. The visible window still follows
+    // the actual shape, and a settled pill immediately drops the large buffer.
+    const bool animating = !settingsOpen_ && !progress_.IsSettled();
+    int bufferWidth = windowWidth, bufferHeight = windowHeight;
+    if (animating) {
+        const auto expandedWidth = ui::WindowDipWidth(metrics_, 1);
+        const auto expandedHeight = ui::WindowDipHeight(metrics_, 1);
+        const auto fit = ui::FitWindowDpi(dpi_, expandedWidth, expandedHeight,
+            metrics_.shadowPadding, monitor.WorkWidth(), monitor.WorkHeight());
+        // Never reserve the unscaled size of a panel too big for this monitor.
+        if (fit == contentDpi_) {
+            bufferWidth = std::max(windowWidth, static_cast<int>(std::lround(expandedWidth * scale)));
+            bufferHeight = std::max(windowHeight, static_cast<int>(std::lround(expandedHeight * scale)));
+        }
+    }
+    if (!surface_.Resize(bufferWidth, bufferHeight, contentDpi_)) {
         if (!presentFailed_) {
             Log::Error("the island's drawing surface could not be created at " +
                        std::to_string(windowWidth) + "x" + std::to_string(windowHeight));
@@ -789,25 +803,19 @@ void App::RenderFrame() {
         return;
     }
 
-    ID2D1RenderTarget* target = surface_.Target();
-    target->BeginDraw();
+    auto* target = surface_.Target(windowWidth, windowHeight);
     const auto frame = BuildFrame();
     if (tool_.page == ui::Tool::Cities) {
         // A change of work area or DPI can reduce the visible row count.
         ui::MoveCity(tool_, 0, ui::ToolPositions(frame.layout.shape, tool_.page).count);
     }
-    renderer_.Draw(target, frame);
-    const HRESULT drawResult = target->EndDraw();
-    if (FAILED(drawResult)) {
-        if (!presentFailed_) {
-            Log::Error("drawing the island failed (error " + std::to_string(drawResult) + ")");
-            presentFailed_ = true;
-        }
-        surface_.Release();
-        surface_.Initialize(renderer_.Factory(), imaging_.Get());
+    if (!renderer_.Draw(target, frame)) {
+        if (!presentFailed_) Log::Error("drawing the island failed");
+        presentFailed_ = true;
         return;
     }
 
+    if (settingsOpen_) SetTimer(window_, kIdleTimerId, 1500, nullptr);
     if (!surface_.Present(window_, originX, originY) && !presentFailed_) {
         Log::Error("the island could not be shown (error " + std::to_string(GetLastError()) + ")");
         presentFailed_ = true;
@@ -819,10 +827,12 @@ void App::UpdateExpansionState() {
         return;
     }
     const float target = (hovered_ || pinned_) ? 1.0f : 0.0f;
+    if (target > 0.0f) KillTimer(window_, kIdleTimerId);
+    else SetTimer(window_, kIdleTimerId, 1200, nullptr);
     // The panel can already be fully expanded after leaving settings or
     // restoring a pinned island. Resume polling even without an animation.
-    if (target > 0.0f && IsWindowVisible(window_)) StartMediaTimer();
-    else StopMediaTimer();
+    if (target > 0.0f && IsWindowVisible(window_)) ShowMedia();
+    else HideMedia();
     if (progress_.IsSettled() && std::abs(progress_.Target() - target) < 1e-4f) {
         return;
     }
@@ -965,9 +975,9 @@ void App::DragToCursor() {
     }
     const auto& monitor = monitors_[static_cast<size_t>(std::max(monitorIndex_, 0))];
 
-    const float scale = static_cast<float>(ui::FitDpi(dpi_,
-        ScreenDipWidth() - 2 * metrics_.shadowPadding, ScreenDipHeight() - 2 * metrics_.shadowPadding,
-        monitor.WorkWidth(), monitor.WorkHeight())) / 96.0f;
+    const auto dragDpi = ui::FitWindowDpi(dpi_, ScreenDipWidth(), ScreenDipHeight(),
+        metrics_.shadowPadding, monitor.WorkWidth(), monitor.WorkHeight());
+    const float scale = static_cast<float>(dragDpi) / 96.0f;
     const int padding = static_cast<int>(std::lround(metrics_.shadowPadding * scale));
     const int shapeWidth =
         static_cast<int>(std::lround(ScreenDipWidth() * scale)) - 2 * padding;
@@ -984,9 +994,14 @@ void App::DragToCursor() {
                          std::max(monitor.workTop - padding,
                                   monitor.workBottom - shapeHeight - padding));
 
-    if (originX != dragOrigin_.x || originY != dragOrigin_.y) {
+    if (originX != dragOrigin_.x || originY != dragOrigin_.y || dragDpi != contentDpi_) {
         dragOrigin_ = POINT{originX, originY};
-        RenderFrame();
+        // The layered window already owns these pixels. Repaint only if
+        // crossing monitors changes their scale or the move failed.
+        if (dragDpi != contentDpi_ || !SetWindowPos(window_, nullptr, originX, originY, 0, 0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)) {
+            RenderFrame();
+        }
     }
 }
 
@@ -1354,9 +1369,10 @@ void App::HandleTrayCommand(int command) {
 void App::ToggleVisibility() {
     if (IsWindowVisible(window_) != FALSE) {
         StopPreview();
-        StopMediaTimer();
+        HideMedia();
         ShowWindow(window_, SW_HIDE);
         OnMouseLeave();
+        SetTimer(window_, kIdleTimerId, 1200, nullptr);
         Log::Info("island hidden from the tray");
         return;
     }
@@ -1441,7 +1457,7 @@ std::wstring App::CurrentClockText() const {
 }
 
 void App::OnMediaChanged() {
-    if (!mediaController_) {
+    if (!mediaController_ || !mediaVisible_) {
         return;
     }
     if (mediaController_->Refresh()) {
@@ -1450,15 +1466,30 @@ void App::OnMediaChanged() {
     }
 }
 
-void App::StartMediaTimer() {
-    if (mediaTimer_ == 0 && window_ != nullptr) {
-        mediaSource_.RequestPlaybackRefresh();
-        mediaTimer_ = SetTimer(window_, kMediaTimerId, kMediaIntervalMs, nullptr);
-    }
+void App::ShowMedia() {
+    if (mediaVisible_ || !mediaController_) return;
+    mediaVisible_ = true;
+    mediaSource_.SetPanelVisible(true);
+    mediaSource_.Start();  // idempotent, discovery happens on the worker
+    mediaController_->Refresh();
+    UpdatePanelSize();
 }
 
-void App::StopMediaTimer() {
-    if (mediaTimer_ != 0 && window_ != nullptr) {
+void App::HideMedia() {
+    if (!mediaVisible_) return;
+    mediaVisible_ = false;
+    mediaSource_.SetPanelVisible(false);
+    UpdateMediaTimer();
+}
+
+void App::UpdateMediaTimer() {
+    if (!window_) return;
+    // Windows announces player and playback changes. Avoid waking a pinned
+    // dashboard every two seconds for a paused track or a live stream.
+    const bool poll = mediaVisible_ && mediaController_ && mediaController_->NeedsTimelinePoll();
+    if (poll && !mediaTimer_) {
+        mediaTimer_ = SetTimer(window_, kMediaTimerId, kMediaIntervalMs, nullptr);
+    } else if (!poll && mediaTimer_) {
         KillTimer(window_, kMediaTimerId);
         mediaTimer_ = 0;
     }
@@ -2439,13 +2470,14 @@ int App::RunSelfTest() {
     Log::Info("self-test: keyboard guide, fasting countdown and prayer shortcut passed");
     CloseSettings();
     ToggleVisibility();
-    if (mediaTimer_ || IsWindowVisible(window_)) {
+    if (mediaVisible_ || mediaTimer_ || IsWindowVisible(window_)) {
         Log::Error("self-test: a hidden island is still polling for media");
         return 19;
     }
     ToggleVisibility();
-    if (!mediaTimer_ || !IsWindowVisible(window_) || !pinned_) {
-        Log::Error("self-test: a restored pinned island did not resume media polling");
+    if (!mediaVisible_ || (mediaTimer_ != 0) != mediaController_->NeedsTimelinePoll() ||
+        !IsWindowVisible(window_) || !pinned_) {
+        Log::Error("self-test: incorrect media state after restoring the pinned island");
         return 19;
     }
     PumpFor(150);

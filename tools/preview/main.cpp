@@ -2,15 +2,14 @@
 //
 // The point of this tool is honesty: it builds the same ui::Renderer the
 // application builds, draws the same ui::ComputeIslandLayout, and draws into an
-// off-screen Direct2D target instead of the layered window's. Every pixel in a
+// off-screen bitmap instead of the layered window's. Every pixel in a
 // preview comes from the shipping drawing code, so a preview cannot drift away
 // from what the widget actually paints.
 //
 // Usage: DynamicIslandPreview [output-directory]
 
 #include <windows.h>
-#include <d2d1.h>
-#include <dwrite.h>
+#include "platform/Thumbnail.h"
 #include <objbase.h>
 #include <wincodec.h>
 
@@ -347,12 +346,15 @@ std::vector<std::uint8_t> MakeArtwork(IWICImagingFactory* imaging, const std::ws
         return {};
     }
 
-    std::ifstream file(path, std::ios::binary);
-    std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(file)),
-                                    std::istreambuf_iterator<char>());
-    file.close();
+    di::Com<IWICStream> stream;
+    std::vector<std::uint8_t> thumbnail;
+    if (SUCCEEDED(imaging->CreateStream(stream.Put())) &&
+        SUCCEEDED(stream->InitializeFromFilename(path.c_str(), GENERIC_READ))) {
+        thumbnail = di::platform::ReadThumbnail(stream.Get());
+    }
+    stream.Reset();
     _wremove(path.c_str());
-    return bytes;
+    return thumbnail;
 }
 
 // Fills a fake source with the sample sessions the panel is drawn with.
@@ -395,6 +397,21 @@ void SetupMedia(const PreviewCase& preview, IWICImagingFactory* imaging,
 
 // Renders one case into a fresh bitmap and writes both the transparent image and
 // the composed one.
+bool Paint(di::ui::Renderer& renderer, IWICBitmap* bitmap, const di::ui::Frame& frame,
+           int width, int height, unsigned dpi) {
+    WICRect area{0, 0, width, height};
+    di::Com<IWICBitmapLock> lock;
+    if (FAILED(bitmap->Lock(&area, WICBitmapLockWrite, lock.Put()))) return false;
+    UINT stride = 0, bytes = 0;
+    BYTE* pixels = nullptr;
+    if (FAILED(lock->GetStride(&stride)) || FAILED(lock->GetDataPointer(&bytes, &pixels)) ||
+        !pixels || stride % 4 || stride < static_cast<UINT>(width) * 4u ||
+        bytes < stride * static_cast<UINT>(height)) return false;
+    di::ui::Raster target(reinterpret_cast<std::uint32_t*>(pixels), width, height,
+                          static_cast<int>(stride / 4), static_cast<float>(dpi) / 96);
+    return renderer.Draw(&target, frame);
+}
+
 bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
                 di::ui::Metrics metrics, const PreviewCase& preview,
                 const std::wstring& directory) {
@@ -423,17 +440,6 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     if (FAILED(imaging->CreateBitmap(static_cast<UINT>(pixelWidth), static_cast<UINT>(pixelHeight),
                                      GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad,
                                      bitmap.Put()))) {
-        return false;
-    }
-
-    const D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties(
-        D2D1_RENDER_TARGET_TYPE_SOFTWARE,
-        D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
-        static_cast<float>(dpi), static_cast<float>(dpi));
-
-    di::Com<ID2D1RenderTarget> target;
-    if (FAILED(renderer.Factory()->CreateWicBitmapRenderTarget(bitmap.Get(), properties,
-                                                              target.Put()))) {
         return false;
     }
 
@@ -472,14 +478,7 @@ bool RenderCase(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
     frame.hovered = preview.progress > 0.99f;
     frame.media = di::ui::BuildMediaView(controller);
 
-    target->BeginDraw();
-    const bool drew = renderer.Draw(target.Get(), frame);
-    const HRESULT end = target->EndDraw();
-    if (!drew || FAILED(end)) {
-        std::fwprintf(stderr, L"drawing %ls failed (0x%08lX)\n", preview.name,
-                      static_cast<unsigned long>(end));
-        return false;
-    }
+    if (!Paint(renderer, bitmap.Get(), frame, pixelWidth, pixelHeight, dpi)) return false;
 
     const std::wstring base = Join(directory, std::wstring(L"preview-") + preview.name);
     if (!SavePng(imaging, bitmap.Get(), base + L"-alpha.png")) {
@@ -537,25 +536,7 @@ bool RenderSettings(IWICImagingFactory* imaging, di::ui::Renderer& renderer,
             return false;
         }
 
-        const D2D1_RENDER_TARGET_PROPERTIES properties = D2D1::RenderTargetProperties(
-            D2D1_RENDER_TARGET_TYPE_SOFTWARE,
-            D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED),
-            static_cast<float>(dpi), static_cast<float>(dpi));
-
-        di::Com<ID2D1RenderTarget> target;
-        if (FAILED(renderer.Factory()->CreateWicBitmapRenderTarget(bitmap.Get(), properties,
-                                                                  target.Put()))) {
-            return false;
-        }
-
-        target->BeginDraw();
-        const bool drew = renderer.Draw(target.Get(), shape);
-        const HRESULT end = target->EndDraw();
-        if (!drew || FAILED(end)) {
-            std::fwprintf(stderr, L"drawing %ls failed (0x%08lX)\n", name.c_str(),
-                          static_cast<unsigned long>(end));
-            return false;
-        }
+        if (!Paint(renderer, bitmap.Get(), shape, pixelWidth, pixelHeight, dpi)) return false;
 
         const std::wstring base = Join(directory, name);
         if (!SavePng(imaging, bitmap.Get(), base + L"-alpha.png")) {
@@ -677,12 +658,6 @@ int wmain(int argumentCount, wchar_t** arguments) {
         }
 
         di::ui::Renderer renderer;
-        if (!renderer.Initialize()) {
-            std::fwprintf(stderr, L"Direct2D or DirectWrite could not be started\n");
-            CoUninitialize();
-            return 1;
-        }
-
         std::wprintf(L"font family: %ls\n", renderer.FontFamily().c_str());
 
         const di::config::Settings defaults = di::config::Defaults();

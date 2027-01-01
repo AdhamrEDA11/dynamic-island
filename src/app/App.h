@@ -31,7 +31,7 @@ namespace di {
 
 // Owns the island window, its animation and the message loop.
 //
-// The window is a layered popup with per-pixel alpha: Direct2D draws the shape
+// The window is a layered popup with per-pixel alpha: the renderer draws the shape
 // into a bitmap, UpdateLayeredWindow hands it to the desktop compositor, and the
 // window is sized to the shape so transparent pixels never swallow a click meant
 // for the desktop behind it.
@@ -166,8 +166,9 @@ private:
     bool HandleSettingsClick(float x, float y);
     bool HandleSettingsKey(unsigned int key);
     void ApplySettingsChange();
-    void StartMediaTimer();
-    void StopMediaTimer();
+    void ShowMedia();
+    void HideMedia();
+    void UpdateMediaTimer();
 
     void UpdatePanelSize();
     void SetShortcut(bool enabled, bool restoring = false);
@@ -199,7 +200,6 @@ private:
 
     ui::Renderer renderer_;
     ui::LayeredSurface surface_;
-    Com<IWICImagingFactory> imaging_;
     ui::Theme theme_;
     ui::Metrics metrics_;
 
@@ -213,6 +213,7 @@ private:
     platform::WinRtMediaSource mediaSource_;
     std::unique_ptr<media::MediaController> mediaController_;
     media::ChangeNotifier mediaNotifier_;
+    bool mediaVisible_ = false;
     UINT_PTR mediaTimer_ = 0;
 
     ui::Progress progress_;
