@@ -1,0 +1,107 @@
+name: Capture Dynamic Island v0.3.1 on Windows
+
+on:
+  push:
+    branches: [release/v0.3.1-screenshots]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    env:
+      VERSION: 0.3.1
+      BUILD_RUN: '53199773189'
+      BUILD_SHA: c3dccf736fa4f01babaa68cff8c1ec0c50c21efc
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verify the successful Windows build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -or $run.head_sha -ne $env:BUILD_SHA -or $run.conclusion -ne 'success' -or
+              $run.path -ne '.github/workflows/build.yml' -or $run.head_branch -ne 'perf/default-adhan') {
+            throw 'Expected a successful build of the release source'
+          }
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: DynamicIsland-portable
+          github-token: ${{ github.token }}
+          run-id: ${{ env.BUILD_RUN }}
+          path: build/package
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: DynamicIsland-x64-Release
+          github-token: ${{ github.token }}
+          run-id: ${{ env.BUILD_RUN }}
+          path: build/tested
+
+      - name: Check the release package and its executable
+        shell: pwsh
+        run: |
+          $zip = "build/package/DynamicIsland-$env:VERSION-win64-portable.zip"
+          Write-Host "Portable SHA256 $((Get-FileHash $zip).Hash)"
+          if ((Get-FileHash $zip).Hash -ne '39e6854c0ba237c74a3a7b15cd482533b8b3ef9e413c1e7266f03034ff24718f') { throw 'Unexpected archive' }
+          Expand-Archive -LiteralPath $zip -DestinationPath build/release
+          $exe = Get-Item build/release/DynamicIsland.exe
+          if ($exe.VersionInfo.ProductVersion -ne $env:VERSION) { throw 'Unexpected product version' }
+          $hash = (Get-FileHash $exe.FullName).Hash
+          if ($hash -ne (Get-FileHash build/tested/DynamicIsland.exe).Hash) { throw 'Unexpected executable' }
+          Write-Host "DynamicIsland.exe SHA256 $hash"
+          if ((Get-FileHash build/release/demos/solo-adhan.mp3).Hash -ne (Get-FileHash assets/adhan/solo-adhan.mp3).Hash) {
+            throw 'Bundled Solo Adhan is missing or different'
+          }
+
+      - name: Drive the live widget and capture its window
+        shell: pwsh
+        run: ./tools/screenshots/Capture-Release.ps1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: DynamicIsland-screenshots
+          path: build/screenshots/*.png
+          if-no-files-found: error
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: DynamicIsland-setup
+          github-token: ${{ github.token }}
+          run-id: ${{ env.BUILD_RUN }}
+          path: build/installer
+
+      - name: Verify first-use audio from a clean install
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = "build/installer/DynamicIsland-$env:VERSION-setup.exe"
+          if ((Get-FileHash $setup).Hash -ne '81f62d78c1c24fa2309db723c699d7ed71ed7515c2a5b5606798f73c62e31864') { throw 'Unexpected installer' }
+          $target = Join-Path $env:RUNNER_TEMP "Fresh Adhan"
+          if (Test-Path $target) { throw 'The test directory must be fresh' }
+          $install = Start-Process -FilePath $setup -PassThru -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/DIR=`"$target`""
+          if ($install.ExitCode) { throw 'Installation failed' }
+          try {
+            $exe = Join-Path $target "DynamicIsland.exe"
+            if ((Get-FileHash $exe).Hash -ne (Get-FileHash build/tested/DynamicIsland.exe).Hash) { throw 'Unexpected executable' }
+            if ((Get-FileHash "$target/demos/solo-adhan.mp3").Hash -ne (Get-FileHash assets/adhan/solo-adhan.mp3).Hash) { throw 'Incorrect default adhan' }
+            if (Get-ChildItem "$target/sounds/*" -File -Exclude "README.txt") { throw 'Expected no personal audio' }
+            $test = Start-Process -FilePath $exe -ArgumentList "--self-test" -PassThru -Wait
+            $log = Join-Path $env:APPDATA "DynamicIsland/dynamic-island.log"
+            Get-Content $log -Tail 60
+            if ($test.ExitCode -ne 0 -or !(Select-String -Quiet -Path $log -Pattern 'default adhan previewed for Fajr and All prayers without assignment')) {
+              throw 'The clean installation could not preview the default recording'
+            }
+            Write-Host 'Clean install passed the Fajr and All prayers preview tests.'
+          } finally {
+            $remove = Start-Process -FilePath "$target/unins000.exe" -PassThru -Wait -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"
+            if ($remove.ExitCode) { throw 'The uninstaller failed' }
+          }
