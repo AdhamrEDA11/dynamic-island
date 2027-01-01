@@ -1,0 +1,70 @@
+name: Capture Dynamic Island v0.3.0 on Windows
+
+on:
+  push:
+    branches: [release/v0.3.0-screenshots]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    env:
+      VERSION: 0.3.0
+      BUILD_RUN: '53133897624'
+      BUILD_SHA: 7876d5cdd89f375df853b4a15ad35d1f137321a3
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verify the successful Windows build
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -or $run.head_sha -ne $env:BUILD_SHA -or $run.conclusion -ne 'success' -or
+              $run.path -ne '.github/workflows/build.yml' -or $run.head_branch -ne 'perf/hover-adhkar') {
+            throw 'Expected a successful build of the release source'
+          }
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: DynamicIsland-portable
+          github-token: ${{ github.token }}
+          run-id: ${{ env.BUILD_RUN }}
+          path: build/package
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: DynamicIsland-x64-Release
+          github-token: ${{ github.token }}
+          run-id: ${{ env.BUILD_RUN }}
+          path: build/tested
+
+      - name: Check the release package and its executable
+        shell: pwsh
+        run: |
+          $zip = "build/package/DynamicIsland-$env:VERSION-win64-portable.zip"
+          Write-Host "Portable SHA256 $((Get-FileHash $zip).Hash)"
+          if ((Get-FileHash $zip).Hash -ne '14fea5ce691880a179dda22796f239ad64aaea9d1938d741e2962ee133a01de7') { throw 'Unexpected archive' }
+          Expand-Archive -LiteralPath $zip -DestinationPath build/release
+          $exe = Get-Item build/release/DynamicIsland.exe
+          if ($exe.VersionInfo.ProductVersion -ne $env:VERSION) { throw 'Unexpected product version' }
+          $hash = (Get-FileHash $exe.FullName).Hash
+          if ($hash -ne (Get-FileHash build/tested/DynamicIsland.exe).Hash) { throw 'Unexpected executable' }
+          Write-Host "DynamicIsland.exe SHA256 $hash"
+
+      - name: Drive the live widget and capture its window
+        shell: pwsh
+        run: ./tools/screenshots/Capture-Release.ps1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: DynamicIsland-screenshots
+          path: build/screenshots/*.png
+          if-no-files-found: error
