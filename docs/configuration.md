@@ -102,15 +102,15 @@ The six entries in each array follow **Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha*
 - `sound`, `silentMode` and `quietHours` control scheduled audio. `quietStart` and `quietEnd` use local 24-hour time and can cross midnight. Equal endpoints give an empty interval.
 - `volume` is a percentage shared by previews and scheduled audio.
 - **Mute 1 hr** lasts only in the current session. It keeps visual reminders and explicit previews available and leaves saved audio preferences alone.
-- `soundFile` is the shared choice. An entry in `prayerSounds` overrides it. An empty entry inherits the shared choice, and an empty or missing shared file allows [automatic matching](../README.md#how-a-reminder-picks-its-sound).
+- `soundFile` is the shared choice. An entry in `prayerSounds` overrides it. An empty entry inherits the shared choice, and an empty or missing shared file allows [automatic matching](../README.md#how-a-reminder-picks-its-sound). If no personal recording applies, the island plays **Solo Adhan** from `demos/solo-adhan.mp3`. A fresh profile needs no audio assignments.
 
-Use a full file path with escaped backslashes or one of the portable demo keys. For example, these two fields set the solo voice as the default and the Malmö Fajr call for dawn.
+Use a full file path with escaped backslashes or one of the portable demo keys. For example, these two fields explicitly assign Solo Adhan to all prayers and the Malmö Fajr call to dawn.
 
 ```json
 {
-  "soundFile": "demo:aaqib-azeez",
+  "soundFile": "demo:solo-adhan",
   "prayerSounds": ["demo:malmo-fajr", "", "", "", "", ""]
 }
 ```
 
-The other keys are `demo:shalqar` and `demo:makkah-maghrib`. The app resolves keys through the [catalog](../src/notify/DemoSounds.h) relative to the executable. Keep the `demos` directory alongside the app when moving a portable installation.
+The other keys are `demo:aaqib-azeez`, `demo:shalqar` and `demo:makkah-maghrib`. The app resolves keys through the [catalog](../src/notify/DemoSounds.h) relative to the executable. Keep the `demos` directory alongside the app when moving a portable installation.

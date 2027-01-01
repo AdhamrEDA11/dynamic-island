@@ -16,7 +16,12 @@ struct DemoSound {
     unsigned seconds;
 };
 
-inline constexpr std::array<DemoSound, 4> kDemoSounds{{
+// Auto uses this recording only after checking personal choices and sounds/.
+inline constexpr DemoSound kDefaultAdhan{
+    "demo:solo-adhan", L"solo-adhan.mp3", L"Solo Adhan", L"Default", 159};
+
+inline constexpr std::array<DemoSound, 5> kDemoSounds{{
+    kDefaultAdhan,
     {"demo:aaqib-azeez", L"aaqib-azeez.mp3", L"Aaqib Azeez", L"Solo voice", 87},
     {"demo:shalqar", L"shalqar.mp3", L"Shalqar", L"Kazakhstan", 131},
     {"demo:makkah-maghrib", L"makkah-maghrib.mp3", L"Makkah", L"Maghrib", 177},

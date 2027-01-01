@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="940" height="280" viewBox="0 0 940 280" role="img" aria-labelledby="title desc">
   <title id="title">Private working set on Windows x64</title>
-  <desc id="desc">Memory in MiB. Startup 1.49. Idle after 65 seconds 2.47. Peak at 100% 3.81. Peak across the test 4.60. The target is 5 MiB.</desc>
+  <desc id="desc">Memory in MiB. Startup 1.49. Idle after 65 seconds 2.57. Peak at 100% 3.82. Peak across the test 4.62. The target is 5 MiB.</desc>
   <defs>
     <linearGradient id="surface" x2="1" y2=".6">
       <stop stop-color="#08192c"/><stop offset="1" stop-color="#0e3345"/>
@@ -25,15 +25,15 @@
     <!-- 528 px corresponds to 5,120 KiB, with each width using the raw KiB sample. -->
     <g fill="url(#bar)">
       <rect x="256" y="84" width="157.1625" height="15" rx="7.5"/>
-      <rect x="256" y="130" width="260.7" height="15" rx="7.5"/>
-      <rect x="256" y="176" width="402.1875" height="15" rx="7.5"/>
-      <rect x="256" y="222" width="485.925" height="15" rx="7.5"/>
+      <rect x="256" y="130" width="271.425" height="15" rx="7.5"/>
+      <rect x="256" y="176" width="403.425" height="15" rx="7.5"/>
+      <rect x="256" y="222" width="487.575" height="15" rx="7.5"/>
     </g>
     <g font-size="21" fill="#f9feff" text-anchor="end" font-weight="600">
       <text x="905" y="99">1.49 MiB</text>
-      <text x="905" y="145">2.47 MiB</text>
-      <text x="905" y="191">3.81 MiB</text>
-      <text x="905" y="237" fill="#91f3d7">4.60 MiB</text>
+      <text x="905" y="145">2.57 MiB</text>
+      <text x="905" y="191">3.82 MiB</text>
+      <text x="905" y="237" fill="#91f3d7">4.62 MiB</text>
     </g>
   </g>
 </svg>

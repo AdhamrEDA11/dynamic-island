@@ -76,7 +76,7 @@ jobs:
           path: assets/adhan/
           if-no-files-found: error
 
-      # Keep opt-in voices separate from automatic matching in sounds/.
+      # Keep the default and other bundled voices separate from personal files.
       - name: Package the portable build
         shell: pwsh
         run: |

@@ -76,6 +76,18 @@ bool PlayableFile(const std::wstring& path) {
     return std::filesystem::is_regular_file(path, error) && !error;
 }
 
+std::wstring AutomaticSound(const std::vector<std::wstring>& files,
+                            const std::filesystem::path& demos) {
+    if (files.size() == 1) {
+        return files.front();
+    }
+    if (demos.empty()) {
+        return {};
+    }
+    const auto path = (demos / kDefaultAdhan.file).wstring();
+    return PlayableFile(path) ? path : std::wstring{};
+}
+
 }  // namespace
 
 std::wstring FromUtf8(const std::string& text) {
@@ -130,15 +142,17 @@ std::wstring ResolveSound(const std::string& choice, const std::filesystem::path
     return choice.starts_with("demo:") ? std::wstring{} : FromUtf8(choice);
 }
 
-std::wstring ChooseSharedSound(const std::vector<std::wstring>& files, const std::wstring& shared) {
+std::wstring ChooseSharedSound(const std::vector<std::wstring>& files, const std::wstring& shared,
+                               const std::filesystem::path& demos) {
     if (PlayableFile(shared)) {
         return shared;
     }
-    return files.size() == 1 ? files.front() : std::wstring{};
+    return AutomaticSound(files, demos);
 }
 
 std::wstring ChooseSoundFile(const std::vector<std::wstring>& files, prayer::Prayer prayer,
-                             const std::wstring& chosen, const std::wstring& shared) {
+                             const std::wstring& chosen, const std::wstring& shared,
+                             const std::filesystem::path& demos) {
     // What the user picked in the settings screen comes first - this prayer's own
     // choice, then the one for every prayer - and only while the file is still on
     // disk: a file that has since been moved should fall back to the folder's own
@@ -169,12 +183,7 @@ std::wstring ChooseSoundFile(const std::vector<std::wstring>& files, prayer::Pra
         }
     }
 
-    // One sound for every prayer is a perfectly ordinary way to set this up.
-    if (files.size() == 1) {
-        return files.front();
-    }
-
-    return {};
+    return AutomaticSound(files, demos);
 }
 
 }  // namespace di::notify
