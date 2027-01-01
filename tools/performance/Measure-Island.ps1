@@ -85,6 +85,13 @@ function Get-Bounds {
 function Move-Pointer([int]$x, [int]$y) {
     if (![Probe]::SetCursorPos($x,$y)) { throw 'Desktop input unavailable' }
 }
+function Move-ToDashboardAction($panel, [int]$x) {
+    # In this clean profile the toolbar is the last row (no media dock).
+    # Use the bottom margin, so adding an optional row above it cannot
+    # turn a Palette or Adhan demos click into a prayer tile click.
+    $scale = ($panel.Right - $panel.Left) / 448
+    Move-Pointer ($panel.Left + $x * $scale) ($panel.Bottom - 53 * $scale)
+}
 function Press-Key([int]$key) {
     [void][Probe]::SendMessage($window,0x100,$key,0)
     [void][Probe]::SendMessage($window,0x101,$key,0)
@@ -125,8 +132,7 @@ function Measure-ScaledUI([int]$percent) {
         if ($panel.Bottom-$panel.Top -le $pill.Bottom-$pill.Top) { throw "$label hover failed" }
         Measure-State "$label-panel" 2
         # Palette always opens Appearance, independent of the previous tab.
-        $scale = ($panel.Right-$panel.Left)/448
-        Move-Pointer ($panel.Left+305*$scale) ($panel.Top+309*$scale)
+        Move-ToDashboardAction $panel 305
         Start-Sleep -Milliseconds 100
         [void][Probe]::SendMessage($window,0x201,1,0)
         [void][Probe]::SendMessage($window,0x202,0,0)
@@ -240,7 +246,7 @@ foreach ($path in $Executable) {
         [Probe]::Begin($app.Handle)
         Move-Pointer (($pill.Left+$pill.Right)/2) (($pill.Top+$pill.Bottom)/2)
         Start-Sleep -Milliseconds 650
-        Move-Pointer ($panel.Left+200*$scale) ($panel.Top+309*$scale)
+        Move-ToDashboardAction (Get-Bounds) 200
         Start-Sleep -Milliseconds 150
         [void][Probe]::SendMessage($window,0x201,1,0)
         [void][Probe]::SendMessage($window,0x202,0,0)
