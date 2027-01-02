@@ -115,7 +115,7 @@ void SettingsModel::BuildRows() {
     line("quietEnd", RowKind::Time, Tab::Adhan);
     line("testSound", RowKind::Action, Tab::Adhan);
 
-    // The adhan's audio: one file for every prayer, and one per prayer on top of
+    // The adhan's audio: one shared voice, and one per prayer on top of
     // it. A page of its own, because six more rows would make the Adhan page
     // scroll.
     line("adhanSound", RowKind::Action, Tab::Sound);
@@ -217,7 +217,7 @@ void SettingsModel::SyncValues() {
             const auto& path = row.soundSlot < 0 ? settings_.adhan.soundFile
                 : settings_.adhan.prayerSounds[static_cast<std::size_t>(row.soundSlot)];
             row.value = path.empty() ? "auto" : "chosen";
-            row.note = SoundNote(path);
+            row.note = row.soundSlot == 0 && path.empty() ? L"Auto  ·  Fajr call" : SoundNote(path);
         } else if (row.id == "startWithWindows") {
             row.value = settings_.startup.startWithWindows ? "on" : "off";
         } else if (row.id == "alwaysOnTop") {
@@ -284,7 +284,7 @@ std::wstring SettingsModel::DisplayFor(const Row& row) const {
         return L"Play";
     }
     if (row.id == "demoTarget") {
-        return demoTarget_ == 0 ? L"All prayers"
+        return demoTarget_ == 0 ? L"Shared voice"
             : prayer::Name(static_cast<prayer::Prayer>(demoTarget_ - 1));
     }
     if (row.id == "volume" || row.id == "demoVolume") {

@@ -1,4 +1,4 @@
-# Dynamic Island v0.3.1 on Windows
+# Dynamic Island v0.3.2 on Windows
 
 Hover over the island to see the prayer timetable and an Arabic dhikr. These 16 screenshots show the app running on Windows.
 
@@ -32,7 +32,7 @@ Open **App** and turn on **Classic panel**. Close Settings to see the change. To
 
 ## Configure prayer times and reminders
 
-**Solo Adhan** is ready to play. In **Adhan**, press **Play** beside **Test Fajr sound** to listen. To change the recording, select **Use** in **Demos** or **Choose** in **Sound**.
+Press **Play** beside **Test Fajr sound** to hear the Madinah call by **Faisal Numan**. The other four prayers use **Solo Adhan** by default. To change the recording, select **Use** in **Demos** or **Choose** in **Sound**.
 
 **Prayer** controls the timetable, fasting countdown and hover adhkar. **Adhan** controls when reminders arrive and how they sound. Use the mouse wheel or **Page Up** and **Page Down** on shorter screens or at high display scales.
 
@@ -42,7 +42,7 @@ Open **App** and turn on **Classic panel**. Close Settings to see the change. To
 
 | Settings → Sound | Settings → Demos |
 | --- | --- |
-| ![Shared and individual file choices with Play and Choose buttons](settings-sound.png) | ![Solo Adhan and four other voices with Play and Use buttons, prayer selection and volume](settings-demos.png) |
+| ![Shared and individual file choices with Play and Choose buttons](settings-sound.png) | ![Madinah Fajr, Solo Adhan and four more voices with Play and Use buttons, prayer selection and volume](settings-demos.png) |
 
 ## Set up the app and location
 
@@ -56,8 +56,8 @@ Open **App** and turn on **Classic panel**. Close Settings to see the change. To
 
 ## How these were captured
 
-The [Windows capture run](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53200580218) unpacked the [v0.3.1 portable package](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.1/DynamicIsland-0.3.1-win64-portable.zip) from the [verified Windows build](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53199773189). It checked the product version and matched the executable’s SHA-256 hash to the tested application. The same run installed the app into a clean directory and tested the Fajr and All prayers previews without assigning a recording. The runner had no audio output device.
+The [Windows capture run](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53269842581) unpacked the [v0.3.2 portable package](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.2/DynamicIsland-0.3.2-win64-portable.zip) from the [verified Windows build](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53269165636). It checked the product version and matched the executable’s SHA-256 hash to the tested application. The same run installed the app into a clean directory and tested the Fajr and shared voice previews without assigning a recording. The runner had no audio output device.
 
-The [capture script](https://github.com/AdhamrEDA11/dynamic-island/blob/65981be9ea13e7c585716c64bba5c7908d8c43f2/tools/screenshots/Capture-Release.ps1) navigated the live window by mouse and keyboard on a 1280 × 1024 desktop. The profile used Cairo, the runner’s clock, reduced motion and no automatic startup. It pinned the dashboard, moved the pointer out and back, selected each seasonal mode and checked the Classic panel setting before capturing the layout.
+The [capture script](https://github.com/AdhamrEDA11/dynamic-island/blob/a8e213d1aa7b3c6a234d7a530fc3a0da28cdc169/tools/screenshots/Capture-Release.ps1) navigated the live window by mouse and keyboard on a 1280 × 1024 desktop. The profile used Cairo, the runner’s clock, reduced motion and no automatic startup. It pinned the dashboard, moved the pointer out and back, selected each seasonal mode and checked the Classic panel setting before capturing the layout.
 
 [Back to the project](../../../README.md) · [Download and install](../../../README.md#install) · [Keyboard shortcuts](../../../README.md#keyboard-shortcuts)

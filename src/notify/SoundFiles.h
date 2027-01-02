@@ -20,18 +20,17 @@ std::wstring FromUtf8(const std::string& text);
 // The other direction, for storing a path the file dialog handed back.
 std::string ToUtf8(const std::wstring& text);
 
-// The All prayers preview may only play a file shared across prayers.
+// The shared voice preview may only play a file shared across prayers.
 std::wstring ChooseSharedSound(const std::vector<std::wstring>& files, const std::wstring& shared,
                                const std::filesystem::path& demos = {});
 
 // Picks the file to play for a prayer out of the candidates found in the sounds
 // folder, or one of the files the user chose in the settings screen.
 //
-// The rule, in order: the file chosen for this prayer, then the file chosen for
-// every prayer, each while it is still there, then a file named after the prayer
-// ("fajr.mp3", "adhan-fajr.wav" or "Fajr.m4a"), then any single file if the
-// folder holds exactly one, then the packaged default in demos. An empty result
-// means no recording was available.
+// Explicit per-prayer assignments win. Fajr then uses a named local file,
+// the Madinah call or the Malmö call before falling back to shared audio.
+// Other prayers use the shared selection before matching local names.
+// The general fallback is one non-Fajr file or the bundled Solo Adhan.
 std::wstring ChooseSoundFile(const std::vector<std::wstring>& files, prayer::Prayer prayer,
                              const std::wstring& chosen = {},
                              const std::wstring& shared = {},

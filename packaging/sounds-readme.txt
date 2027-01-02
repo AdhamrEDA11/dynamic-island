@@ -1,16 +1,17 @@
-Open the island and left-click Settings.
+Fajr plays the Madinah call by Faisal Numan automatically.
+Dhuhr, Asr, Maghrib and Isha use Solo Adhan by default.
+Keep the demos folder with the app. No extra downloads are needed.
 
-Demos    Solo Adhan plays automatically when no other recording applies.
-         To change it, select a prayer or All prayers,
-         then click Use to assign the recording. Credits are in the adjacent
-         demos folder. The Malmo recording is a Fajr call.
-Sound    Choose your own file for any prayer or for all prayers.
+Open Settings on the island.
+Adhan    Click Play next to Test Fajr sound. Check volume, silent mode
+         and quiet hours here.
+Sound    Choose a file for a single prayer or set the shared voice.
          Auto clears the choice for that row.
-Adhan    Press Play beside Test Fajr sound to hear the current choice.
-         Adjust reminders, volume, silent mode and quiet hours.
+Demos    Choose a prayer or Shared voice, then click Use.
+         Recording credits are in demos/CREDITS.md.
 
-An individual choice wins over the shared choice. If neither is available,
-the island checks this sounds folder for a prayer name (fajr.mp3 or
-adhan-maghrib.wav, for example). A single file here works for every prayer.
-Keep the demos folder with the application for the built-in default.
+A choice for one prayer takes priority. Fajr then looks for a file like
+fajr.mp3 or adhan-fajr.wav here, followed by the Madinah and Malmo calls.
+A shared selection applies to the other prayers. Without one, the app
+looks for a prayer name, then a single non-Fajr file, then Solo Adhan.
 Supported extensions are mp3, wav, m4a, wma, flac and aac.

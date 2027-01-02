@@ -313,7 +313,7 @@ TEST_CASE("the sound page holds one row for every prayer and one for all of them
     SettingsModel model(Defaults());
     model.SetTab(Tab::Sound);
 
-    // The row that covers every prayer, then the six prayers in the engine's
+    // The shared row, then the six prayers in the engine's
     // order.
     const std::vector<int> rows = model.TabRows();
     REQUIRE(rows.size() == 7);
@@ -323,7 +323,7 @@ TEST_CASE("the sound page holds one row for every prayer and one for all of them
         CHECK(row.id == "sound" + std::to_string(index));
         CHECK(row.kind == RowKind::Action);
         CHECK(row.display == L"Choose");
-        CHECK(row.note == L"Auto");
+        CHECK(row.note == (index == 0 ? L"Auto  ·  Fajr call" : L"Auto"));
         CHECK(row.value == "auto");
     }
 
@@ -352,7 +352,7 @@ TEST_CASE("a chosen sound shows its own name, and only that prayer gives it up",
     }
     REQUIRE(model.Adjust(-1));
     CHECK(model.Settings().adhan.prayerSounds[0].empty());
-    CHECK(model.Find("sound0")->note == L"Auto");
+    CHECK(model.Find("sound0")->note == L"Auto  ·  Fajr call");
     CHECK(model.Settings().adhan.soundFile == "C:\\Users\\adhas\\Music\\adhan-maghrib.mp3");
 
     // The row for every prayer clears the shared file, not a prayer's.
@@ -427,6 +427,10 @@ TEST_CASE("the automatic adhan is first in Demos and returning to Auto clears th
     CHECK(first.id == di::notify::kDefaultAdhan.key);
     CHECK(first.note.find(L"Default") != std::wstring::npos);
     CHECK(first.note.find(L"2:39") != std::wstring::npos);
+    const auto& dawn = model.Rows()[static_cast<std::size_t>(rows.at(2))];
+    CHECK(dawn.id == di::notify::kDefaultFajr.key);
+    CHECK(dawn.note.find(L"Fajr") != std::wstring::npos);
+    CHECK(dawn.note.find(L"3:30") != std::wstring::npos);
     CHECK_FALSE(model.Changed());
     REQUIRE(model.UseDemo("demo:shalqar"));
     model.SetTab(Tab::Sound);
@@ -441,7 +445,7 @@ TEST_CASE("the demo destination is temporary and respects per-prayer choices", "
     initial.adhan.prayerSounds[3] = "asr.wav";
     SettingsModel model(initial);
     model.SetTab(Tab::Demos);
-    CHECK(model.Find("demoTarget")->display == L"All prayers");
+    CHECK(model.Find("demoTarget")->display == L"Shared voice");
     REQUIRE(model.Adjust(1));
     CHECK(model.Find("demoTarget")->display == L"Fajr");
     CHECK_FALSE(model.Changed());

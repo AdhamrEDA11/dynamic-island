@@ -66,7 +66,7 @@ Source: "{#BinaryDir}\{#AppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#BinaryDir}\demos\*"; DestDir: "{app}\demos"; Flags: ignoreversion
 Source: "..\packaging\sounds-readme.txt"; DestDir: "{app}\sounds"; DestName: "README.txt"; Flags: onlyifdoesntexist
 ; Keep user-supplied recordings separate from the bundled voices.
-Source: "{#BinaryDir}\sounds\*"; DestDir: "{app}\sounds"; Excludes: "self-test.wav"; Flags: skipifsourcedoesntexist onlyifdoesntexist recursesubdirs
+Source: "{#BinaryDir}\sounds\*"; DestDir: "{app}\sounds"; Excludes: "self-test.wav,self-test-fajr.wav"; Flags: skipifsourcedoesntexist onlyifdoesntexist recursesubdirs
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"; AppUserModelID: "{#AppUserModelId}"

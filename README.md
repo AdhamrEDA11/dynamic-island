@@ -7,14 +7,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.1/DynamicIsland-0.3.1-setup.exe"><img src="docs/readme/installer.svg" width="218" alt="Download the v0.3.1 Windows installer"></a>
+  <a href="https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.2/DynamicIsland-0.3.2-setup.exe"><img src="docs/readme/installer.svg" width="218" alt="Download the v0.3.2 Windows installer"></a>
   &nbsp;
-  <a href="https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.1/DynamicIsland-0.3.1-win64-portable.zip"><img src="docs/readme/portable.svg" width="176" alt="Download the v0.3.1 portable ZIP"></a>
+  <a href="https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.2/DynamicIsland-0.3.2-win64-portable.zip"><img src="docs/readme/portable.svg" width="176" alt="Download the v0.3.2 portable ZIP"></a>
 </p>
 
 <div align="center">
 
-[**v0.3.1**](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.3.1) · Windows 10 &amp; 11 x64 · [MIT](LICENSE) · [**العربية**](docs/README.ar.md)
+[**v0.3.2**](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.3.2) · Windows 10 &amp; 11 x64 · [MIT](LICENSE) · [**العربية**](docs/README.ar.md)
 
 </div>
 
@@ -47,7 +47,7 @@
 | --- | --- |
 | **Daily schedule** | See Fajr, Sunrise, Dhuhr, Asr, Maghrib and Isha. The island calculates times offline from your coordinates. |
 | **[Hover adhkar](#hover-adhkar)** | Read a daily phrase, a Ramadan supplication or a takbir for the first ten days of Dhul Hijjah. |
-| **Reminders** | Hear [Solo Adhan](#adhan-voices-and-reminders) at the five daily prayer times. Choose a different voice, set an early alert or mute scheduled audio for an hour. |
+| **Reminders** | Hear the [Madinah call at Fajr and Solo Adhan at the other four prayers](#adhan-voices-and-reminders). Choose a different voice, set an early alert or mute scheduled audio for an hour. |
 | **Media** | Switch between Windows media sessions. Pause, resume or seek when the player supports it. |
 | **Planning** | Find the Qibla, track the fast or export a week of times to your calendar. |
 | **Appearance** | Choose a palette, switch to the light surface or put media first with the Classic panel. |
@@ -59,13 +59,13 @@
   <a href="docs/screenshots/evening.png"><img src="docs/screenshots/evening.png" width="49%" alt="Ramadan supplication with gold crescents and seven minutes until iftar"></a>
 </p>
 
-**From the dashboard to the Classic panel** &nbsp; · &nbsp; [All 16 Windows screenshots →](docs/screenshots/v0.3.1/)
+**From the dashboard to the Classic panel** &nbsp; · &nbsp; [All 16 Windows screenshots →](docs/screenshots/v0.3.2/)
 
-Open **Settings** at the top right of the [dashboard](docs/screenshots/v0.3.1/daily-prayer-dashboard.png). Choose **App**, turn on **Classic panel** and close Settings.
+Open **Settings** at the top right of the [dashboard](docs/screenshots/v0.3.2/daily-prayer-dashboard.png). Choose **App**, turn on **Classic panel** and close Settings.
 
 | 1 · Open Settings | 2 · Enable Classic panel | 3 · Control media |
 | --- | --- | --- |
-| [![Look and all six Settings tabs](docs/screenshots/v0.3.1/settings-look-and-tabs.png)](docs/screenshots/v0.3.1/settings-look-and-tabs.png) | [![Classic panel enabled on the App tab](docs/screenshots/v0.3.1/settings-app-classic-panel-enabled.png)](docs/screenshots/v0.3.1/settings-app-classic-panel-enabled.png) | [![Classic panel with Settings at the lower left](docs/screenshots/v0.3.1/classic-media-panel.png)](docs/screenshots/v0.3.1/classic-media-panel.png) |
+| [![Look and all six Settings tabs](docs/screenshots/v0.3.2/settings-look-and-tabs.png)](docs/screenshots/v0.3.2/settings-look-and-tabs.png) | [![Classic panel enabled on the App tab](docs/screenshots/v0.3.2/settings-app-classic-panel-enabled.png)](docs/screenshots/v0.3.2/settings-app-classic-panel-enabled.png) | [![Classic panel with Settings at the lower left](docs/screenshots/v0.3.2/classic-media-panel.png)](docs/screenshots/v0.3.2/classic-media-panel.png) |
 
 The three steps above show the running Windows app. The cover, dashboard examples and expandable galleries use sample data rendered by the app. Select any screenshot to see it at full size.
 
@@ -101,22 +101,22 @@ The three steps above show the running Windows app. The cover, dashboard example
 
 | Preview | Assign a voice | Shortcut guide |
 | --- | --- | --- |
-| [![Preview with elapsed time and volume](docs/screenshots/playback.png)](docs/screenshots/playback.png) | [![The Demos tab with five recordings](docs/voices.png)](docs/voices.png) | [![Keyboard controls on the island](docs/screenshots/shortcuts.png)](docs/screenshots/shortcuts.png) |
+| [![Preview with elapsed time and volume](docs/screenshots/playback.png)](docs/screenshots/playback.png) | [![The Demos tab with six recordings](docs/voices.png)](docs/voices.png) | [![Keyboard controls on the island](docs/screenshots/shortcuts.png)](docs/screenshots/shortcuts.png) |
 
 </details>
 
 ## Install
 
-Choose **one** [Windows x64 package](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.3.1) for Windows 10 (version 2004 or later) or Windows 11. Both the installer and portable ZIP include the five adhan recordings and their credits. If the island is running, select **Exit** from its tray menu first.
+Choose **one** [Windows x64 package](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.3.2) for Windows 10 (version 2004 or later) or Windows 11. Both the installer and portable ZIP include all six adhan recordings and their credits. If the island is running, select **Exit** from its tray menu first.
 
 | Download | Size | How to use it |
 | --- | ---: | --- |
-| [Installer](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.1/DynamicIsland-0.3.1-setup.exe) | 11.58 MB | Run the EXE to install for your account, with a Start menu shortcut and uninstaller. |
-| [Portable ZIP](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.1/DynamicIsland-0.3.1-win64-portable.zip) | 9.70 MB | Extract the entire archive and open `DynamicIsland.exe`. Keep the `demos` and `sounds` folders beside it. |
-| [Recordings only](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.1/DynamicIsland-0.3.1-adhan-demos.zip) | 9.10 MB | Extract the five MP3s and their license credits without installing the app. |
+| [Installer](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.2/DynamicIsland-0.3.2-setup.exe) | 14.33 MB | Run the EXE to install for your account, with a Start menu shortcut and uninstaller. |
+| [Portable ZIP](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.2/DynamicIsland-0.3.2-win64-portable.zip) | 12.46 MB | Extract the entire archive and open `DynamicIsland.exe`. Keep the `demos` and `sounds` folders beside it. |
+| [Recordings only](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.2/DynamicIsland-0.3.2-adhan-demos.zip) | 11.86 MB | Extract the six MP3s and their license credits without installing the app. |
 
 > [!NOTE]
-> The binaries are unsigned. Windows SmartScreen may show a warning. Check your download against [SHA256SUMS.txt](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.1/SHA256SUMS.txt).
+> The binaries are unsigned. Windows SmartScreen may show a warning. Check your download against [SHA256SUMS.txt](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.2/SHA256SUMS.txt).
 
 <details>
 <summary><strong>Verify a download with PowerShell</strong></summary>
@@ -124,9 +124,9 @@ Choose **one** [Windows x64 package](https://github.com/AdhamrEDA11/dynamic-isla
 Open PowerShell in your download folder. Run the command for your package and compare the result with the row for that filename.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.3.1-setup.exe
-Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.3.1-win64-portable.zip
-Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.3.1-adhan-demos.zip
+Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.3.2-setup.exe
+Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.3.2-win64-portable.zip
+Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.3.2-adhan-demos.zip
 ```
 
 </details>
@@ -135,7 +135,7 @@ Get-FileHash -Algorithm SHA256 .\DynamicIsland-0.3.1-adhan-demos.zip
 
 1. **Set your location.** Click **Cairo** on the dashboard. Search the 133 city centres by city or country, or choose **Pick on map**. Many cities also accept Arabic names.
 2. **Check today’s times.** Open **Settings → Prayer**, choose the calculation method, Asr school and high-latitude rule, then compare the result with your local timetable.
-3. **Try the adhan.** In **Settings → Adhan**, press **Play** beside **Test Fajr sound**. Solo Adhan is ready to play on first launch. Use **Settings → Demos** only if you want to change the voice.
+3. **Try the adhan.** In **Settings → Adhan**, press **Play** beside **Test Fajr sound**. You’ll hear the Madinah Fajr call. The other four prayers use Solo Adhan. Both recordings are included.
 
 > [!IMPORTANT]
 > Prayer times follow **your PC’s time zone**. Choosing a city changes the coordinates. Check the Windows time zone as well, especially when travelling.
@@ -156,7 +156,7 @@ Hover over the island to read one of **20 Arabic phrases**. The text stays still
 | --- | --- |
 | [![Daily supplication on the dark dashboard](docs/screenshots/adhkar-daily.png)](docs/screenshots/adhkar-daily.png) | [![Dhul Hijjah takbir on the light dashboard](docs/screenshots/dhul-hijjah.png)](docs/screenshots/dhul-hijjah.png) |
 
-In [**Settings → Prayer → Hover adhkar**](docs/screenshots/v0.3.1/settings-prayer.png), **Auto** follows the offline Umm al-Qura calendar. It rotates through 12 daily phrases, adding six supplications in [Ramadan](docs/screenshots/v0.3.1/adhkar-ramadan.png) or two takbirs in the first ten days of Dhul Hijjah. Each phrase appears once per cycle.
+In [**Settings → Prayer → Hover adhkar**](docs/screenshots/v0.3.2/settings-prayer.png), **Auto** follows the offline Umm al-Qura calendar. It rotates through 12 daily phrases, adding six supplications in [Ramadan](docs/screenshots/v0.3.2/adhkar-ramadan.png) or two takbirs in the first ten days of Dhul Hijjah. Each phrase appears once per cycle.
 
 The season changes on your first visit after local Maghrib. If local moon sightings differ, select **Daily**, **Ramadan** or **Dhul Hijjah** manually. Choose **Off** to hide the row. See [calendar coverage and settings](docs/configuration.md#hover-adhkar).
 
@@ -174,19 +174,20 @@ In the timetable, press <kbd>←</kbd> or <kbd>→</kbd> to change weeks, <kbd>H
 
 ## Adhan voices and reminders
 
-**Solo Adhan plays automatically at the five daily prayer times.** Press **Play** beside [Test Fajr sound](docs/screenshots/v0.3.1/settings-adhan.png) to listen immediately. Both packages include the recording.
+**Fajr** plays Sheikh Faisal Numan’s call from Madinah. He recites **«الصلاة خير من النوم»** twice after “Hayya ‘ala al-falah”. Press **Play** beside [Test Fajr sound](docs/screenshots/v0.3.2/settings-adhan.png) to hear the same recording the island uses at dawn.
 
-To change the voice, open **Adhan demos** on the dashboard or **Settings → Demos**. For a dedicated dawn call, set **Apply to** to **Fajr** and select **Use** beside **Besim Azemi**.
+**Dhuhr, Asr, Maghrib and Isha** use **Solo Adhan** by default. Changing **Shared voice** leaves Fajr independent. Both calls work offline from the first launch.
 
 | Recording | Duration | What to listen for | License |
 | --- | ---: | --- | --- |
-| [**Solo Adhan**](assets/adhan/solo-adhan.mp3) | 2:39 | Default for all prayers, one voice with a gentle echo | CC BY-SA 4.0 |
+| [**Faisal Numan**](assets/adhan/madinah-fajr.mp3) | 3:30 | Default for Fajr, recorded in Madinah | CC0 1.0 |
+| [**Solo Adhan**](assets/adhan/solo-adhan.mp3) | 2:39 | Default for Dhuhr, Asr, Maghrib and Isha | CC BY-SA 4.0 |
 | [Aaqib Azeez](assets/adhan/aaqib-azeez.mp3) | 1:27 | Short solo recitation | CC0 1.0 |
 | [Shalqar](assets/adhan/shalqar.mp3) | 2:11 | Mosque recording from Kazakhstan | CC BY-SA 4.0 |
 | [Makkah](assets/adhan/makkah-maghrib.mp3) | 2:57 | Maghrib at Masjid al-Haram | CC BY 3.0 |
 | [Besim Azemi](assets/adhan/malmo-fajr.mp3) | 3:51 | Fajr at Malmö Mosque, with the additional dawn phrase | CC BY 3.0 |
 
-All five calls play offline. The mosque recordings include natural background sounds. See [sources, attribution and edits](assets/adhan/CREDITS.md). Keep the credits with redistributed copies.
+All six calls play offline. The mosque recordings include natural background sounds. See [sources, attribution and edits](assets/adhan/CREDITS.md). Keep the credits with redistributed copies.
 
 <details>
 <summary><strong>Preview, assign or change a recording</strong></summary>
@@ -195,19 +196,17 @@ All five calls play offline. The mosque recordings include natural background so
 
 1. Set **Adhan volume**. This controls both previews and scheduled calls.
 2. Select **Play** to listen. Use **Stop** to end a preview or **Play** on another row to switch. Leaving the page stops playback. You can preview during quiet hours and silent mode.
-3. Set **Apply to** to **All prayers** or a specific prayer, then select **Use**. Listening alone leaves your selection unchanged.
+3. Set **Apply to** to **Shared voice** or a specific prayer, then select **Use**. Listening alone leaves your selection unchanged.
 4. In **Sound**, choose a local file with **Choose** or clear a choice with **Auto**. Assigning a shared recording preserves individual choices.
 
 </details>
 
 ### How a reminder picks its sound
 
-The island looks for a sound in this order.
+A file or demo assigned to an individual prayer takes priority. Select **Auto** on that prayer’s row in **Settings → Sound** to clear the assignment.
 
-1. The recording assigned to the individual prayer.
-2. The shared **All prayers** recording.
-3. A match in `sounds\` beside the application. An exact name such as `fajr.mp3` takes priority over a partial match such as `adhan-fajr.wav`. A single supported file works for every prayer.
-4. **Solo Adhan** in `demos` if no personal file applies.
+- **Fajr** looks in `sounds` for a file such as `fajr.mp3`, then a partial match such as `adhan-fajr.wav`. Otherwise it plays the Madinah recording. If that file is missing, the island tries the Malmö Fajr call before using shared audio.
+- **Other prayers** use the shared selection first, then an exact or partial match for the prayer name in `sounds`. A single file without “fajr” in its name works as a shared fallback. Otherwise the island plays Solo Adhan.
 
 The app can play MP3, WAV, M4A, WMA, FLAC and AAC when Windows has the corresponding codecs. Keep the `demos` folder beside `DynamicIsland.exe` when moving a portable copy.
 
@@ -279,11 +278,11 @@ Save changes through **Settings** or edit [`%APPDATA%\DynamicIsland\config.json`
 
 ## Memory and idle CPU
 
-The [v0.3.1 Windows test](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53199773189) recorded **2.57 MiB at idle** and a **4.62 MiB peak** across all tested display scales.
+The [v0.3.2 Windows test](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53269165636) recorded **2.57 MiB at idle** and a **4.62 MiB peak** across all tested display scales.
 
-[![Private working set in MiB. Startup 1.49, idle 2.57, peak at 100% scale 3.82, overall peak 4.62. Target 5 MiB.](docs/readme/memory.svg)](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53199773189)
+[![Private working set in MiB. Startup 1.49, idle 2.57, peak at 100% scale 3.95, overall peak 4.62. Target 5 MiB.](docs/readme/memory.svg)](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53269165636)
 
-The 5 MiB target applies to private resident memory. **Total working set** includes shared Windows libraries and measured 26.87 MiB at idle. Active players, displays and audio drivers can affect both readings.
+The 5 MiB target applies to private resident memory. **Total working set** includes shared Windows libraries and measured 26.93 MiB at idle. Active players, displays and audio drivers can affect both readings.
 
 <details>
 <summary><strong>Measurement method and resource limits</strong></summary>
@@ -294,7 +293,7 @@ The [desktop probe](tools/performance/Measure-Island.ps1) sampled the private wo
 | --- | ---: |
 | Startup | 1.49 MiB |
 | After 65 seconds idle | 2.57 MiB |
-| Peak at 100% scale | 3.82 MiB |
+| Peak at 100% scale | 3.95 MiB |
 | Peak across the entire test | 4.62 MiB |
 
 - The window uses one bitmap of up to 2 MiB including the shadow. The renderer clears only visible pixels during animation and releases idle Settings buffers.
@@ -336,7 +335,7 @@ To render sample PNGs with the same software renderer as the window, run `build\
 | [GitHub Actions](.github/workflows/build.yml) | Runs on pushes to main and `perf/**`, pull requests and manual dispatch. Builds x64 Release, runs Catch2 including Windows decoding of every demo, exercises the desktop UI when an interactive desktop is available, renders previews and checks both packages. |
 | Package checks | Check the product version and match the packaged and installed executables, recordings and credits by SHA-256. Verify that installation and removal preserve personal audio. |
 
-The [release build](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53199773189) passed **211 tests** with **7,399 assertions**, the interactive desktop test and the install and uninstall checks. See [release checks](RELEASE.md) for hardware and desktop testing.
+The [release build](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53269165636) passed **212 tests** with **7,472 assertions**, the interactive desktop test and the install and uninstall checks. See [release checks](RELEASE.md) for hardware and desktop testing.
 
 ## Project structure
 
@@ -360,9 +359,9 @@ The [release build](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/5
 
 | Version | Date | Notes |
 | --- | --- | --- |
-| [v0.3.1](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.3.1) | 1 January 2027 | Solo Adhan plays by default in previews and scheduled reminders. Personal files take priority. |
+| [v0.3.2](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.3.2) | 2 January 2027 | Fajr plays the Madinah call automatically. The other four prayers share a separate voice. |
 
-See [Install](#install) for direct downloads and verification instructions. The [Windows gallery](docs/screenshots/v0.3.1/) shows the adhkar in both layouts and all six Settings tabs.
+See [Install](#install) for direct downloads and verification instructions. The [Windows gallery](docs/screenshots/v0.3.2/) shows the adhkar in both layouts and all six Settings tabs.
 
 ## Credits and license
 
@@ -374,4 +373,4 @@ The application uses the [MIT license](LICENSE). The [recordings](assets/adhan/C
 
 ---
 
-<p align="center"><a href="#dynamic-island-for-windows">Back to top ↑</a> &nbsp; · &nbsp; <a href="docs/README.ar.md">الدليل العربي</a> &nbsp; · &nbsp; <a href="https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.3.1">Download v0.3.1</a></p>
+<p align="center"><a href="#dynamic-island-for-windows">Back to top ↑</a> &nbsp; · &nbsp; <a href="docs/README.ar.md">الدليل العربي</a> &nbsp; · &nbsp; <a href="https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.3.2">Download v0.3.2</a></p>

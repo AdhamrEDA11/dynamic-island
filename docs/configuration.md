@@ -102,15 +102,16 @@ The six entries in each array follow **Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha*
 - `sound`, `silentMode` and `quietHours` control scheduled audio. `quietStart` and `quietEnd` use local 24-hour time and can cross midnight. Equal endpoints give an empty interval.
 - `volume` is a percentage shared by previews and scheduled audio.
 - **Mute 1 hr** lasts only in the current session. It keeps visual reminders and explicit previews available and leaves saved audio preferences alone.
-- `soundFile` is the shared choice. An entry in `prayerSounds` overrides it. An empty entry inherits the shared choice, and an empty or missing shared file allows [automatic matching](../README.md#how-a-reminder-picks-its-sound). If no personal recording applies, the island plays **Solo Adhan** from `demos/solo-adhan.mp3`. A fresh profile needs no audio assignments.
+- `soundFile` sets the shared voice for Dhuhr, Asr, Maghrib and Isha. A valid `prayerSounds` entry always overrides automatic selection for that prayer.
+- [Automatic matching](../README.md#how-a-reminder-picks-its-sound) uses a Fajr-named local file or the bundled Madinah call for Fajr even when a shared voice is set. The other prayers default to Solo Adhan. Leave both fields empty for these defaults.
 
-Use a full file path with escaped backslashes or one of the portable demo keys. For example, these two fields explicitly assign Solo Adhan to all prayers and the Malmö Fajr call to dawn.
+Use a full file path with escaped backslashes or a portable demo key. The example below assigns both recordings explicitly.
 
 ```json
 {
   "soundFile": "demo:solo-adhan",
-  "prayerSounds": ["demo:malmo-fajr", "", "", "", "", ""]
+  "prayerSounds": ["demo:madinah-fajr", "", "", "", "", ""]
 }
 ```
 
-The other keys are `demo:aaqib-azeez`, `demo:shalqar` and `demo:makkah-maghrib`. The app resolves keys through the [catalog](../src/notify/DemoSounds.h) relative to the executable. Keep the `demos` directory alongside the app when moving a portable installation.
+The other keys are `demo:malmo-fajr`, `demo:aaqib-azeez`, `demo:shalqar` and `demo:makkah-maghrib`. The app resolves keys through the [catalog](../src/notify/DemoSounds.h) relative to the executable. Keep the `demos` directory alongside the app when moving a portable installation.
