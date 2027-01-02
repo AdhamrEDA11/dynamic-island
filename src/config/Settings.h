@@ -90,11 +90,9 @@ struct AdhanSettings {
     std::string quietStart = "23:00";
     std::string quietEnd = "06:00";
     int volume = 100;  // percent
-    // A UTF-8 file path or portable demo key for all prayers. An empty string
-    // checks the sounds folder first, then uses the bundled default.
+    // Shared UTF-8 file path or portable demo key. Fajr has its own default.
     std::string soundFile;
-    // A sound for one prayer, in the engine's order, which wins over the one
-    // above. Empty means "use the sound for every prayer".
+    // Each explicit selection overrides automatic matching for that prayer.
     std::array<std::string, 6> prayerSounds{};
 
     bool operator==(const AdhanSettings&) const = default;

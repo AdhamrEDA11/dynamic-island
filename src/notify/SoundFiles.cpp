@@ -78,7 +78,8 @@ bool PlayableFile(const std::wstring& path) {
 
 std::wstring AutomaticSound(const std::vector<std::wstring>& files,
                             const std::filesystem::path& demos) {
-    if (files.size() == 1) {
+    // A lone personal Fajr call should never become the automatic daytime voice.
+    if (files.size() == 1 && Stem(files.front()).find(L"fajr") == std::wstring::npos) {
         return files.front();
     }
     if (demos.empty()) {
@@ -153,14 +154,13 @@ std::wstring ChooseSharedSound(const std::vector<std::wstring>& files, const std
 std::wstring ChooseSoundFile(const std::vector<std::wstring>& files, prayer::Prayer prayer,
                              const std::wstring& chosen, const std::wstring& shared,
                              const std::filesystem::path& demos) {
-    // What the user picked in the settings screen comes first - this prayer's own
-    // choice, then the one for every prayer - and only while the file is still on
-    // disk: a file that has since been moved should fall back to the folder's own
-    // rule rather than silence the adhan.
     if (PlayableFile(chosen)) {
         return chosen;
     }
-    if (PlayableFile(shared)) {
+    // Fajr has its own words. A shared selection should only change the
+    // other prayers while a dedicated dawn recording is available.
+    const bool dawn = prayer == prayer::Prayer::Fajr;
+    if (!dawn && PlayableFile(shared)) {
         return shared;
     }
 
@@ -183,6 +183,19 @@ std::wstring ChooseSoundFile(const std::vector<std::wstring>& files, prayer::Pra
         }
     }
 
+    if (dawn) {
+        if (!demos.empty()) {
+            for (const auto* voice : {&kDefaultFajr, &kAlternateFajr}) {
+                const auto path = (demos / voice->file).wstring();
+                if (PlayableFile(path)) {
+                    return path;
+                }
+            }
+        }
+        if (PlayableFile(shared)) {
+            return shared;
+        }
+    }
     return AutomaticSound(files, demos);
 }
 

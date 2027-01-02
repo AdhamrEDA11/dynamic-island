@@ -696,10 +696,13 @@ ui::Frame App::BuildSettingsFrame() const {
     frame.previewSeconds = previewSeconds_;
     frame.settingsStatus = settingsStatus_;
     // No file lookups while drawing. The Play button rechecks the folder.
-    if (frame.settingsStatus.empty() && soundFiles_.empty() && settings_.adhan.soundFile.empty() &&
-        (settingsModel_.CurrentTab() == ui::Tab::Sound ||
-         (settingsModel_.CurrentTab() == ui::Tab::Adhan && settings_.adhan.prayerSounds[0].empty()))) {
-        frame.settingsStatus = std::wstring(L"Default voice · ") + notify::kDefaultAdhan.title;
+    if (frame.settingsStatus.empty() && soundFiles_.empty()) {
+        const auto tab = settingsModel_.CurrentTab();
+        if (tab == ui::Tab::Adhan && settings_.adhan.prayerSounds[0].empty()) {
+            frame.settingsStatus = std::wstring(L"Fajr · ") + notify::kDefaultFajr.title;
+        } else if (tab == ui::Tab::Sound && settings_.adhan.soundFile.empty()) {
+            frame.settingsStatus = std::wstring(L"Shared · ") + notify::kDefaultAdhan.title;
+        }
     }
     if (frame.settingsStatus.empty() && settingsModel_.CurrentTab() == ui::Tab::App &&
         !selfTest_ && settings_.window.globalShortcut && !shortcutActive_) {
@@ -1969,7 +1972,7 @@ bool App::SelfTestSoundFile() {
 
     // A tenth of a second of silence, written as a real wav: enough to prove the
     // folder is read and the file is accepted, without needing audio hardware.
-    const std::filesystem::path file = folder / "self-test.wav";
+    const std::filesystem::path file = folder / "self-test-fajr.wav";
     constexpr int kRate = 8000;
     constexpr int kSamples = kRate / 10;
     std::vector<unsigned char> bytes;
@@ -2272,7 +2275,9 @@ int App::RunSelfTest() {
 
     // The first test must work before assigning any demo or creating a WAV.
     OpenAt(ui::Tab::Adhan, "testSound");
-    if (ChosenSoundFor(prayer::Prayer::Fajr) != (demosFolder_ / notify::kDefaultAdhan.file).wstring() ||
+    const auto dawnFile = (demosFolder_ / notify::kDefaultFajr.file).wstring();
+    if (ChosenSoundFor(prayer::Prayer::Fajr) != dawnFile ||
+        ChosenSoundFor(prayer::Prayer::Dhuhr) != (demosFolder_ / notify::kDefaultAdhan.file).wstring() ||
         !HandleSettingsKey(VK_RETURN) || previewId_ != "testSound" ||
         !HandleSettingsKey(VK_RETURN) || !previewId_.empty() || !settings_.adhan.soundFile.empty()) {
         Log::Error("self-test: Test Fajr sound did not start and stop the bundled default");
@@ -2281,17 +2286,18 @@ int App::RunSelfTest() {
     ShowSettingsTab(ui::Tab::Sound);
     if (!HandleSettingsKey('P') || previewId_ != "adhanSound" ||
         !HandleSettingsKey('P') || !previewId_.empty()) {
-        Log::Error("self-test: All prayers did not preview the default adhan");
+        Log::Error("self-test: shared voice did not preview the default adhan");
         return 17;
     }
-    Log::Info("self-test: default adhan previewed for Fajr and All prayers without assignment");
+    Log::Info("self-test: default adhan previewed for Fajr and shared voice without assignment");
 
     ShowSettingsTab(ui::Tab::Demos);
     const auto demos = BuildSettingsFrame().settingsLayout;
-    const auto use = demos.controls.at(2);
+    const auto use = demos.controls.at(3);
     if (!SelfTestClick(use.CenterX(), use.CenterY()) ||
-        config::Load(configPath_).settings.adhan.soundFile != notify::kDemoSounds[1].key ||
-        ChosenSoundFor(prayer::Prayer::Isha) != (demosFolder_ / notify::kDemoSounds[1].file).wstring()) {
+        config::Load(configPath_).settings.adhan.soundFile != notify::kDemoSounds[2].key ||
+        ChosenSoundFor(prayer::Prayer::Fajr) != dawnFile ||
+        ChosenSoundFor(prayer::Prayer::Isha) != (demosFolder_ / notify::kDemoSounds[2].file).wstring()) {
         Log::Error("self-test: demo assignment did not persist or resolve");
         return 17;
     }
@@ -2353,7 +2359,7 @@ int App::RunSelfTest() {
     PumpFor(200);
     StopPreview();
     std::error_code cleanupError;
-    std::filesystem::remove(soundsFolder_ / "self-test.wav", cleanupError);
+    std::filesystem::remove(soundsFolder_ / "self-test-fajr.wav", cleanupError);
     Log::Info("self-test: found the WAV fixture and requested playback");
     if (!adhan_.LastError().empty()) {
         Log::Warning("self-test: audio output unavailable: " + adhan_.LastError());

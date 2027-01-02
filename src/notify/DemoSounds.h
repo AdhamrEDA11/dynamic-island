@@ -16,16 +16,22 @@ struct DemoSound {
     unsigned seconds;
 };
 
-// Auto uses this recording only after checking personal choices and sounds/.
+// Auto keeps the dawn call separate from the shared voice.
 inline constexpr DemoSound kDefaultAdhan{
     "demo:solo-adhan", L"solo-adhan.mp3", L"Solo Adhan", L"Default", 159};
 
-inline constexpr std::array<DemoSound, 5> kDemoSounds{{
+inline constexpr DemoSound kDefaultFajr{
+    "demo:madinah-fajr", L"madinah-fajr.mp3", L"Faisal Numan", L"Madinah  ·  Fajr default", 210};
+inline constexpr DemoSound kAlternateFajr{
+    "demo:malmo-fajr", L"malmo-fajr.mp3", L"Besim Azemi", L"Malmö  ·  Fajr", 231};
+
+inline constexpr std::array<DemoSound, 6> kDemoSounds{{
     kDefaultAdhan,
+    kDefaultFajr,
     {"demo:aaqib-azeez", L"aaqib-azeez.mp3", L"Aaqib Azeez", L"Solo voice", 87},
     {"demo:shalqar", L"shalqar.mp3", L"Shalqar", L"Kazakhstan", 131},
     {"demo:makkah-maghrib", L"makkah-maghrib.mp3", L"Makkah", L"Maghrib", 177},
-    {"demo:malmo-fajr", L"malmo-fajr.mp3", L"Besim Azemi", L"Malmö  ·  Fajr", 231},
+    kAlternateFajr,
 }};
 
 inline const DemoSound* FindDemo(const std::string& key) {

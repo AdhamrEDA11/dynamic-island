@@ -95,7 +95,7 @@ jobs:
           $sounds = "build\bin\Release\sounds"
           if (Test-Path $sounds) {
             Get-ChildItem $sounds -File |
-              Where-Object { $_.Name -ne "self-test.wav" } |
+              Where-Object { $_.Name -notin "self-test.wav", "self-test-fajr.wav" } |
               Copy-Item -Destination (Join-Path $staging "sounds")
           }
 

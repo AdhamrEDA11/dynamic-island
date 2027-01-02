@@ -14,6 +14,7 @@
 #include "config/Settings.h"
 #include "notify/DemoSounds.h"
 #include "notify/SoundFiles.h"
+#include "notify/Reminders.h"
 
 namespace {
 
@@ -95,10 +96,13 @@ std::filesystem::path DemosPath() {
 
 }  // namespace
 
-TEST_CASE("the packaged voice needs no assignment for previews or the five prayers", "[demos]") {
+TEST_CASE("the packaged audio needs no assignment for previews or the five prayers", "[demos]") {
     using namespace di::notify;
     const auto demos = DemosPath();
     const auto expected = (demos / kDefaultAdhan.file).wstring();
+    const auto dawn = (demos / kDefaultFajr.file).wstring();
+    REQUIRE(std::filesystem::is_regular_file(dawn));
+    REQUIRE(dawn != expected);
     const auto adhan = di::config::Defaults().adhan;
     REQUIRE(adhan.enabled);
     REQUIRE(adhan.sound);
@@ -114,12 +118,38 @@ TEST_CASE("the packaged voice needs no assignment for previews or the five praye
         if (!adhan.perPrayer[i]) continue;
         ++enabled;
         CHECK(ChooseSoundFile({}, prayer, ResolveSound(adhan.prayerSounds[i], demos),
-                              ResolveSound(adhan.soundFile, demos), demos) == expected);
+                              ResolveSound(adhan.soundFile, demos), demos) ==
+              (prayer == di::prayer::Prayer::Fajr ? dawn : expected));
     }
     CHECK(enabled == 5);
 }
 
-TEST_CASE("personal sounds take precedence over the packaged voice", "[demos]") {
+TEST_CASE("each due prayer selects its call once without any voice setup", "[demos][reminders]") {
+    using namespace di::notify;
+    using di::prayer::Prayer;
+    const auto demos = DemosPath();
+    const di::prayer::Day day{5, 6, 12, 15, 18, 21};
+    Schedule schedule;
+    schedule.SetDay(20270102, day, day, Settings{});
+    CHECK(schedule.Take(4.99).empty());
+    for (const int hour : {5, 6, 12, 15, 18, 21}) {
+        const auto events = schedule.Take(hour);
+        if (hour == 6) {
+            CHECK(events.empty());
+            continue;
+        }
+        REQUIRE(events.size() == 1);
+        const auto& event = events.front();
+        CHECK_FALSE(event.silent);
+        CHECK_FALSE(event.isBefore);
+        CHECK((event.prayer == Prayer::Fajr) == (hour == 5));
+        const auto& voice = hour == 5 ? kDefaultFajr : kDefaultAdhan;
+        CHECK(ChooseSoundFile({}, event.prayer, {}, {}, demos) == (demos / voice.file).wstring());
+        CHECK(schedule.Take(hour).empty());
+    }
+}
+
+TEST_CASE("Fajr stays separate from shared choices and accepts a personal override", "[demos]") {
     using namespace di::notify;
     using di::prayer::Prayer;
     const auto demos = DemosPath();
@@ -129,7 +159,16 @@ TEST_CASE("personal sounds take precedence over the packaged voice", "[demos]") 
     const auto missing = (demos / "unavailable.mp3").wstring();
     const std::vector<std::wstring> files{individual, shared};
     CHECK(ChooseSoundFile({}, Prayer::Fajr, individual, shared, demos) == individual);
-    CHECK(ChooseSoundFile({}, Prayer::Fajr, missing, shared, demos) == shared);
+    const auto dawn = ResolveSound(kDefaultFajr.key, demos);
+    CHECK(ChooseSoundFile({}, Prayer::Fajr, missing, shared, demos) == dawn);
+    CHECK(ChooseSoundFile({shared}, Prayer::Fajr, {}, shared, demos) == dawn);
+    CHECK(ChooseSoundFile({individual}, Prayer::Fajr, {}, shared, demos) == individual);
+    CHECK(ChooseSoundFile({individual}, Prayer::Dhuhr, {}, {}, demos) == expected);
+    CHECK(ChooseSharedSound({individual}, {}, demos) == expected);
+    for (const auto prayer : {Prayer::Dhuhr, Prayer::Asr, Prayer::Maghrib, Prayer::Isha}) {
+        CHECK(ChooseSoundFile({}, prayer, {}, shared, demos) == shared);
+    }
+    CHECK(ChooseSoundFile({}, Prayer::Fajr, {}, shared, demos / "missing") == shared);
     CHECK(ChooseSharedSound({}, shared, demos) == shared);
     CHECK(ChooseSoundFile(files, Prayer::Fajr, {}, {}, demos) == individual);
     CHECK(ChooseSoundFile({shared}, Prayer::Asr, {}, {}, demos) == shared);
