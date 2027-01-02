@@ -7,7 +7,7 @@
 
 <div align="center">
 
-[**English**](../README.md) · [**v0.3.1**](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.3.1) · [صور التطبيق](screenshots/v0.3.1/) · [الإعدادات](configuration.md)
+[**English**](../README.md) · [**v0.3.2**](https://github.com/AdhamrEDA11/dynamic-island/releases/tag/v0.3.2) · [صور التطبيق](screenshots/v0.3.2/) · [الإعدادات](configuration.md)
 
 </div>
 
@@ -25,14 +25,14 @@
 | --- | --- |
 | [![لا إله إلا أنت سبحانك إني كنت من الظالمين](screenshots/adhkar-daily.png)](screenshots/adhkar-daily.png) | [![اللهم إنك عفو تحب العفو فاعف عني مع عدّاد الإفطار](screenshots/evening.png)](screenshots/evening.png) |
 
-افتح **Settings** ثم **Prayer** واضغط [**Hover adhkar**](screenshots/v0.3.1/settings-prayer.png) لاختيار الوضع. يحفظ التطبيق الوضع، وتبدأ الدورة من أولها عند تشغيله أو تغيير الوضع.
+افتح **Settings** ثم **Prayer** واضغط [**Hover adhkar**](screenshots/v0.3.2/settings-prayer.png) لاختيار الوضع. يحفظ التطبيق الوضع، وتبدأ الدورة من أولها عند تشغيله أو تغيير الوضع.
 
 | الوضع | ما يظهر |
 | --- | --- |
 | **Auto** | الوضع الافتراضي. يتبع تقويم أم القرى دون اتصال بالإنترنت، ويتغيّر الموسم عند أول مرور للمؤشر بعد المغرب. |
 | **Ramadan** | ستة أدعية لشهر رمضان تتخلّل الأذكار اليومية، مع هلالين ذهبيين. |
 | **Dhul Hijjah** | [تكبيرتان](screenshots/dhul-hijjah.png) تتخلّلان الأذكار اليومية، ويختاره التطبيق تلقائيًا في العشر الأوائل من ذي الحجة. |
-| **Daily** | ١٢ ذكرًا، أولها [«لا إله إلا الله»](screenshots/v0.3.1/daily-prayer-dashboard.png) ثم [«صلِّ على النبي»](screenshots/v0.3.1/adhkar-next.png). |
+| **Daily** | ١٢ ذكرًا، أولها [«لا إله إلا الله»](screenshots/v0.3.2/daily-prayer-dashboard.png) ثم [«صلِّ على النبي»](screenshots/v0.3.2/adhkar-next.png). |
 | **Off** | يخفي شريط الأذكار. |
 
 يظهر كل نص مرة واحدة في الدورة. إذا تعذّر حساب وقت المغرب، يتغيّر الموسم عند منتصف الليل. إذا اختلفت رؤية الهلال في بلدك، اختر الوضع يدويًا ثم أعده إلى **Auto** عندما تتطابق التواريخ. يعتمد الوضع التلقائي على التقويم المحفوظ للأعوام من ١٤٤٠ إلى ١٥٠٠ هـ، ويستخدم الأذكار اليومية خارج هذه المدة.
@@ -43,11 +43,11 @@
 
 | التحميل | الحجم | طريقة التشغيل |
 | --- | ---: | --- |
-| [تثبيت البرنامج](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.1/DynamicIsland-0.3.1-setup.exe) | 11.58 MB | شغّل ملف التثبيت، ثم افتح **Dynamic Island** من قائمة ابدأ. |
-| [النسخة المحمولة](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.1/DynamicIsland-0.3.1-win64-portable.zip) | 9.70 MB | فكّ الضغط بالكامل وشغّل `DynamicIsland.exe`. اترك مجلدي `demos` و`sounds` بجواره. |
-| [تسجيلات الأذان فقط](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.1/DynamicIsland-0.3.1-adhan-demos.zip) | 9.10 MB | التسجيلات الخمسة مع بيانات الترخيص. الحزمتان تشملان التسجيلات بالفعل. |
+| [تثبيت البرنامج](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.2/DynamicIsland-0.3.2-setup.exe) | 14.33 MB | شغّل ملف التثبيت، ثم افتح **Dynamic Island** من قائمة ابدأ. |
+| [النسخة المحمولة](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.2/DynamicIsland-0.3.2-win64-portable.zip) | 12.46 MB | فكّ الضغط بالكامل وشغّل `DynamicIsland.exe`. اترك مجلدي `demos` و`sounds` بجواره. |
+| [تسجيلات الأذان فقط](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.2/DynamicIsland-0.3.2-adhan-demos.zip) | 11.86 MB | التسجيلات الستة مع بيانات الترخيص. الحزمتان تشملان التسجيلات بالفعل. |
 
-ملفات البرنامج غير موقّعة رقميًا، وقد يظهر تنبيه من **Windows SmartScreen**. يمكنك مراجعة [بصمات الملفات](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.1/SHA256SUMS.txt) باتباع [خطوات التحقق في PowerShell](../README.md#install).
+ملفات البرنامج غير موقّعة رقميًا، وقد يظهر تنبيه من **Windows SmartScreen**. يمكنك مراجعة [بصمات الملفات](https://github.com/AdhamrEDA11/dynamic-island/releases/download/v0.3.2/SHA256SUMS.txt) باتباع [خطوات التحقق في PowerShell](../README.md#install).
 
 ## ضبط المدينة ومواقيت الصلاة
 
@@ -59,7 +59,7 @@
 
 | اختيار المدينة | مواقيت الأسبوع | اتجاه القبلة |
 | --- | --- | --- |
-| [![البحث عن مدينة](screenshots/v0.3.1/offline-city-search.png)](screenshots/v0.3.1/offline-city-search.png) | [![جدول سبعة أيام](screenshots/v0.3.1/weekly-prayer-timetable.png)](screenshots/v0.3.1/weekly-prayer-timetable.png) | [![اتجاه مكة من الشمال الحقيقي](screenshots/v0.3.1/qibla-direction.png)](screenshots/v0.3.1/qibla-direction.png) |
+| [![البحث عن مدينة](screenshots/v0.3.2/offline-city-search.png)](screenshots/v0.3.2/offline-city-search.png) | [![جدول سبعة أيام](screenshots/v0.3.2/weekly-prayer-timetable.png)](screenshots/v0.3.2/weekly-prayer-timetable.png) | [![اتجاه مكة من الشمال الحقيقي](screenshots/v0.3.2/qibla-direction.png)](screenshots/v0.3.2/qibla-direction.png) |
 
 اضغط **View week** لعرض سبعة أيام. يمكنك نسخ المواقيت باستخدام **Copy week** أو تصدير تقويم بصيغة `.ics` باستخدام **Save calendar**. يعرض **Qibla** زاوية القبلة من الشمال الحقيقي. الدليل ثابت ولا يدور مع الجهاز.
 
@@ -67,20 +67,21 @@
 
 ## اختيار صوت الأذان
 
-يعمل [**Solo Adhan**](../assets/adhan/solo-adhan.mp3) تلقائيًا في مواعيد الصلوات الخمس. لسماعه فورًا، افتح **Settings** ثم **Adhan** واضغط **Play** بجوار **Test Fajr sound**. التسجيل مرفق مع البرنامج ومدّته دقيقتان و٣٩ ثانية، ولا يحتاج إلى اتصال بالإنترنت.
+**الفجر** له أذان مستقل بصوت [الشيخ فيصل نعمان من المدينة المنورة](../assets/adhan/madinah-fajr.mp3). يردّد «الصلاة خير من النوم» مرتين بعد «حيّ على الفلاح». يعمل تلقائيًا في موعد الفجر، ومدته ٣ دقائق و٣٠ ثانية.
 
-**لتغيير الصوت اختياريًا**، افتح **Adhan demos** من اللوحة أو تبويب **Demos** من الإعدادات.
+لصلوات **الظهر والعصر والمغرب والعشاء**، يشغّل التطبيق [**Solo Adhan**](../assets/adhan/solo-adhan.mp3) ومدته دقيقتان و٣٩ ثانية. إذا اخترت صوتًا مشتركًا لهذه الصلوات، يظل أذان الفجر مستقلًا. التسجيلان مرفقان مع التطبيق ويعملان دون اتصال بالإنترنت.
 
-1. اضبط **Adhan volume** واضغط **Play** لسماع التسجيل.
-2. اختر **All prayers** من **Apply to**، ثم اضغط **Use** بجوار الصوت المطلوب لحفظه.
-3. لتخصيص أذان الفجر بعبارة «الصلاة خير من النوم»، اختر **Fajr** واضغط **Use** بجوار **Besim Azemi**. سيظل الصوت المشترك مستخدمًا لبقية الصلوات التي لم تخصّص لها صوتًا.
+**لسماع أذان الفجر الآن**، افتح **Settings → Adhan** واضغط **Play** بجوار **Test Fajr sound**. ستسمع نفس التسجيل الذي يعمل في موعد الفجر.
+
+لتغيير الصوت، افتح **Demos** واختر من **Apply to** اسم الصلاة أو **Shared voice**، ثم اضغط **Use** بجوار التسجيل الذي تريده.
 
 | تبويب التنبيهات | اختيار ملف محلي | التسجيلات المرفقة |
 | --- | --- | --- |
-| [![إعدادات التنبيهات](screenshots/v0.3.1/settings-adhan.png)](screenshots/v0.3.1/settings-adhan.png) | [![اختيار الصوت](screenshots/v0.3.1/settings-sound.png)](screenshots/v0.3.1/settings-sound.png) | [![تجربة التسجيلات وتعيينها](screenshots/v0.3.1/settings-demos.png)](screenshots/v0.3.1/settings-demos.png) |
+| [![إعدادات التنبيهات](screenshots/v0.3.2/settings-adhan.png)](screenshots/v0.3.2/settings-adhan.png) | [![اختيار الصوت](screenshots/v0.3.2/settings-sound.png)](screenshots/v0.3.2/settings-sound.png) | [![تجربة التسجيلات وتعيينها](screenshots/v0.3.2/settings-demos.png)](screenshots/v0.3.2/settings-demos.png) |
 
-- **لتشغيل ملف من جهازك**، افتح **Sound** واختر **Choose**. يفضّل التطبيق ملف الصلاة المحددة، ثم الصوت المشترك، ثم يبحث في مجلد `sounds`. إذا لم يجد ملفًا مناسبًا، يشغّل **Solo Adhan** من مجلد `demos`. اضغط **Auto** لمسح الاختيار اليدوي.
-- **لتنبيه مبكر**، اضغط وقت الصلاة في اللوحة وحدّد عدد الدقائق. التنبيه المبكر لا يغيّر الموعد نفسه. لتصحيح الموعد، استخدم تبويب **Prayer** واضبطه بحد أقصى 30 دقيقة في أي اتجاه.
+- **لاختيار ملف من جهازك**، افتح **Sound** واضغط **Choose** بجوار الصلاة المطلوبة. يتقدّم اختيارك على الصوت التلقائي. اضغط **Auto** لإلغاء التخصيص.
+- **للفجر**، يبحث التطبيق أولًا عن ملف يحمل اسم الفجر في مجلد `sounds` مثل `fajr.mp3`، وإن لم يجده يشغّل أذان المدينة. إذا غاب تسجيل المدينة، يستخدم أذان الفجر من مسجد مالمو قبل اللجوء إلى الصوت المشترك.
+- **لباقي الصلوات**، يستخدم التطبيق الصوت المشترك ثم الملف المطابق لاسم الصلاة. إذا كان في المجلد ملف واحد لا يحمل اسم الفجر، يستخدمه قبل الرجوع إلى **Solo Adhan**.
 - **لكتم الصوت مؤقتًا**، اضغط **Mute 1 hr**. ستستمر الإشعارات المرئية. اضغط الوقت المتبقي لإلغاء الكتم أو **Stop adhan** لإيقاف أذان يعمل حاليًا.
 
 تنبيه الشروق معطّل افتراضيًا. اترك التطبيق يعمل لتصلك التنبيهات. إذا نجحت المعاينة ولم تسمع الأذان في موعده، راجع تفعيل الصلاة والصوت والوضع الصامت وساعات الهدوء في تبويب **Adhan**.
@@ -92,8 +93,8 @@
 </div>
 
 <p align="center">
-  <a href="screenshots/v0.3.1/settings-app-classic-panel-enabled.png"><img width="39%" src="screenshots/v0.3.1/settings-app-classic-panel-enabled.png" alt="تفعيل اللوحة الكلاسيكية"></a>
-  <a href="screenshots/v0.3.1/classic-media-panel.png"><img width="48%" src="screenshots/v0.3.1/classic-media-panel.png" alt="اللوحة الكلاسيكية"></a>
+  <a href="screenshots/v0.3.2/settings-app-classic-panel-enabled.png"><img width="39%" src="screenshots/v0.3.2/settings-app-classic-panel-enabled.png" alt="تفعيل اللوحة الكلاسيكية"></a>
+  <a href="screenshots/v0.3.2/classic-media-panel.png"><img width="48%" src="screenshots/v0.3.2/classic-media-panel.png" alt="اللوحة الكلاسيكية"></a>
 </p>
 
 <div dir="rtl">
@@ -113,9 +114,9 @@
 
 ## استهلاك الذاكرة
 
-سجّل [اختبار ويندوز للإصدار](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53199773189) استهلاكًا قدره **2.57 MiB** من الذاكرة الخاصة بعد 65 ثانية من الخمول. بلغت أعلى قراءة **4.62 MiB** خلال الاختبار الذي شمل محاكاة تكبير الواجهة حتى 200%.
+سجّل [اختبار ويندوز للإصدار](https://github.com/AdhamrEDA11/dynamic-island/actions/runs/53269165636) استهلاكًا قدره **2.57 MiB** من الذاكرة الخاصة بعد 65 ثانية من الخمول. بلغت أعلى قراءة **4.62 MiB** خلال الاختبار الذي شمل محاكاة تكبير الواجهة حتى 200%.
 
-بلغ إجمالي الذاكرة المقيمة وقت الخمول **26.87 MiB** عند احتساب المكتبات المشتركة. تختلف النتائج بحسب الشاشة والمشغّل وتعريفات الصوت. لم يكن جهاز الاختبار مزوّدًا بمخرج صوت.
+بلغ إجمالي الذاكرة المقيمة وقت الخمول **26.93 MiB** عند احتساب المكتبات المشتركة. تختلف النتائج بحسب الشاشة والمشغّل وتعريفات الصوت. لم يكن جهاز الاختبار مزوّدًا بمخرج صوت.
 
 [تفاصيل القياس](../README.md#memory-and-idle-cpu) · [جميع الاختصارات](../README.md#keyboard-shortcuts) · [مصادر التسجيلات وتراخيصها](../assets/adhan/CREDITS.md) · [الإبلاغ عن مشكلة](https://github.com/AdhamrEDA11/dynamic-island/issues)
 
